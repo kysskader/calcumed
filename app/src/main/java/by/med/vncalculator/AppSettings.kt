@@ -172,16 +172,25 @@ enum class AnimationMode(val title: String, val subtitle: String, val durationMs
     SMOOTH("Плавные", "Мягкая смена вкладок и прогресс-баров", 260)
 }
 
+enum class FontSizePreset(
+    val title: String,
+    val uiScaleFactor: Float,
+    val cardTextScaleFactor: Float
+) {
+    STANDARD("Стандарт", 1.0f, 1.0f),
+    MEDIUM("Средний", 1.08f, 1.12f),
+    LARGE("Крупный", 1.16f, 1.24f)
+}
+
 object AppSettings {
     private const val PREFS_NAME = "vn_calculator_prefs"
     private const val KEY_THEME = "theme_mode"
     private const val KEY_DYNAMIC = "dynamic_color"
     private const val KEY_ACCENT_COLOR = "accent_color"
+    private const val KEY_INTERFACE_FONT_PRESET = "interface_font_size_preset"
+    private const val KEY_CARD_FONT_PRESET = "card_font_size_preset"
     private const val KEY_ANIM = "animation_mode"
     private const val KEY_COMPACT = "compact_cards"
-    private const val KEY_LARGE_DIR_TEXT = "large_directory_text"
-    private const val KEY_LARGE_ABX_TEXT = "large_antibiotics_text"
-    private const val KEY_LARGE_CALC_TEXT = "large_calculator_text"
     private const val KEY_SMART_BACK = "smart_back_navigation"
     private const val KEY_MILESTONE_REMAINING = "show_milestone_remaining_days"
     private const val KEY_ENABLE_1657_COMPARISON = "enable_1657_comparison"
@@ -198,19 +207,16 @@ object AppSettings {
     var accentColor by mutableStateOf(AccentColor.BLUE)
         private set
 
+    var interfaceFontSize by mutableStateOf(FontSizePreset.STANDARD)
+        private set
+
+    var cardFontSize by mutableStateOf(FontSizePreset.STANDARD)
+        private set
+
     var animationMode by mutableStateOf(AnimationMode.LIGHT)
         private set
 
     var compactCards by mutableStateOf(false)
-        private set
-
-    var largeDirectoryText by mutableStateOf(false)
-        private set
-
-    var largeAntibioticsText by mutableStateOf(false)
-        private set
-
-    var largeCalculatorText by mutableStateOf(false)
         private set
 
     var smartBackNavigation by mutableStateOf(true)
@@ -236,12 +242,16 @@ object AppSettings {
         dynamicColor = prefs.getBoolean(KEY_DYNAMIC, true)
         val savedAccent = prefs.getString(KEY_ACCENT_COLOR, AccentColor.BLUE.name)
         accentColor = runCatching { AccentColor.valueOf(savedAccent ?: "") }.getOrDefault(AccentColor.BLUE)
+
+        val savedInterfaceFont = prefs.getString(KEY_INTERFACE_FONT_PRESET, FontSizePreset.STANDARD.name)
+        interfaceFontSize = runCatching { FontSizePreset.valueOf(savedInterfaceFont ?: "") }.getOrDefault(FontSizePreset.STANDARD)
+
+        val savedCardFont = prefs.getString(KEY_CARD_FONT_PRESET, FontSizePreset.STANDARD.name)
+        cardFontSize = runCatching { FontSizePreset.valueOf(savedCardFont ?: "") }.getOrDefault(FontSizePreset.STANDARD)
+
         val savedAnim = prefs.getString(KEY_ANIM, AnimationMode.LIGHT.name)
         animationMode = runCatching { AnimationMode.valueOf(savedAnim ?: "") }.getOrDefault(AnimationMode.LIGHT)
         compactCards = prefs.getBoolean(KEY_COMPACT, false)
-        largeDirectoryText = prefs.getBoolean(KEY_LARGE_DIR_TEXT, false)
-        largeAntibioticsText = prefs.getBoolean(KEY_LARGE_ABX_TEXT, false)
-        largeCalculatorText = prefs.getBoolean(KEY_LARGE_CALC_TEXT, false)
         smartBackNavigation = prefs.getBoolean(KEY_SMART_BACK, true)
         showMilestoneRemainingDays = prefs.getBoolean(KEY_MILESTONE_REMAINING, true)
         enable1657Comparison = prefs.getBoolean(KEY_ENABLE_1657_COMPARISON, true)
@@ -264,6 +274,22 @@ object AppSettings {
         favoriteKeys.clear()
         val savedFavs = prefs.getStringSet(KEY_FAVORITES, emptySet()).orEmpty()
         favoriteKeys.addAll(savedFavs.sorted())
+    }
+
+    fun updateInterfaceFontSize(context: Context, preset: FontSizePreset) {
+        interfaceFontSize = preset
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_INTERFACE_FONT_PRESET, preset.name)
+            .apply()
+    }
+
+    fun updateCardFontSize(context: Context, preset: FontSizePreset) {
+        cardFontSize = preset
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_CARD_FONT_PRESET, preset.name)
+            .apply()
     }
 
     fun updateThemeMode(context: Context, mode: ThemeMode) {
@@ -292,21 +318,6 @@ object AppSettings {
     fun updateCompactCards(context: Context, compact: Boolean) {
         compactCards = compact
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_COMPACT, compact).apply()
-    }
-
-    fun updateLargeDirectoryText(context: Context, enabled: Boolean) {
-        largeDirectoryText = enabled
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_LARGE_DIR_TEXT, enabled).apply()
-    }
-
-    fun updateLargeAntibioticsText(context: Context, enabled: Boolean) {
-        largeAntibioticsText = enabled
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_LARGE_ABX_TEXT, enabled).apply()
-    }
-
-    fun updateLargeCalculatorText(context: Context, enabled: Boolean) {
-        largeCalculatorText = enabled
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_LARGE_CALC_TEXT, enabled).apply()
     }
 
     fun updateSmartBackNavigation(context: Context, enabled: Boolean) {
@@ -366,12 +377,11 @@ object AppSettings {
     fun resetToDefaults(context: Context) {
         updateThemeMode(context, ThemeMode.SYSTEM)
         updateAccentColor(context, AccentColor.BLUE)
+        updateInterfaceFontSize(context, FontSizePreset.STANDARD)
+        updateCardFontSize(context, FontSizePreset.STANDARD)
         updateDynamicColor(context, true)
         updateAnimationMode(context, AnimationMode.LIGHT)
         updateCompactCards(context, false)
-        updateLargeDirectoryText(context, false)
-        updateLargeAntibioticsText(context, false)
-        updateLargeCalculatorText(context, false)
         updateSmartBackNavigation(context, true)
         updateShowMilestoneRemainingDays(context, true)
         updateEnable1657Comparison(context, true)

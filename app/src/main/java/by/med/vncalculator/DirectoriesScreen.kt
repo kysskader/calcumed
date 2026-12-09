@@ -44,7 +44,7 @@ fun Directory1657Tab(
 ) {
     val context = LocalContext.current
     val compact = AppSettings.compactCards
-    val largeText = AppSettings.largeDirectoryText
+    val cardScale = AppSettings.cardFontSize.cardTextScaleFactor
     val compareEnabled = AppSettings.enable1657Comparison
     val favoritesSnapshot = AppSettings.favoriteKeys.toSet()
 
@@ -70,9 +70,17 @@ fun Directory1657Tab(
 
     LaunchedEffect(filteredList.size) { onFilteredCountChange(filteredList.size) }
 
-    val titleStyle = if (largeText) MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 22.sp) else MaterialTheme.typography.titleSmall
-    val bodyStyle = if (largeText) MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp) else MaterialTheme.typography.bodySmall
-    val badgeStyle = if (largeText) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium
+    val titleStyle = MaterialTheme.typography.titleSmall.copy(
+        fontSize = 14.sp * cardScale,
+        lineHeight = 19.sp * cardScale
+    )
+    val bodyStyle = MaterialTheme.typography.bodySmall.copy(
+        fontSize = 12.sp * cardScale,
+        lineHeight = 16.sp * cardScale
+    )
+    val badgeStyle = MaterialTheme.typography.labelMedium.copy(
+        fontSize = 12.sp * cardScale
+    )
 
     Column(modifier = Modifier.fillMaxSize().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -121,7 +129,7 @@ fun Directory1657Tab(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = entry.category,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -223,6 +231,7 @@ fun Dispensary1201Tab(
     onNavigateTo1657: (String) -> Unit
 ) {
     val compact = AppSettings.compactCards
+    val cardScale = AppSettings.cardFontSize.cardTextScaleFactor
     val favoritesSnapshot = AppSettings.favoriteKeys.toSet()
     var selectedChapter by remember { mutableStateOf("Все") }
     var onlyFavorites by remember { mutableStateOf(false) }
@@ -292,6 +301,7 @@ fun Dispensary1201Tab(
                 ExpandableDispensaryCard(
                     entry = entry,
                     expanded = isExpanded,
+                    cardScale = cardScale,
                     onToggleExpand = {
                         onExpandedKeyChange(if (isExpanded) null else entry.favoriteKey)
                     },
@@ -314,17 +324,23 @@ private fun copyEntryToClipboard(context: Context, entry: DispensaryEntry) {
 private fun ExpandableDispensaryCard(
     entry: DispensaryEntry,
     expanded: Boolean,
+    cardScale: Float,
     onToggleExpand: () -> Unit,
     onNavigateTo1657: (String) -> Unit
 ) {
     val context = LocalContext.current
     val animMode = AppSettings.animationMode
     val compact = AppSettings.compactCards
-    val largeText = AppSettings.largeDirectoryText
     val isFav = AppSettings.isFavorite(entry.favoriteKey)
 
-    val titleStyle = if (largeText) MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 22.sp) else MaterialTheme.typography.titleSmall
-    val bodyStyle = if (largeText) MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp) else MaterialTheme.typography.bodySmall
+    val titleStyle = MaterialTheme.typography.titleSmall.copy(
+        fontSize = 14.sp * cardScale,
+        lineHeight = 19.sp * cardScale
+    )
+    val bodyStyle = MaterialTheme.typography.bodySmall.copy(
+        fontSize = 12.sp * cardScale,
+        lineHeight = 16.sp * cardScale
+    )
 
     ElevatedCard(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onToggleExpand)) {
         Column(modifier = Modifier.padding(if (compact) 9.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)) {
@@ -342,7 +358,7 @@ private fun ExpandableDispensaryCard(
                         Text(
                             entry.populationType,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
                             fontWeight = FontWeight.SemiBold,
                             color = when (entry.populationType) {
                                 "Дети <18" -> MaterialTheme.colorScheme.onTertiaryContainer
@@ -353,7 +369,14 @@ private fun ExpandableDispensaryCard(
                             softWrap = false
                         )
                     }
-                    Text(entry.chapter, modifier = Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                    Text(
+                        text = entry.chapter,
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
@@ -400,7 +423,7 @@ private fun ExpandableDispensaryCard(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Default.Person, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Наблюдение и сроки учета:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text("Наблюдение и сроки учета:", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 }
                                 Text(entry.specialistsAndTerm, style = bodyStyle, color = MaterialTheme.colorScheme.onSecondaryContainer)
                             }
@@ -409,7 +432,7 @@ private fun ExpandableDispensaryCard(
                     if (entry.mandatoryExams.isNotEmpty()) {
                         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("Перечень и кратность обследований:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text("Перечень и кратность обследований:", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 entry.mandatoryExams.forEach { exam ->
                                     Row(verticalAlignment = Alignment.Top) {
                                         Text("• ", style = bodyStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -422,7 +445,7 @@ private fun ExpandableDispensaryCard(
                     if (entry.byIndication.isNotBlank()) {
                         Surface(color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Клинические протоколы (дополнения):", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
+                                Text("Клинические протоколы (дополнения):", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
                                 Text(entry.byIndication, style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
@@ -435,11 +458,11 @@ private fun ExpandableDispensaryCard(
                         TextButton(onClick = { copyEntryToClipboard(context, entry) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
                             Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Скопировать текст", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Скопировать текст", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale), fontWeight = FontWeight.SemiBold)
                         }
                         if (entry.linkedIcd1657.isNotBlank()) {
                             TextButton(onClick = { onNavigateTo1657(entry.linkedIcd1657) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
-                                Text("Сроки ВН по № 1657", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                Text("Сроки ВН по № 1657", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale), fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.width(4.dp))
                                 Icon(Icons.AutoMirrored.Filled.ArrowForward, null, modifier = Modifier.size(16.dp))
                             }

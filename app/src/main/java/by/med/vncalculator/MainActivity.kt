@@ -41,18 +41,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import kotlinx.coroutines.launch
 
 private const val APP_CHANNEL_URL = DEFAULT_APP_TELEGRAM_URL
-private const val APP_VERSION_NAME = "1.5"
+private const val APP_VERSION_NAME = "1.6"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -121,7 +123,15 @@ fun VnAppTheme(content: @Composable () -> Unit) {
         useDarkTheme -> softDarkScheme
         else -> customLightScheme
     }
-    MaterialTheme(colorScheme = colorScheme, content = content)
+    val baseDensity = LocalDensity.current
+    val uiScale = AppSettings.interfaceFontSize.uiScaleFactor
+    val scaledDensity = remember(baseDensity, uiScale) {
+        Density(density = baseDensity.density, fontScale = baseDensity.fontScale * uiScale)
+    }
+
+    CompositionLocalProvider(LocalDensity provides scaledDensity) {
+        MaterialTheme(colorScheme = colorScheme, content = content)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -291,6 +301,7 @@ fun VnMainScreen() {
             ModalDrawerSheet(modifier = Modifier.fillMaxSize(), drawerShape = RoundedCornerShape(0.dp)) {
                 SettingsDrawerContent(
                     appVersionName = APP_VERSION_NAME,
+                    channelUrl = APP_CHANNEL_URL,
                     onClose = { scope.launch { drawerState.close() } },
                     onOpenAboutPage = {
                         scope.launch { drawerState.close() }

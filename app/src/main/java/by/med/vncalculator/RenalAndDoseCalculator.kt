@@ -5,7 +5,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 enum class RenalCalcMode(val title: String) {
-    CKD("ХБП (CKD-EPI)"),
+    CKD("ХБП (CKD-EPI 2021)"),
     AKI("ОПП (Джеллифф)")
 }
 
@@ -36,8 +36,46 @@ fun expandMedicalAbbreviations(text: String): String {
         .replace(Regex("""\bч\b"""), "часов")
 }
 
-fun calculateRenalFunctionValue(
-    mode: RenalCalcMode,
+// CKD-EPI 2021 (без расового коэффициента): рСКФ в мл/мин/1.73 м2
+fun calculateCkdEpi2021(
+    scrMicromolPerL: Double,
+    ageYears: Double,
+    isFemale: Boolean
+): Double? {
+    if (scrMicromolPerL <= 0.0 || ageYears <= 0.0) return null
+    val scrMgDl = scrMicromolPerL / 88.4
+    val kappa = if (isFemale) 0.7 else 0.9
+    val alpha = if (isFemale) -0.241 else -0.302
+    val ratio = scrMgDl / kappa
+    val minPart = minOf(ratio, 1.0).pow(alpha)
+    val maxPart = maxOf(ratio, 1.0).pow(-1.200)
+    val sexFactor = if (isFemale) 1.012 else 1.0
+    return 142.0 * minPart * maxPart * (0.9938.pow(ageYears)) * sexFactor
+}
+
+// Расчётный клиренс креатинина (рКК в мл/мин) по Кокрофту–Голту (с учётом веса, возраста, пола и опционально BSA по росту и весу)
+fun calculateCockcroftGaultCrCl(
+    scrMicromolPerL: Double,
+    ageYears: Double,
+    weightKg: Double?,
+    heightCm: Double?,
+    isFemale: Boolean
+): Double? {
+    if (scrMicromolPerL <= 0.0 || ageYears <= 0.0 || weightKg == null || weightKg <= 0.0) return null
+    val sexFactor = if (isFemale) 0.85 else 1.0
+    val crCl = ((140.0 - ageYears) * weightKg * sexFactor) / (0.814 * scrMicromolPerL)
+    if (crCl <= 0.0) return null
+    val bsaAdjusted = if (heightCm != null && heightCm > 0.0) {
+        val bsa = 0.007184 * weightKg.pow(0.425) * heightCm.pow(0.725)
+        crCl * (bsa / 1.73)
+    } else {
+        crCl
+    }
+    return bsaAdjusted.coerceAtLeast(1.0)
+}
+
+// Формула Джеллиффа (1973) для ОПП: расчётная скорость выведения креатинина / eCCr (мл/мин)
+fun calculateJelliffeAki(
     scrMicromolPerL: Double,
     ageYears: Double,
     weightKg: Double?,
@@ -45,57 +83,70 @@ fun calculateRenalFunctionValue(
     isFemale: Boolean
 ): Double? {
     if (scrMicromolPerL <= 0.0 || ageYears <= 0.0) return null
-    return when (mode) {
-        RenalCalcMode.CKD -> {
-            val scrMgDl = scrMicromolPerL / 88.4
-            val kappa = if (isFemale) 0.7 else 0.9
-            val alpha = if (isFemale) -0.329 else -0.411
-            val ratio = scrMgDl / kappa
-            val minPart = minOf(ratio, 1.0).pow(alpha)
-            val maxPart = maxOf(ratio, 1.0).pow(-1.209)
-            val sexFactor = if (isFemale) 1.018 else 1.0
-            141.0 * minPart * maxPart * (0.993.pow(ageYears)) * sexFactor
-        }
-        RenalCalcMode.AKI -> {
-            val scrMgDlEquiv = scrMicromolPerL * 0.0113
-            val genderFactor = if (isFemale) 0.9 else 1.0
-            val bsaFactor = if (weightKg != null && weightKg > 0.0 && heightCm != null && heightCm > 0.0) {
-                (0.007184 * weightKg.pow(0.425) * heightCm.pow(0.725)) / 1.73
-            } else {
-                1.0
-            }
-            val numerator = (98.0 - 0.8 * (ageYears - 20.0)) * genderFactor * bsaFactor
-            (numerator / scrMgDlEquiv).coerceAtLeast(1.0)
-        }
+    val scrMgDlEquiv = scrMicromolPerL * 0.0113
+    val genderFactor = if (isFemale) 0.9 else 1.0
+    val bsaFactor = if (weightKg != null && weightKg > 0.0 && heightCm != null && heightCm > 0.0) {
+        (0.007184 * weightKg.pow(0.425) * heightCm.pow(0.725)) / 1.73
+    } else {
+        1.0
     }
+    val numerator = (98.0 - 0.8 * (ageYears - 20.0)) * genderFactor * bsaFactor
+    return (numerator / scrMgDlEquiv).coerceAtLeast(1.0)
 }
 
-fun getCkdStageLine(gfr: Double): String = when {
-    gfr >= 90.0 -> "ХБП С1 — высокая/оптимальная функция (≥ 90 мл/мин/1,73 м²)"
-    gfr >= 60.0 -> "ХБП С2 — незначительно сниженная функция (60–89)"
-    gfr >= 45.0 -> "ХБП С3а — умеренно сниженная функция (45–59)"
-    gfr >= 30.0 -> "ХБП С3б — существенно сниженная функция (30–44)"
-    gfr >= 15.0 -> "ХБП С4 — резко сниженная функция (15–29)"
-    else -> "ХБП С5 — терминальная почечная недостаточность (< 15)"
+fun calculateRenalFunctionValue(
+    mode: RenalCalcMode,
+    scrMicromolPerL: Double,
+    ageYears: Double,
+    weightKg: Double?,
+    heightCm: Double?,
+    isFemale: Boolean
+): Double? = when (mode) {
+    RenalCalcMode.CKD -> calculateCkdEpi2021(
+        scrMicromolPerL = scrMicromolPerL,
+        ageYears = ageYears,
+        isFemale = isFemale
+    )
+    RenalCalcMode.AKI -> calculateJelliffeAki(
+        scrMicromolPerL = scrMicromolPerL,
+        ageYears = ageYears,
+        weightKg = weightKg,
+        heightCm = heightCm,
+        isFemale = isFemale
+    )
 }
 
-fun getAkiStageLine(currentScr: Double?, baselineScr: Double?, ageYears: Double?): String? {
-    if (currentScr == null) return null
-    val ageNote = if (ageYears != null && (ageYears < 20.0 || ageYears > 80.0)) " • возраст вне 20–80 лет" else ""
+fun getCkdStageLabel(gfr: Double): String = when {
+    gfr >= 90.0 -> "ХБП С1"
+    gfr >= 60.0 -> "ХБП С2"
+    gfr >= 45.0 -> "ХБП С3а"
+    gfr >= 30.0 -> "ХБП С3б"
+    gfr >= 15.0 -> "ХБП С4"
+    else -> "ХБП С5"
+}
+
+fun getAkiStageLabel(currentScr: Double?, baselineScr: Double?): String? {
+    if (currentScr == null || currentScr <= 0.0) return null
     if (currentScr >= 353.6) {
-        return "ОПП 3 стадия (Cr ≥ 353,6 мкмоль/л — показание к ПЗТ)$ageNote"
+        return "ОПП 3"
     }
     if (baselineScr != null && baselineScr > 0.0) {
         val ratio = currentScr / baselineScr
         val diff = currentScr - baselineScr
         return when {
-            ratio >= 3.0 -> "ОПП 3 стадия (рост Cr в ${formatDoseNumber(ratio)} раза — показание к ПЗТ)$ageNote"
-            ratio >= 2.0 -> "ОПП 2 стадия (рост Cr в ${formatDoseNumber(ratio)} раза)$ageNote"
-            ratio >= 1.5 || diff > 26.5 -> "ОПП 1 стадия (рост Cr в ${formatDoseNumber(ratio)} раза / +${formatDoseNumber(diff)} мкмоль/л)$ageNote"
-            else -> "ОПП по креатинину: критерии стадий 1–3 не достигнуты$ageNote"
+            ratio >= 3.0 -> "ОПП 3"
+            ratio >= 2.0 -> "ОПП 2"
+            ratio >= 1.5 || diff > 26.5 -> "ОПП 1"
+            else -> null
         }
     }
-    return "ОПП (Джеллифф): укажите исходный креатинин для расчёта стадии 1–3$ageNote"
+    return null
+}
+
+fun getAkiWarningText(stageLabel: String?): String? = when (stageLabel) {
+    "ОПП 1", "ОПП 2" -> "ВНИМАНИЕ ПОВРЕЖДЕНИЕ ПОЧЕК"
+    "ОПП 3" -> "ВНИМАНИЕ!!! Возможно проведение ПЗТ!!!"
+    else -> null
 }
 
 private fun extractMatchedRenalRegimen(renalText: String, gfr: Double): String? {
@@ -299,7 +350,7 @@ fun buildExactCalculatedDoseLine(
 
     val w = weightKg ?: 75.0
     val crClStr = gfrValue?.let { formatDoseNumber(it) }
-    val metricName = if (renalMode == RenalCalcMode.AKI) "eCCr (Джеллифф)" else "СКФ (CKD-EPI)"
+    val metricName = if (renalMode == RenalCalcMode.AKI) "eCCr (Джеллифф)" else "рСКФ (CKD-EPI 2021)"
 
     if (hasRenalInput && gfrValue != null) {
         val matched = extractMatchedRenalRegimen(drug.renalAdjustment, gfrValue)

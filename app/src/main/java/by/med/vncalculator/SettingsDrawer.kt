@@ -1,5 +1,8 @@
 package by.med.vncalculator
 
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -21,6 +24,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,6 +34,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+
+private fun shareCalcumedApp(context: Context, versionName: String, channelUrl: String) {
+    val shareText = "Калькумед (v$versionName) — офлайн-инструмент для расчёта листков нетрудоспособности, сроков ВКК, динамического наблюдения и антибиотикотерапии/ПАП (РБ).\n$channelUrl"
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "Калькумед")
+        putExtra(Intent.EXTRA_TEXT, shareText)
+    }
+    val chooser = Intent.createChooser(intent, "Поделиться приложением").apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(chooser) }.onFailure {
+        Toast.makeText(context, "Не удалось открыть меню отправки", Toast.LENGTH_SHORT).show()
+    }
+}
 
 @Composable
 fun ExpandableSettingsBlock(
@@ -53,6 +72,7 @@ fun ExpandableSettingsBlock(
 @Composable
 fun SettingsDrawerContent(
     appVersionName: String,
+    channelUrl: String = DEFAULT_APP_TELEGRAM_URL,
     onClose: () -> Unit,
     onOpenAboutPage: () -> Unit
 ) {
@@ -62,6 +82,8 @@ fun SettingsDrawerContent(
     val enabledTabs = AppSettings.enabledTabs.toList()
     val animMode = AppSettings.animationMode
     var accentExpanded by remember { mutableStateOf(false) }
+    var interfaceFontExpanded by remember { mutableStateOf(false) }
+    var cardFontExpanded by remember { mutableStateOf(false) }
     var animExpanded by remember { mutableStateOf(false) }
     var screensExpanded by remember { mutableStateOf(false) }
     val systemDark = isSystemInDarkTheme()
@@ -83,8 +105,18 @@ fun SettingsDrawerContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Настройки", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            IconButton(onClick = onClose) { Icon(Icons.Default.Close, contentDescription = "Закрыть") }
+            Text(
+                text = "Настройки",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = { shareCalcumedApp(context, appVersionName, channelUrl) }) {
+                Icon(Icons.Default.Share, contentDescription = "Поделиться")
+            }
+            IconButton(onClick = onClose) {
+                Icon(Icons.Default.Close, contentDescription = "Закрыть")
+            }
         }
         HorizontalDivider()
 
@@ -224,6 +256,140 @@ fun SettingsDrawerContent(
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Выбор размера шрифта интерфейса
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { interfaceFontExpanded = !interfaceFontExpanded }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("Размер шрифта интерфейса", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(
+                                text = AppSettings.interfaceFontSize.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = if (interfaceFontExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (interfaceFontExpanded) "Свернуть" else "Развернуть",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    ExpandableSettingsBlock(visible = interfaceFontExpanded, animMode = animMode) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                            FontSizePreset.entries.forEach { preset ->
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                val isSelected = AppSettings.interfaceFontSize == preset
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            AppSettings.updateInterfaceFontSize(context, preset)
+                                            interfaceFontExpanded = false
+                                        }
+                                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = preset.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    RadioButton(
+                                        selected = isSelected,
+                                        onClick = {
+                                            AppSettings.updateInterfaceFontSize(context, preset)
+                                            interfaceFontExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Выбор размера шрифта содержимого карточек
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { cardFontExpanded = !cardFontExpanded }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("Размер шрифта карточек", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(
+                                text = AppSettings.cardFontSize.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = if (cardFontExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (cardFontExpanded) "Свернуть" else "Развернуть",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    ExpandableSettingsBlock(visible = cardFontExpanded, animMode = animMode) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                            FontSizePreset.entries.forEach { preset ->
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                val isSelected = AppSettings.cardFontSize == preset
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            AppSettings.updateCardFontSize(context, preset)
+                                            cardFontExpanded = false
+                                        }
+                                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = preset.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    RadioButton(
+                                        selected = isSelected,
+                                        onClick = {
+                                            AppSettings.updateCardFontSize(context, preset)
+                                            cardFontExpanded = false
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -453,28 +619,6 @@ fun SettingsDrawerContent(
                     Switch(checked = AppSettings.showMilestoneRemainingDays, onCheckedChange = { AppSettings.updateShowMilestoneRemainingDays(context, it) })
                 }
             }
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { AppSettings.updateLargeCalculatorText(context, !AppSettings.largeCalculatorText) }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text("Крупный шрифт сводки и дат ВКК", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        Text("Увеличенный текст в сводке по случаю ВН и таблице контрольных дат", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(checked = AppSettings.largeCalculatorText, onCheckedChange = { AppSettings.updateLargeCalculatorText(context, it) })
-                }
-            }
         }
 
         // 4. Справочники и интерфейс
@@ -500,50 +644,6 @@ fun SettingsDrawerContent(
                         Text("Сначала сворачивает карточку или очищает поиск, затем меняет экран", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = AppSettings.smartBackNavigation, onCheckedChange = { AppSettings.updateSmartBackNavigation(context, it) })
-                }
-            }
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { AppSettings.updateLargeDirectoryText(context, !AppSettings.largeDirectoryText) }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text("Крупный шрифт в карточках", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        Text("Увеличенный текст диагнозов и условий для чтения на ходу", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(checked = AppSettings.largeDirectoryText, onCheckedChange = { AppSettings.updateLargeDirectoryText(context, it) })
-                }
-            }
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { AppSettings.updateLargeAntibioticsText(context, !AppSettings.largeAntibioticsText) }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text("Крупный шрифт в антибиотиках", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        Text("Увеличенный текст в карточках АБТ, ПАП и калькуляторе", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(checked = AppSettings.largeAntibioticsText, onCheckedChange = { AppSettings.updateLargeAntibioticsText(context, it) })
                 }
             }
             Surface(
@@ -593,7 +693,7 @@ fun SettingsDrawerContent(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("О приложении и автор", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    Text("Версия $appVersionName • Справочники, обновления и поддержка проекта", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Версия $appVersionName • Справочники и обновления", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             }

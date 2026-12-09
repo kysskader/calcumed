@@ -64,7 +64,7 @@ fun CombinedCalculatorAndVkkTab(
     }
     val animMode = AppSettings.animationMode
     val compact = AppSettings.compactCards
-    val largeCalcText = AppSettings.largeCalculatorText
+    val cardScale = AppSettings.cardFontSize.cardTextScaleFactor
     val showRemainingDays = AppSettings.showMilestoneRemainingDays
 
     var calcMode by remember { mutableIntStateOf(0) }
@@ -131,26 +131,22 @@ fun CombinedCalculatorAndVkkTab(
     val comparisonOkColor = if (isDark) Color(0xFF34D399) else Color(0xFF047857)
     val comparisonExceededColor = if (isDark) Color(0xFFFCA5A5) else Color(0xFFB91C1C)
 
-    val milestoneHeaderStyle = if (largeCalcText) {
-        MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, lineHeight = 20.sp)
-    } else {
-        MaterialTheme.typography.labelLarge
-    }
-    val milestoneTitleStyle = if (largeCalcText) {
-        MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp)
-    } else {
-        MaterialTheme.typography.bodySmall
-    }
-    val milestoneSubtitleStyle = if (largeCalcText) {
-        MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 17.sp)
-    } else {
-        MaterialTheme.typography.labelSmall
-    }
-    val milestoneDaysStyle = if (largeCalcText) {
-        MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp)
-    } else {
-        MaterialTheme.typography.bodySmall
-    }
+    val milestoneHeaderStyle = MaterialTheme.typography.labelLarge.copy(
+        fontSize = 14.sp * cardScale,
+        lineHeight = 18.sp * cardScale
+    )
+    val milestoneTitleStyle = MaterialTheme.typography.bodySmall.copy(
+        fontSize = 12.sp * cardScale,
+        lineHeight = 16.sp * cardScale
+    )
+    val milestoneSubtitleStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = 11.sp * cardScale,
+        lineHeight = 15.sp * cardScale
+    )
+    val milestoneDaysStyle = MaterialTheme.typography.bodySmall.copy(
+        fontSize = 12.sp * cardScale,
+        lineHeight = 16.sp * cardScale
+    )
 
     if (activePickerTarget != ActiveDateTarget.NONE) {
         val initialDate = when (activePickerTarget) {
@@ -230,7 +226,7 @@ fun CombinedCalculatorAndVkkTab(
                         ) {
                             Text(
                                 text = "Сверка по № 1657 • ${order1657Ref.icd10}",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale),
                                 fontWeight = FontWeight.Bold,
                                 color = if (isExceeded) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.weight(1f).padding(end = 6.dp)
@@ -239,12 +235,12 @@ fun CombinedCalculatorAndVkkTab(
                                 onClick = onDismiss1657Ref,
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             ) {
-                                Text("Скрыть сверку", style = MaterialTheme.typography.labelMedium)
+                                Text("Скрыть сверку", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale))
                             }
                         }
                         Text(
                             text = order1657Ref.diagnosisName,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale, lineHeight = 16.sp * cardScale),
                             fontWeight = FontWeight.Medium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -252,13 +248,13 @@ fun CombinedCalculatorAndVkkTab(
                         )
                         Text(
                             text = "Ориентировочный срок: ${order1657Ref.durationLabel}",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),
                             fontWeight = FontWeight.SemiBold,
                             color = if (isExceeded) comparisonExceededColor else MaterialTheme.colorScheme.primary
                         )
                         Text(
                             text = statusText,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale, lineHeight = 16.sp * cardScale),
                             fontWeight = FontWeight.Bold,
                             color = if (isExceeded) comparisonExceededColor else comparisonOkColor
                         )
@@ -278,7 +274,11 @@ fun CombinedCalculatorAndVkkTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Калькулятор", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Калькулятор",
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp * cardScale),
+                            fontWeight = FontWeight.Bold
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChip(
                                 selected = calcMode == 0,
@@ -286,7 +286,7 @@ fun CombinedCalculatorAndVkkTab(
                                     calcCustomEndDate = effectiveEndDate
                                     calcMode = 0
                                 },
-                                label = { Text("2 даты") }
+                                label = { Text("2 даты", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale)) }
                             )
                             FilterChip(
                                 selected = calcMode == 1,
@@ -295,7 +295,7 @@ fun CombinedCalculatorAndVkkTab(
                                     daysText = calcDaysInput.toString()
                                     calcMode = 1
                                 },
-                                label = { Text("+ дни") }
+                                label = { Text("+ дни", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale)) }
                             )
                         }
                     }
@@ -305,7 +305,8 @@ fun CombinedCalculatorAndVkkTab(
                         showSwitch = calcMode == 0,
                         switchChecked = includeStartDay,
                         onSwitchChange = { includeStartDay = it },
-                        onDateClick = { activePickerTarget = ActiveDateTarget.START }
+                        onDateClick = { activePickerTarget = ActiveDateTarget.START },
+                        cardScale = cardScale
                     )
                     if (calcMode == 0) {
                         DateSelectorRow(
@@ -314,7 +315,8 @@ fun CombinedCalculatorAndVkkTab(
                             showSwitch = true,
                             switchChecked = includeEndDay,
                             onSwitchChange = { includeEndDay = it },
-                            onDateClick = { activePickerTarget = ActiveDateTarget.END }
+                            onDateClick = { activePickerTarget = ActiveDateTarget.END },
+                            cardScale = cardScale
                         )
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -333,13 +335,13 @@ fun CombinedCalculatorAndVkkTab(
                             Column(modifier = Modifier.padding(vertical = 4.dp, horizontal = 4.dp)) {
                                 Text(
                                     text = "Дата окончания",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     text = effectiveEndDate.format(VnCalculatorEngine.dateFormatter),
-                                    fontSize = 22.sp,
+                                    fontSize = 22.sp * cardScale,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -353,10 +355,14 @@ fun CombinedCalculatorAndVkkTab(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text("Дней ВН", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Дней ВН",
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp * cardScale),
+                            fontWeight = FontWeight.Bold
+                        )
                         Text(
                             text = "$effectiveDaysCount",
-                            fontSize = if (compact) 32.sp else 36.sp,
+                            fontSize = (if (compact) 32.sp else 36.sp) * cardScale,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -399,7 +405,7 @@ fun CombinedCalculatorAndVkkTab(
                     continuousGreenColor = continuousGreenColor,
                     animMode = animMode,
                     compact = compact,
-                    largeText = largeCalcText,
+                    cardScale = cardScale,
                     showRemainingDays = showRemainingDays,
                     onClearAll = { periods.clear() },
                     onRemovePeriod = { periods.remove(it) }
@@ -443,7 +449,7 @@ fun CombinedCalculatorAndVkkTab(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = if (largeCalcText) 8.dp else 6.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = (6.dp * cardScale).coerceAtLeast(6.dp)),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -520,7 +526,8 @@ private fun DateSelectorRow(
     showSwitch: Boolean,
     switchChecked: Boolean,
     onSwitchChange: (Boolean) -> Unit,
-    onDateClick: () -> Unit
+    onDateClick: () -> Unit,
+    cardScale: Float
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -533,10 +540,14 @@ private fun DateSelectorRow(
                 .clickable(onClick = onDateClick)
                 .padding(vertical = 4.dp, horizontal = 4.dp)
         ) {
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(date.format(VnCalculatorEngine.dateFormatter), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(date.format(VnCalculatorEngine.dateFormatter), fontSize = 22.sp * cardScale, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(8.dp))
                 Icon(Icons.Default.DateRange, label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
             }
@@ -545,7 +556,7 @@ private fun DateSelectorRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(checked = switchChecked, onCheckedChange = onSwitchChange)
                 Spacer(Modifier.width(6.dp))
-                Text("Включая день", style = MaterialTheme.typography.bodySmall)
+                Text("Включая день", style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale))
             }
         }
     }
@@ -561,7 +572,7 @@ private fun MultiPeriodSummaryCard(
     continuousGreenColor: Color,
     animMode: AnimationMode,
     compact: Boolean,
-    largeText: Boolean,
+    cardScale: Float,
     showRemainingDays: Boolean,
     onClearAll: () -> Unit,
     onRemovePeriod: (SickLeavePeriod) -> Unit
@@ -570,36 +581,12 @@ private fun MultiPeriodSummaryCard(
         milestones.firstOrNull { it.dayNumber > continuousCaseDays }
     }
 
-    val cardTitleStyle = if (largeText) {
-        MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp)
-    } else {
-        MaterialTheme.typography.titleMedium
-    }
-    val bannerTitleStyle = if (largeText) {
-        MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp)
-    } else {
-        MaterialTheme.typography.labelMedium
-    }
-    val bannerSubStyle = if (largeText) {
-        MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 17.sp)
-    } else {
-        MaterialTheme.typography.labelSmall
-    }
-    val periodLabelStyle = if (largeText) {
-        MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)
-    } else {
-        MaterialTheme.typography.labelSmall
-    }
-    val periodDateStyle = if (largeText) {
-        MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp)
-    } else {
-        MaterialTheme.typography.bodySmall
-    }
-    val badgeStyle = if (largeText) {
-        MaterialTheme.typography.labelLarge
-    } else {
-        MaterialTheme.typography.labelMedium
-    }
+    val cardTitleStyle = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp * cardScale)
+    val bannerTitleStyle = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale, lineHeight = 16.sp * cardScale)
+    val bannerSubStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale, lineHeight = 15.sp * cardScale)
+    val periodLabelStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale)
+    val periodDateStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale, lineHeight = 16.sp * cardScale)
+    val badgeStyle = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale)
 
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -626,14 +613,14 @@ private fun MultiPeriodSummaryCard(
                     continuousCaseDays >= 90 -> warningAmberColor
                     else -> MaterialTheme.colorScheme.primary
                 }
-                LimitMetricBox("Непрерывно", continuousCaseDays, 120, continuousColor, animMode, largeText, Modifier.weight(1f))
+                LimitMetricBox("Непрерывно", continuousCaseDays, 120, continuousColor, animMode, cardScale, Modifier.weight(1f))
 
                 val yearColor = when {
                     totalYearDays >= 150 -> MaterialTheme.colorScheme.error
                     totalYearDays >= 120 -> warningAmberColor
                     else -> MaterialTheme.colorScheme.tertiary
                 }
-                LimitMetricBox("За 12 месяцев", totalYearDays, 150, yearColor, animMode, largeText, Modifier.weight(1f))
+                LimitMetricBox("За 12 месяцев", totalYearDays, 150, yearColor, animMode, cardScale, Modifier.weight(1f))
             }
 
             if (periods.isNotEmpty() && (showRemainingDays || nextMilestone == null)) {
@@ -700,7 +687,7 @@ private fun MultiPeriodSummaryCard(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         "Периоды нетрудоспособности (${periods.size}):",
-                        style = if (largeText) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),
                         fontWeight = FontWeight.Bold
                     )
                     periods.forEachIndexed { index, period ->
@@ -711,7 +698,7 @@ private fun MultiPeriodSummaryCard(
                                 diffDays = diffDays,
                                 continuousGreenColor = continuousGreenColor,
                                 warningAmberColor = warningAmberColor,
-                                largeText = largeText
+                                cardScale = cardScale
                             )
                         }
                         Surface(
@@ -722,7 +709,7 @@ private fun MultiPeriodSummaryCard(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = if (largeText) 8.dp else 6.dp),
+                                    .padding(horizontal = 10.dp, vertical = (6.dp * cardScale).coerceAtLeast(6.dp)),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -765,7 +752,7 @@ private fun PeriodTransitionBadge(
     diffDays: Int,
     continuousGreenColor: Color,
     warningAmberColor: Color,
-    largeText: Boolean
+    cardScale: Float
 ) {
     val (labelText, badgeColor) = when {
         diffDays == 1 -> "Непрерывно" to continuousGreenColor
@@ -792,7 +779,7 @@ private fun PeriodTransitionBadge(
             Text(
                 text = labelText,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                style = if (largeText) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
                 fontWeight = FontWeight.Bold,
                 color = badgeColor
             )
@@ -811,7 +798,7 @@ private fun LimitMetricBox(
     max: Int,
     accentColor: Color,
     animMode: AnimationMode,
-    largeText: Boolean,
+    cardScale: Float,
     modifier: Modifier = Modifier
 ) {
     val targetProgress = (current / max.toFloat()).coerceIn(0f, 1f)
@@ -824,19 +811,19 @@ private fun LimitMetricBox(
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 title,
-                style = if (largeText) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     "$current",
-                    style = if (largeText) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontSize = 28.sp * cardScale),
                     fontWeight = FontWeight.ExtraBold,
                     color = accentColor
                 )
                 Text(
                     " / $max дн.",
-                    style = if (largeText) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale),
                     modifier = Modifier.padding(bottom = 4.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
