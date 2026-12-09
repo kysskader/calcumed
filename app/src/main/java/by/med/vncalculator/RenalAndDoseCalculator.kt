@@ -74,7 +74,7 @@ fun calculateCockcroftGaultCrCl(
     return bsaAdjusted.coerceAtLeast(1.0)
 }
 
-// Формула Джеллиффа (1973) для ОПП: расчётная скорость выведения креатинина / eCCr (мл/мин)
+// Формула Джеллиффа (1973) для ОПП: расчётная скорость выведения креатинина / рКК (мл/мин)
 fun calculateJelliffeAki(
     scrMicromolPerL: Double,
     ageYears: Double,
@@ -125,28 +125,62 @@ fun getCkdStageLabel(gfr: Double): String = when {
     else -> "ХБП С5"
 }
 
-fun getAkiStageLabel(currentScr: Double?, baselineScr: Double?): String? {
+data class AkiEvaluationResult(
+    val stageTitle: String,
+    val description: String,
+    val warningText: String?,
+    val isCriticalRed: Boolean
+)
+
+fun evaluateAkiStage(currentScr: Double?, baselineScr: Double?): AkiEvaluationResult? {
     if (currentScr == null || currentScr <= 0.0) return null
+
     if (currentScr >= 353.6) {
-        return "ОПП 3"
+        return AkiEvaluationResult(
+            stageTitle = "ОПП 3 стадия",
+            description = "Креатинин крови ≥ 353,6 мкмоль/л (критерий тяжёлого острого повреждения почек).",
+            warningText = "ВНИМАНИЕ!!! Возможно проведение ПЗТ!!!",
+            isCriticalRed = true
+        )
     }
+
     if (baselineScr != null && baselineScr > 0.0) {
         val ratio = currentScr / baselineScr
         val diff = currentScr - baselineScr
         return when {
-            ratio >= 3.0 -> "ОПП 3"
-            ratio >= 2.0 -> "ОПП 2"
-            ratio >= 1.5 || diff > 26.5 -> "ОПП 1"
-            else -> null
+            ratio >= 3.0 -> AkiEvaluationResult(
+                stageTitle = "ОПП 3 стадия",
+                description = "Рост креатинина в ${formatDoseNumber(ratio)} раза от исходного (+${formatDoseNumber(diff)} мкмоль/л).",
+                warningText = "ВНИМАНИЕ!!! Возможно проведение ПЗТ!!!",
+                isCriticalRed = true
+            )
+            ratio >= 2.0 -> AkiEvaluationResult(
+                stageTitle = "ОПП 2 стадия",
+                description = "Рост креатинина в ${formatDoseNumber(ratio)} раза от исходного (+${formatDoseNumber(diff)} мкмоль/л).",
+                warningText = "ВНИМАНИЕ ПОВРЕЖДЕНИЕ ПОЧЕК",
+                isCriticalRed = true
+            )
+            ratio >= 1.5 || diff > 26.5 -> AkiEvaluationResult(
+                stageTitle = "ОПП 1 стадия",
+                description = "Рост креатинина в ${formatDoseNumber(ratio)} раза от исходного (+${formatDoseNumber(diff)} мкмоль/л).",
+                warningText = "ВНИМАНИЕ ПОВРЕЖДЕНИЕ ПОЧЕК",
+                isCriticalRed = true
+            )
+            else -> AkiEvaluationResult(
+                stageTitle = "Критерии ОПП не достигнуты",
+                description = "Прирост креатинина: +${formatDoseNumber(diff)} мкмоль/л (в ${formatDoseNumber(ratio)} раза от исходного).",
+                warningText = null,
+                isCriticalRed = false
+            )
         }
     }
-    return null
-}
 
-fun getAkiWarningText(stageLabel: String?): String? = when (stageLabel) {
-    "ОПП 1", "ОПП 2" -> "ВНИМАНИЕ ПОВРЕЖДЕНИЕ ПОЧЕК"
-    "ОПП 3" -> "ВНИМАНИЕ!!! Возможно проведение ПЗТ!!!"
-    else -> null
+    return AkiEvaluationResult(
+        stageTitle = "Укажите исходный креатинин",
+        description = "Для определения стадии ОПП 1–2 введите исходный уровень креатинина.",
+        warningText = null,
+        isCriticalRed = false
+    )
 }
 
 private fun extractMatchedRenalRegimen(renalText: String, gfr: Double): String? {
@@ -350,7 +384,7 @@ fun buildExactCalculatedDoseLine(
 
     val w = weightKg ?: 75.0
     val crClStr = gfrValue?.let { formatDoseNumber(it) }
-    val metricName = if (renalMode == RenalCalcMode.AKI) "eCCr (Джеллифф)" else "рСКФ (CKD-EPI 2021)"
+    val metricName = if (renalMode == RenalCalcMode.AKI) "рКК (Джеллифф)" else "рСКФ (CKD-EPI 2021)"
 
     if (hasRenalInput && gfrValue != null) {
         val matched = extractMatchedRenalRegimen(drug.renalAdjustment, gfrValue)

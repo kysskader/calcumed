@@ -75,6 +75,19 @@ private fun copyAssignmentText(context: Context, title: String, text: String) {
     Toast.makeText(context, "Назначение скопировано", Toast.LENGTH_SHORT).show()
 }
 
+private fun matchesQuery(query: String, vararg fields: String): Boolean {
+    val q = query.trim().lowercase()
+    if (q.isBlank()) return true
+    return fields.any { it.lowercase().contains(q) }
+}
+
+private fun matchesQueryList(query: String, items: List<String>): Boolean {
+    val q = query.trim().lowercase()
+    if (q.isBlank()) return true
+    return items.any { it.lowercase().contains(q) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CompactOutlinedField(
     value: String,
@@ -82,6 +95,7 @@ private fun CompactOutlinedField(
     label: String,
     modifier: Modifier = Modifier,
     readOnly: Boolean = false,
+    leadingIcon: (@Composable (() -> Unit))? = null,
     trailingIcon: (@Composable (() -> Unit))? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     centerBoldDigits: Boolean = false
@@ -91,19 +105,32 @@ private fun CompactOutlinedField(
         onValueChange = onValueChange,
         readOnly = readOnly,
         singleLine = true,
-        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        label = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
         textStyle = if (centerBoldDigits) {
-            MaterialTheme.typography.bodyLarge.copy(
-                fontSize = 18.sp,
+            MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 15.sp,
+                lineHeight = 18.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
         } else {
-            MaterialTheme.typography.bodyMedium
+            MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 14.sp,
+                lineHeight = 18.sp
+            )
         },
+        leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
         keyboardOptions = keyboardOptions,
-        modifier = modifier
+        modifier = modifier.heightIn(min = 46.dp)
     )
 }
 
@@ -120,7 +147,7 @@ private fun NumericFieldWithUnitAfter(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         CompactOutlinedField(
             value = value,
@@ -133,7 +160,7 @@ private fun NumericFieldWithUnitAfter(
         )
         Text(
             text = unit,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -147,8 +174,7 @@ private fun NumericFieldWithUnitAfter(
 fun AntibioticsTab(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
-    subMode: AbxSubMode,
-    onSubModeChange: (AbxSubMode) -> Unit
+    subMode: AbxSubMode
 ) {
     val context = LocalContext.current
     val db = VnCalculatorEngine.antibioticsDb
@@ -159,7 +185,7 @@ fun AntibioticsTab(
     var populationFilter by remember { mutableStateOf("Все") }
     var favoritesOnly by remember { mutableStateOf(false) }
     var selectedPapCategory by remember { mutableStateOf("Все") }
-    var showPediatricPapCalc by rememberSaveable { mutableStateOf(true) }
+    var showPediatricPapCalc by rememberSaveable { mutableStateOf(false) }
 
     var renalCalcMode by rememberSaveable { mutableStateOf(RenalCalcMode.CKD) }
     var weightText by remember { mutableStateOf("75") }
@@ -423,7 +449,7 @@ fun AntibioticsTab(
                                                         readOnly = true,
                                                         label = "Вариант / тяжесть",
                                                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = variantDropdownExpanded) },
-                                                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                                                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
                                                     )
                                                     ExposedDropdownMenu(
                                                         expanded = variantDropdownExpanded,
@@ -494,7 +520,7 @@ fun AntibioticsTab(
                                             if (nos.sourceProtocol.isNotBlank()) {
                                                 Text("Источник: ${nos.sourceProtocol}", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale), fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
-                                        } else if (!item.isNosology && item.antifungal != null) {
+                                        } else if (item.antifungal != null) {
                                             val af = item.antifungal
                                             Text(
                                                 text = buildAnnotatedString {
@@ -562,7 +588,7 @@ fun AntibioticsTab(
                             readOnly = true,
                             label = "Раздел хирургии",
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = papCatExpanded) },
-                            modifier = Modifier.menuAnchor().fillMaxWidth()
+                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
                         )
                         ExposedDropdownMenu(expanded = papCatExpanded, onDismissRequest = { papCatExpanded = false }) {
                             repeat(papCategories.size) { index ->
@@ -610,7 +636,7 @@ fun AntibioticsTab(
                             val totalMonths = pYears * 12.0 + pMonthsExtra
 
                             ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { showPediatricPapCalc = !showPediatricPapCalc },
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -638,7 +664,7 @@ fun AntibioticsTab(
                                     }
 
                                     if (showPediatricPapCalc) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             NumericFieldWithUnitAfter(
                                                 value = papChildWeightText,
                                                 onValueChange = { papChildWeightText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
@@ -675,7 +701,7 @@ fun AntibioticsTab(
                                                 readOnly = true,
                                                 label = "Антибиотик",
                                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = papDrugDropdownExpanded) },
-                                                modifier = Modifier.menuAnchor().fillMaxWidth()
+                                                modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
                                             )
                                             ExposedDropdownMenu(expanded = papDrugDropdownExpanded, onDismissRequest = { papDrugDropdownExpanded = false }) {
                                                 repeat(pCalc.drugs.size) { index ->
@@ -713,7 +739,7 @@ fun AntibioticsTab(
                                                     modifier = Modifier.fillMaxWidth()
                                                 ) {
                                                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                        Text("Разовая доза: $doseStr", style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                                        Text("Разовая доза: $doseStr", style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
                                                         Text("Возраст и масса: ${activeRule.condition}", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale), fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSecondaryContainer)
                                                         Text("Введение: $routeExpanded (за ${activeRule.timingMinutesBefore} минут, длительность инфузии ${activeRule.infusionDurationMin} минут)", style = bodyStyle, color = MaterialTheme.colorScheme.onSecondaryContainer)
                                                         if (activeRule.repeatIntervalHours != null) {
@@ -821,14 +847,13 @@ fun AntibioticsTab(
                     }
                 }
 
-                val akiStageLabel = remember(isChild, renalCalcMode, scrVal, baselineScrVal) {
+                val akiEval = remember(isChild, renalCalcMode, scrVal, baselineScrVal) {
                     if (!isChild && renalCalcMode == RenalCalcMode.AKI) {
-                        getAkiStageLabel(scrVal, baselineScrVal)
+                        evaluateAkiStage(scrVal, baselineScrVal)
                     } else {
                         null
                     }
                 }
-                val akiWarningText = remember(akiStageLabel) { getAkiWarningText(akiStageLabel) }
 
                 val filteredDrugs = remember(db.drugs, drugSearchText, selectedDrug) {
                     val q = drugSearchText.trim().lowercase()
@@ -846,7 +871,7 @@ fun AntibioticsTab(
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp)
                 ) {
                     if (!isChild) {
@@ -877,8 +902,8 @@ fun AntibioticsTab(
                     item {
                         ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -909,7 +934,7 @@ fun AntibioticsTab(
                                     }
                                 }
 
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     NumericFieldWithUnitAfter(
                                         value = weightText,
                                         onValueChange = { weightText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
@@ -929,7 +954,11 @@ fun AntibioticsTab(
                                 }
 
                                 if (!isChild) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         NumericFieldWithUnitAfter(
                                             value = scrText,
                                             onValueChange = { scrText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
@@ -941,8 +970,8 @@ fun AntibioticsTab(
                                         NumericFieldWithUnitAfter(
                                             value = gfrManualText,
                                             onValueChange = { gfrManualText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
-                                            label = if (renalCalcMode == RenalCalcMode.AKI) "eCCr" else "рСКФ",
-                                            unit = "мл/мин",
+                                            label = if (renalCalcMode == RenalCalcMode.AKI) "рКК" else "рСКФ",
+                                            unit = if (renalCalcMode == RenalCalcMode.AKI) "мл/мин" else "мл/мин/1.73м2",
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                             modifier = Modifier.weight(1f)
                                         )
@@ -966,8 +995,8 @@ fun AntibioticsTab(
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Column(
-                                                    modifier = Modifier.padding(10.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                    modifier = Modifier.padding(8.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
                                                 ) {
                                                     Text(
                                                         text = "Стадия ХБП: $stageLabel",
@@ -993,7 +1022,7 @@ fun AntibioticsTab(
                                             }
                                         }
                                     } else {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             NumericFieldWithUnitAfter(
                                                 value = baselineScrText,
                                                 onValueChange = { baselineScrText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
@@ -1012,27 +1041,61 @@ fun AntibioticsTab(
                                             )
                                         }
 
-                                        if (akiStageLabel != null) {
-                                            Text(
-                                                text = akiStageLabel,
-                                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp * cardScale),
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        if (akiWarningText != null) {
-                                            Surface(
-                                                color = MaterialTheme.colorScheme.errorContainer,
-                                                shape = RoundedCornerShape(8.dp),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text(
-                                                    text = akiWarningText,
-                                                    modifier = Modifier.padding(10.dp),
-                                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale),
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                                )
+                                        if (akiEval != null) {
+                                            if (akiEval.isCriticalRed) {
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.errorContainer,
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(10.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = akiEval.stageTitle,
+                                                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp * cardScale),
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                                        )
+                                                        Text(
+                                                            text = akiEval.description,
+                                                            style = bodyStyle,
+                                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                                        )
+                                                        if (akiEval.warningText != null) {
+                                                            Text(
+                                                                text = akiEval.warningText,
+                                                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp * cardScale),
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                color = MaterialTheme.colorScheme.onErrorContainer
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            } else {
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(8.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = akiEval.stageTitle,
+                                                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp * cardScale),
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                        Text(
+                                                            text = akiEval.description,
+                                                            style = bodyStyle,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -1046,7 +1109,7 @@ fun AntibioticsTab(
                             expanded = drugDropdownExpanded,
                             onExpandedChange = { drugDropdownExpanded = !drugDropdownExpanded }
                         ) {
-                            OutlinedTextField(
+                            CompactOutlinedField(
                                 value = drugSearchText,
                                 onValueChange = { typed ->
                                     drugSearchText = typed
@@ -1058,10 +1121,9 @@ fun AntibioticsTab(
                                         selectedDrugId = exactMatch.id
                                     }
                                 },
-                                singleLine = true,
-                                label = { Text("Поиск и выбор препарата") },
+                                label = "Поиск и выбор препарата",
                                 leadingIcon = {
-                                    Icon(Icons.Default.Search, contentDescription = null)
+                                    Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                                 },
                                 trailingIcon = {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1071,15 +1133,15 @@ fun AntibioticsTab(
                                                     drugSearchText = ""
                                                     drugDropdownExpanded = true
                                                 },
-                                                modifier = Modifier.size(28.dp)
+                                                modifier = Modifier.size(26.dp)
                                             ) {
-                                                Icon(Icons.Default.Clear, contentDescription = "Очистить", modifier = Modifier.size(18.dp))
+                                                Icon(Icons.Default.Clear, contentDescription = "Очистить", modifier = Modifier.size(16.dp))
                                             }
                                         }
                                         ExposedDropdownMenuDefaults.TrailingIcon(expanded = drugDropdownExpanded)
                                     }
                                 },
-                                modifier = Modifier.menuAnchor().fillMaxWidth()
+                                modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryEditable).fillMaxWidth()
                             )
                             ExposedDropdownMenu(
                                 expanded = drugDropdownExpanded,
@@ -1122,8 +1184,8 @@ fun AntibioticsTab(
 
                             ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                                 Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(7.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -1157,7 +1219,7 @@ fun AntibioticsTab(
                                     if (selectedDrug.isReserve) {
                                         Text(
                                             text = "Антибиотик резерва (Приложение 4 к Приказу МЗ РБ № 522)",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale),
+                                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp * cardScale),
                                             fontWeight = FontWeight.Bold,
                                             fontStyle = FontStyle.Italic,
                                             color = MaterialTheme.colorScheme.primary
@@ -1172,7 +1234,7 @@ fun AntibioticsTab(
                                     ) {
                                         Text(
                                             text = calculatedPrimaryLine,
-                                            modifier = Modifier.padding(10.dp),
+                                            modifier = Modifier.padding(8.dp),
                                             style = bodyStyle,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -1195,7 +1257,7 @@ fun AntibioticsTab(
                                             shape = RoundedCornerShape(8.dp),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                                 Text(
                                                     text = buildAnnotatedString {
                                                         withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)) {
@@ -1258,7 +1320,7 @@ fun AntibioticsTab(
 
                                     Button(
                                         onClick = { copyAssignmentText(context, "Назначение: ${selectedDrug.name}", prescriptionText) },
-                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
                                     ) {
                                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
@@ -1272,106 +1334,173 @@ fun AntibioticsTab(
             }
 
             AbxSubMode.RULES -> {
+                val hasSearch = searchQuery.isNotBlank()
+                val papMatches = remember(db.pap, searchQuery) {
+                    if (!hasSearch) true else matchesQuery(
+                        searchQuery,
+                        db.pap.timing,
+                        db.pap.duration,
+                        db.pap.governance,
+                        db.pap.vancomycinIndications,
+                        db.pap.repeatTriggers
+                    ) || matchesQueryList(searchQuery, db.pap.allergyCombinations) ||
+                            db.pap.repeatIntervals.any { matchesQuery(searchQuery, it.drug, it.tHalf, it.repeatInterval) }
+                }
+
+                val pCalc = db.pap.pediatricPapCalc
+                val pedMatches = remember(pCalc, db.pap.pediatricDoses, searchQuery) {
+                    if (!hasSearch) true else matchesQuery(searchQuery, pCalc?.generalRulesPediatric.orEmpty()) ||
+                            matchesQueryList(searchQuery, db.pap.pediatricDoses) ||
+                            (pCalc?.drugs?.any { d ->
+                                matchesQuery(searchQuery, d.drugName, d.contraindicationNote) ||
+                                        matchesQueryList(searchQuery, d.indications) ||
+                                        d.ageWeightRules.any { r -> matchesQuery(searchQuery, r.condition, r.route, r.doseMgPerKgRange) }
+                            } == true)
+                }
+
+                val renalHepaticMatches = remember(db.renalHepaticSummary, searchQuery) {
+                    if (!hasSearch) true else matchesQuery(
+                        searchQuery,
+                        db.renalHepaticSummary.cockcroftGaultAndCkdEpiNote,
+                        db.renalHepaticSummary.akiAndCkdDefinitions,
+                        db.renalHepaticSummary.childPughNote
+                    ) || matchesQueryList(searchQuery, db.renalHepaticSummary.gfrCalculationFormulas) ||
+                            matchesQueryList(searchQuery, db.renalHepaticSummary.childPughClasses)
+                }
+
+                val stepDownMatches = remember(db, searchQuery) {
+                    if (!hasSearch) true else matchesQuery(
+                        searchQuery,
+                        db.efficacyEvaluationWindow,
+                        db.respDurationRules,
+                        db.respClinicalStabilityRequired,
+                        db.eucastS,
+                        db.eucastI,
+                        db.eucastR
+                    ) || matchesQueryList(searchQuery, db.stepDownCriteria) ||
+                            db.procalcitoninGuidance.any { matchesQuery(searchQuery, it.first, it.second) }
+                }
+
+                val microMatches = remember(db.microbiologyRules, searchQuery) {
+                    if (!hasSearch) true else matchesQuery(
+                        searchQuery,
+                        db.microbiologyRules.bloodCulture,
+                        db.microbiologyRules.urineCulture,
+                        db.microbiologyRules.respiratorySamples,
+                        db.microbiologyRules.skinAndWounds,
+                        db.microbiologyRules.nosocomialInfections
+                    )
+                }
+
+                val pitfallsMatches = remember(db, searchQuery) {
+                    if (!hasSearch) true else matchesQueryList(searchQuery, db.crossAllergyRules) ||
+                            matchesQueryList(searchQuery, db.typicalPrescribingErrors) ||
+                            db.forbiddenCombinations.any { matchesQuery(searchQuery, it.first, it.second) }
+                }
+
                 val filteredResistance = remember(db.resistanceApp7.entries, searchQuery) {
                     db.resistanceApp7.entries.filter { r ->
-                        if (searchQuery.isBlank()) true else {
-                            val q = searchQuery.trim().lowercase()
-                            r.genotype.lowercase().contains(q) ||
-                                    r.mechanism.lowercase().contains(q) ||
-                                    r.resistantTo.any { it.lowercase().contains(q) } ||
-                                    r.possibleAbx.any { it.lowercase().contains(q) } ||
-                                    r.note.lowercase().contains(q)
-                        }
+                        if (!hasSearch) true else matchesQuery(
+                            searchQuery,
+                            r.genotype,
+                            r.mechanism,
+                            r.note
+                        ) || matchesQueryList(searchQuery, r.resistantTo) ||
+                                matchesQueryList(searchQuery, r.possibleAbx)
                     }
                 }
+                val resistanceMatches = !hasSearch || filteredResistance.isNotEmpty() ||
+                        matchesQuery(searchQuery, db.resistanceApp7.generalNote)
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp)
                 ) {
-                    item {
-                        CollapsibleReferenceSection(
-                            title = "Памятка по антибиотикопрофилактике (Приказ МЗ РБ № 522)",
-                            titleColor = MaterialTheme.colorScheme.primary,
-                            titleStyle = titleStyle,
-                            initiallyExpanded = false
-                        ) {
-                            if (db.pap.timing.isNotBlank()) {
-                                Text(
-                                    buildAnnotatedString {
-                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Время введения: ") }
-                                        append(db.pap.timing)
-                                    },
-                                    style = bodyStyle
-                                )
-                            }
-                            if (db.pap.duration.isNotBlank()) {
-                                Text(
-                                    buildAnnotatedString {
-                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Длительность: ") }
-                                        append(db.pap.duration)
-                                    },
-                                    style = bodyStyle
-                                )
-                            }
-                            if (db.pap.governance.isNotBlank()) {
-                                Text(
-                                    buildAnnotatedString {
-                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)) { append("Организация и контроль: ") }
-                                        append(db.pap.governance)
-                                    },
-                                    style = bodyStyle
-                                )
-                            }
-                            if (db.pap.vancomycinIndications.isNotBlank()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("Показания к ванкомицину", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
-                                Text(db.pap.vancomycinIndications, style = bodyStyle)
-                            }
-                            if (db.pap.repeatTriggers.isNotBlank()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("Повторное введение во время операции", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
-                                Text(db.pap.repeatTriggers, style = bodyStyle)
-                            }
-                            if (db.pap.repeatIntervals.isNotEmpty()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("Интервалы повторного введения", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
-                                db.pap.repeatIntervals.forEach { rep ->
+                    if (papMatches) {
+                        item(key = "rules_pap") {
+                            CollapsibleReferenceSection(
+                                title = "Памятка по антибиотикопрофилактике (Приказ МЗ РБ № 522)",
+                                titleColor = MaterialTheme.colorScheme.primary,
+                                titleStyle = titleStyle,
+                                initiallyExpanded = hasSearch
+                            ) {
+                                if (db.pap.timing.isNotBlank()) {
                                     Text(
                                         buildAnnotatedString {
-                                            append("• ")
-                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(rep.drug) }
-                                            withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(" (период полувыведения ${rep.tHalf}): ") }
-                                            append(rep.repeatInterval)
+                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Время введения: ") }
+                                            append(db.pap.timing)
                                         },
                                         style = bodyStyle
                                     )
                                 }
-                            }
-                            if (db.pap.allergyCombinations.isNotEmpty()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("При аллергии на бета-лактамы I типа", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                                Text(db.pap.allergyCombinations.joinToString("\n") { "• $it" }, style = bodyStyle)
+                                if (db.pap.duration.isNotBlank()) {
+                                    Text(
+                                        buildAnnotatedString {
+                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Длительность: ") }
+                                            append(db.pap.duration)
+                                        },
+                                        style = bodyStyle
+                                    )
+                                }
+                                if (db.pap.governance.isNotBlank()) {
+                                    Text(
+                                        buildAnnotatedString {
+                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)) { append("Организация и контроль: ") }
+                                            append(db.pap.governance)
+                                        },
+                                        style = bodyStyle
+                                    )
+                                }
+                                if (db.pap.vancomycinIndications.isNotBlank()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Text("Показания к ванкомицину", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                                    Text(db.pap.vancomycinIndications, style = bodyStyle)
+                                }
+                                if (db.pap.repeatTriggers.isNotBlank()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Text("Повторное введение во время операции", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                                    Text(db.pap.repeatTriggers, style = bodyStyle)
+                                }
+                                if (db.pap.repeatIntervals.isNotEmpty()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Text("Интервалы повторного введения", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
+                                    db.pap.repeatIntervals.forEach { rep ->
+                                        Text(
+                                            buildAnnotatedString {
+                                                append("• ")
+                                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(rep.drug) }
+                                                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(" (период полувыведения ${rep.tHalf}): ") }
+                                                append(rep.repeatInterval)
+                                            },
+                                            style = bodyStyle
+                                        )
+                                    }
+                                }
+                                if (db.pap.allergyCombinations.isNotEmpty()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Text("При аллергии на бета-лактамы I типа", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                    Text(db.pap.allergyCombinations.joinToString("\n") { "• $it" }, style = bodyStyle)
+                                }
                             }
                         }
                     }
 
-                    if (db.pap.pediatricPapCalc != null || db.pap.pediatricDoses.isNotEmpty()) {
-                        item {
-                            val pCalc = db.pap.pediatricPapCalc
+                    if (pedMatches && (pCalc != null || db.pap.pediatricDoses.isNotEmpty())) {
+                        item(key = "rules_ped") {
+                            val generalRulesText = pCalc?.generalRulesPediatric.orEmpty()
                             CollapsibleReferenceSection(
                                 title = "Антибиотикопрофилактика у детей — справка (Приказ МЗ РБ № 522)",
                                 titleColor = MaterialTheme.colorScheme.tertiary,
                                 titleStyle = titleStyle,
-                                initiallyExpanded = false
+                                initiallyExpanded = hasSearch
                             ) {
-                                if (pCalc?.generalRulesPediatric.orEmpty().isNotBlank()) {
+                                if (generalRulesText.isNotBlank()) {
                                     Text("Общие правила у детей", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                    Text(pCalc!!.generalRulesPediatric, style = bodyStyle)
+                                    Text(generalRulesText, style = bodyStyle)
                                 }
                                 if (db.pap.pediatricDoses.isNotEmpty()) {
-                                    if (pCalc?.generalRulesPediatric.orEmpty().isNotBlank()) {
+                                    if (generalRulesText.isNotBlank()) {
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                     }
                                     Text("Дозировки у детей", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
@@ -1399,227 +1528,248 @@ fun AntibioticsTab(
                         }
                     }
 
-                    item {
-                        CollapsibleReferenceSection(
-                            title = "Функция почек и печени (Приказ № 522, Пост. № 93)",
-                            titleColor = MaterialTheme.colorScheme.primary,
-                            titleStyle = titleStyle,
-                            initiallyExpanded = false
-                        ) {
-                            if (db.renalHepaticSummary.cockcroftGaultAndCkdEpiNote.isNotBlank()) {
-                                Text(db.renalHepaticSummary.cockcroftGaultAndCkdEpiNote, style = bodyStyle, fontStyle = FontStyle.Italic)
-                            }
-                            if (db.renalHepaticSummary.akiAndCkdDefinitions.isNotBlank()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("Острое повреждение почек и хроническая болезнь почек", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
-                                Text(db.renalHepaticSummary.akiAndCkdDefinitions, style = bodyStyle)
-                            }
-                            if (db.renalHepaticSummary.gfrCalculationFormulas.isNotEmpty()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("Формулы и методы оценки скорости клубочковой фильтрации", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
-                                Text(db.renalHepaticSummary.gfrCalculationFormulas.joinToString("\n") { "• $it" }, style = bodyStyle)
-                            }
-                            if (db.renalHepaticSummary.childPughClasses.isNotEmpty()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text(db.renalHepaticSummary.childPughNote, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                Text(db.renalHepaticSummary.childPughClasses.joinToString("\n") { "• $it" }, style = bodyStyle)
+                    if (renalHepaticMatches) {
+                        item(key = "rules_renal") {
+                            CollapsibleReferenceSection(
+                                title = "Функция почек и печени (Приказ № 522, Пост. № 93)",
+                                titleColor = MaterialTheme.colorScheme.primary,
+                                titleStyle = titleStyle,
+                                initiallyExpanded = hasSearch
+                            ) {
+                                if (db.renalHepaticSummary.cockcroftGaultAndCkdEpiNote.isNotBlank()) {
+                                    Text(db.renalHepaticSummary.cockcroftGaultAndCkdEpiNote, style = bodyStyle, fontStyle = FontStyle.Italic)
+                                }
+                                if (db.renalHepaticSummary.akiAndCkdDefinitions.isNotBlank()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Text("Острое повреждение почек и хроническая болезнь почек", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                                    Text(db.renalHepaticSummary.akiAndCkdDefinitions, style = bodyStyle)
+                                }
+                                if (db.renalHepaticSummary.gfrCalculationFormulas.isNotEmpty()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Text("Формулы и методы оценки скорости клубочковой фильтрации", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
+                                    Text(db.renalHepaticSummary.gfrCalculationFormulas.joinToString("\n") { "• $it" }, style = bodyStyle)
+                                }
+                                if (db.renalHepaticSummary.childPughClasses.isNotEmpty()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Text(db.renalHepaticSummary.childPughNote, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text(db.renalHepaticSummary.childPughClasses.joinToString("\n") { "• $it" }, style = bodyStyle)
+                                }
                             }
                         }
                     }
 
-                    item {
-                        CollapsibleReferenceSection(
-                            title = "Ступенчатый переход и отмена АБТ (Приказ МЗ РБ № 522)",
-                            titleColor = MaterialTheme.colorScheme.primary,
-                            titleStyle = titleStyle,
-                            initiallyExpanded = false
-                        ) {
-                            if (db.efficacyEvaluationWindow.isNotBlank()) {
+                    if (stepDownMatches) {
+                        item(key = "rules_stepdown") {
+                            CollapsibleReferenceSection(
+                                title = "Ступенчатый переход и отмена АБТ (Приказ МЗ РБ № 522)",
+                                titleColor = MaterialTheme.colorScheme.primary,
+                                titleStyle = titleStyle,
+                                initiallyExpanded = hasSearch
+                            ) {
+                                if (db.efficacyEvaluationWindow.isNotBlank()) {
+                                    Text(
+                                        buildAnnotatedString {
+                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) { append("Оценка эффективности: ") }
+                                            append(db.efficacyEvaluationWindow)
+                                        },
+                                        style = bodyStyle
+                                    )
+                                }
+                                if (db.stepDownCriteria.isNotEmpty()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Text("Критерии ступенчатого перехода", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                                    Text(db.stepDownCriteria.joinToString("\n") { "• $it" }, style = bodyStyle)
+                                }
+                                if (db.respDurationRules.isNotBlank() || db.respClinicalStabilityRequired.isNotBlank()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Text("Отмена при респираторных инфекциях", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
+                                    if (db.respDurationRules.isNotBlank()) {
+                                        Text(
+                                            buildAnnotatedString {
+                                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Длительность: ") }
+                                                append(db.respDurationRules)
+                                            },
+                                            style = bodyStyle
+                                        )
+                                    }
+                                    if (db.respClinicalStabilityRequired.isNotBlank()) {
+                                        Text(
+                                            buildAnnotatedString {
+                                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Критерии отмены: ") }
+                                                append(db.respClinicalStabilityRequired)
+                                            },
+                                            style = bodyStyle
+                                        )
+                                    }
+                                }
+                                if (db.procalcitoninGuidance.isNotEmpty()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Text("Шкала прокальцитонина", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    db.procalcitoninGuidance.forEach { (k, v) ->
+                                        Text(
+                                            buildAnnotatedString {
+                                                append("• ")
+                                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("$k: ") }
+                                                append(v)
+                                            },
+                                            style = bodyStyle
+                                        )
+                                    }
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                Text("EUCAST (Приложение 5 к Приказу МЗ РБ № 522)", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                                 Text(
                                     buildAnnotatedString {
-                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) { append("Оценка эффективности: ") }
-                                        append(db.efficacyEvaluationWindow)
+                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("• S: ") }
+                                        append("${db.eucastS}\n")
+                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("• I: ") }
+                                        append("${db.eucastI}\n")
+                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("• R: ") }
+                                        append(db.eucastR)
                                     },
                                     style = bodyStyle
                                 )
                             }
-                            if (db.stepDownCriteria.isNotEmpty()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("Критерии ступенчатого перехода", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
-                                Text(db.stepDownCriteria.joinToString("\n") { "• $it" }, style = bodyStyle)
-                            }
-                            if (db.respDurationRules.isNotBlank() || db.respClinicalStabilityRequired.isNotBlank()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("Отмена при респираторных инфекциях", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
-                                if (db.respDurationRules.isNotBlank()) {
-                                    Text(
-                                        buildAnnotatedString {
-                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Длительность: ") }
-                                            append(db.respDurationRules)
-                                        },
-                                        style = bodyStyle
-                                    )
+                        }
+                    }
+
+                    if (microMatches) {
+                        item(key = "rules_micro") {
+                            CollapsibleReferenceSection(
+                                title = "Правила забора микробиологических посевов (Приложение 1 к Приказу МЗ РБ № 522)",
+                                titleColor = MaterialTheme.colorScheme.primary,
+                                titleStyle = titleStyle,
+                                initiallyExpanded = hasSearch
+                            ) {
+                                if (db.microbiologyRules.bloodCulture.isNotBlank()) {
+                                    Text("Гемокультура", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text(db.microbiologyRules.bloodCulture, style = bodyStyle)
                                 }
-                                if (db.respClinicalStabilityRequired.isNotBlank()) {
-                                    Text(
-                                        buildAnnotatedString {
-                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Критерии отмены: ") }
-                                            append(db.respClinicalStabilityRequired)
-                                        },
-                                        style = bodyStyle
-                                    )
+                                if (db.microbiologyRules.urineCulture.isNotBlank()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Text("Посев мочи", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                                    Text(db.microbiologyRules.urineCulture, style = bodyStyle)
                                 }
-                            }
-                            if (db.procalcitoninGuidance.isNotEmpty()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("Шкала прокальцитонина", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                db.procalcitoninGuidance.forEach { (k, v) ->
-                                    Text(
-                                        buildAnnotatedString {
-                                            append("• ")
-                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("$k: ") }
-                                            append(v)
-                                        },
-                                        style = bodyStyle
-                                    )
+                                if (db.microbiologyRules.respiratorySamples.isNotBlank()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Text("Дыхательные пути", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
+                                    Text(db.microbiologyRules.respiratorySamples, style = bodyStyle)
+                                }
+                                if (db.microbiologyRules.skinAndWounds.isNotBlank()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Text("Кожа и раны", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text(db.microbiologyRules.skinAndWounds, style = bodyStyle)
+                                }
+                                if (db.microbiologyRules.nosocomialInfections.isNotBlank()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Text("Внутрибольничные инфекции", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                                    Text(db.microbiologyRules.nosocomialInfections, style = bodyStyle)
                                 }
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            Text("EUCAST (Приложение 5 к Приказу МЗ РБ № 522)", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+
+                    if (pitfallsMatches) {
+                        item(key = "rules_pitfalls") {
+                            CollapsibleReferenceSection(
+                                title = "Нерациональные сочетания, аллергия и ошибки (Приказ МЗ РБ № 522)",
+                                titleColor = MaterialTheme.colorScheme.primary,
+                                titleStyle = titleStyle,
+                                initiallyExpanded = hasSearch
+                            ) {
+                                if (db.forbiddenCombinations.isNotEmpty()) {
+                                    Text("Нерациональные или нежелательные комбинации", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                    db.forbiddenCombinations.forEach { (comb, reason) ->
+                                        Text(
+                                            buildAnnotatedString {
+                                                append("• ")
+                                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(comb) }
+                                                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append("\n  Причина: $reason") }
+                                            },
+                                            style = bodyStyle
+                                        )
+                                    }
+                                }
+                                if (db.crossAllergyRules.isNotEmpty()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Text("Перекрёстная аллергия", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
+                                    Text(db.crossAllergyRules.joinToString("\n") { "• $it" }, style = bodyStyle)
+                                }
+                                if (db.typicalPrescribingErrors.isNotEmpty()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Text("Типичные ошибки", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                    Text(db.typicalPrescribingErrors.joinToString("\n") { "• $it" }, style = bodyStyle)
+                                }
+                            }
+                        }
+                    }
+
+                    if (resistanceMatches) {
+                        item(key = "rules_resistance") {
+                            CollapsibleReferenceSection(
+                                title = "Детерминанты резистентности (Приложение 7 к Приказу МЗ РБ № 522) • ${filteredResistance.size}",
+                                titleColor = MaterialTheme.colorScheme.primary,
+                                titleStyle = titleStyle,
+                                initiallyExpanded = hasSearch
+                            ) {
+                                if (db.resistanceApp7.generalNote.isNotBlank()) {
+                                    Text(db.resistanceApp7.generalNote, style = bodyStyle, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                }
+                                filteredResistance.forEachIndexed { rIdx, res ->
+                                    if (rIdx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            buildAnnotatedString {
+                                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) { append(res.genotype) }
+                                                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(" (${res.groupLabel})") }
+                                            },
+                                            style = titleStyle
+                                        )
+                                        Text(
+                                            buildAnnotatedString {
+                                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Механизм: ") }
+                                                append(res.mechanism)
+                                            },
+                                            style = bodyStyle
+                                        )
+                                        if (res.resistantTo.isNotEmpty()) {
+                                            Text(
+                                                buildAnnotatedString {
+                                                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Устойчивость:\n") }
+                                                    append(res.resistantTo.joinToString("\n") { "• $it" })
+                                                },
+                                                style = bodyStyle,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                        if (res.possibleAbx.isNotEmpty()) {
+                                            Text(
+                                                buildAnnotatedString {
+                                                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Возможные препараты:\n") }
+                                                    append(res.possibleAbx.joinToString("\n") { "• $it" })
+                                                },
+                                                style = bodyStyle,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        if (res.note.isNotBlank()) {
+                                            Text("Примечание: ${res.note}", style = bodyStyle, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (hasSearch && !papMatches && !pedMatches && !renalHepaticMatches && !stepDownMatches && !microMatches && !pitfallsMatches && !resistanceMatches) {
+                        item(key = "rules_empty") {
                             Text(
-                                buildAnnotatedString {
-                                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("• S: ") }
-                                    append("${db.eucastS}\n")
-                                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("• I: ") }
-                                    append("${db.eucastI}\n")
-                                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("• R: ") }
-                                    append(db.eucastR)
-                                },
-                                style = bodyStyle
+                                text = "По запросу «${searchQuery.trim()}» ничего не найдено.",
+                                style = bodyStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 8.dp)
                             )
-                        }
-                    }
-
-                    item {
-                        CollapsibleReferenceSection(
-                            title = "Правила забора микробиологических посевов (Приложение 1 к Приказу МЗ РБ № 522)",
-                            titleColor = MaterialTheme.colorScheme.primary,
-                            titleStyle = titleStyle,
-                            initiallyExpanded = false
-                        ) {
-                            if (db.microbiologyRules.bloodCulture.isNotBlank()) {
-                                Text("Гемокультура", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                Text(db.microbiologyRules.bloodCulture, style = bodyStyle)
-                            }
-                            if (db.microbiologyRules.urineCulture.isNotBlank()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("Посев мочи", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
-                                Text(db.microbiologyRules.urineCulture, style = bodyStyle)
-                            }
-                            if (db.microbiologyRules.respiratorySamples.isNotBlank()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("Дыхательные пути", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
-                                Text(db.microbiologyRules.respiratorySamples, style = bodyStyle)
-                            }
-                            if (db.microbiologyRules.skinAndWounds.isNotBlank()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("Кожа и раны", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                Text(db.microbiologyRules.skinAndWounds, style = bodyStyle)
-                            }
-                            if (db.microbiologyRules.nosocomialInfections.isNotBlank()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("Внутрибольничные инфекции", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
-                                Text(db.microbiologyRules.nosocomialInfections, style = bodyStyle)
-                            }
-                        }
-                    }
-
-                    item {
-                        CollapsibleReferenceSection(
-                            title = "Нерациональные сочетания, аллергия и ошибки (Приказ МЗ РБ № 522)",
-                            titleColor = MaterialTheme.colorScheme.primary,
-                            titleStyle = titleStyle,
-                            initiallyExpanded = false
-                        ) {
-                            if (db.forbiddenCombinations.isNotEmpty()) {
-                                Text("Нерациональные или нежелательные комбинации", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                                db.forbiddenCombinations.forEach { (comb, reason) ->
-                                    Text(
-                                        buildAnnotatedString {
-                                            append("• ")
-                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(comb) }
-                                            withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append("\n  Причина: $reason") }
-                                        },
-                                        style = bodyStyle
-                                    )
-                                }
-                            }
-                            if (db.crossAllergyRules.isNotEmpty()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("Перекрёстная аллергия", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
-                                Text(db.crossAllergyRules.joinToString("\n") { "• $it" }, style = bodyStyle)
-                            }
-                            if (db.typicalPrescribingErrors.isNotEmpty()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("Типичные ошибки", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                                Text(db.typicalPrescribingErrors.joinToString("\n") { "• $it" }, style = bodyStyle)
-                            }
-                        }
-                    }
-
-                    item {
-                        CollapsibleReferenceSection(
-                            title = "Детерминанты резистентности (Приложение 7 к Приказу МЗ РБ № 522) • ${filteredResistance.size}",
-                            titleColor = MaterialTheme.colorScheme.primary,
-                            titleStyle = titleStyle,
-                            initiallyExpanded = false
-                        ) {
-                            if (db.resistanceApp7.generalNote.isNotBlank()) {
-                                Text(db.resistanceApp7.generalNote, style = bodyStyle, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            }
-                            filteredResistance.forEachIndexed { rIdx, res ->
-                                if (rIdx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        buildAnnotatedString {
-                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) { append(res.genotype) }
-                                            withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(" (${res.groupLabel})") }
-                                        },
-                                        style = titleStyle
-                                    )
-                                    Text(
-                                        buildAnnotatedString {
-                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Механизм: ") }
-                                            append(res.mechanism)
-                                        },
-                                        style = bodyStyle
-                                    )
-                                    if (res.resistantTo.isNotEmpty()) {
-                                        Text(
-                                            buildAnnotatedString {
-                                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Устойчивость:\n") }
-                                                append(res.resistantTo.joinToString("\n") { "• $it" })
-                                            },
-                                            style = bodyStyle,
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                    }
-                                    if (res.possibleAbx.isNotEmpty()) {
-                                        Text(
-                                            buildAnnotatedString {
-                                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Возможные препараты:\n") }
-                                                append(res.possibleAbx.joinToString("\n") { "• $it" })
-                                            },
-                                            style = bodyStyle,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                    if (res.note.isNotBlank()) {
-                                        Text("Примечание: ${res.note}", style = bodyStyle, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
                         }
                     }
                 }
@@ -1636,7 +1786,7 @@ private fun CollapsibleReferenceSection(
     initiallyExpanded: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
+    var expanded by remember(initiallyExpanded) { mutableStateOf(initiallyExpanded) }
     val animMode = AppSettings.animationMode
 
     ElevatedCard(

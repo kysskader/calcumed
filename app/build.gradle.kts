@@ -23,8 +23,8 @@ android {
         applicationId = "by.med.vncalculator"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.6"
+        versionCode = 3
+        versionName = "1.6b"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

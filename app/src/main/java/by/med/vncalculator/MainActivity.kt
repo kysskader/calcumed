@@ -54,7 +54,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import kotlinx.coroutines.launch
 
 private const val APP_CHANNEL_URL = DEFAULT_APP_TELEGRAM_URL
-private const val APP_VERSION_NAME = "1.6"
+private const val APP_VERSION_NAME = "1.6b"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -505,7 +505,6 @@ fun VnMainScreen() {
                             searchAbxQuery = searchAbxQuery,
                             onSearchAbxQueryChange = { searchAbxQuery = it },
                             abxSubMode = abxSubMode,
-                            onAbxSubModeChange = { abxSubMode = it },
                             expanded1201Key = expanded1201Key,
                             onExpanded1201KeyChange = { expanded1201Key = it },
                             onCount1657Change = { count1657 = it },
@@ -537,7 +536,6 @@ fun VnMainScreen() {
                         searchAbxQuery = searchAbxQuery,
                         onSearchAbxQueryChange = { searchAbxQuery = it },
                         abxSubMode = abxSubMode,
-                        onAbxSubModeChange = { abxSubMode = it },
                         expanded1201Key = expanded1201Key,
                         onExpanded1201KeyChange = { expanded1201Key = it },
                         onCount1657Change = { count1657 = it },
@@ -569,7 +567,6 @@ private fun TabContent(
     searchAbxQuery: String,
     onSearchAbxQueryChange: (String) -> Unit,
     abxSubMode: AbxSubMode,
-    onAbxSubModeChange: (AbxSubMode) -> Unit,
     expanded1201Key: String?,
     onExpanded1201KeyChange: (String?) -> Unit,
     onCount1657Change: (Int) -> Unit,
@@ -599,8 +596,7 @@ private fun TabContent(
         else -> AntibioticsTab(
             searchQuery = searchAbxQuery,
             onSearchQueryChange = onSearchAbxQueryChange,
-            subMode = abxSubMode,
-            onSubModeChange = onAbxSubModeChange
+            subMode = abxSubMode
         )
     }
 }
