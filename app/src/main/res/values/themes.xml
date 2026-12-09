@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Vncalculator" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.Calcumed.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#F4F8FB</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/Theme.Vncalculator</item>
+    </style>
+</resources>
