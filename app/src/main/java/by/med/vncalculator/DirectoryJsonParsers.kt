@@ -122,6 +122,19 @@ object DirectoryJsonParsers {
             if (shortObs.length > 34) shortObs = shortObs.take(34) + "..."
             if (shortObs.isBlank()) shortObs = "Специалист"
 
+            val appendixStr = if (rec.isNull("prikaz_1201_appendix")) "" else rec.opt("prikaz_1201_appendix")?.toString()?.trim().orEmpty()
+            val itemStr = if (rec.isNull("prikaz_1201_item")) "" else rec.opt("prikaz_1201_item")?.toString()?.trim().orEmpty()
+            val baseSource = rec.optString("base_source", "")
+                .replace("Министерства здравоохранения Республики Беларусь", "МЗ РБ")
+                .trim()
+            val regulatoryRef = when {
+                appendixStr.isNotBlank() && itemStr.isNotBlank() -> "Приказ МЗ РБ № 1201 • Прил. $appendixStr, п. $itemStr"
+                appendixStr.isNotBlank() -> "Приказ МЗ РБ № 1201 • Прил. $appendixStr"
+                itemStr.isNotBlank() && baseSource.isNotBlank() -> "$baseSource • п. $itemStr"
+                baseSource.isNotBlank() -> baseSource
+                else -> ""
+            }
+
             resultList.add(
                 DispensaryEntry(
                     populationType = populationType,
@@ -132,7 +145,8 @@ object DirectoryJsonParsers {
                     specialistsAndTerm = specialistsAndTerm,
                     mandatoryExams = mandatoryExams,
                     byIndication = byIndication,
-                    linkedIcd1657 = rec.optString("linkedIcd1657", "")
+                    linkedIcd1657 = rec.optString("linkedIcd1657", ""),
+                    regulatoryRef = regulatoryRef
                 )
             )
         }
@@ -145,6 +159,7 @@ object DirectoryJsonParsers {
         val meta = root.optJSONObject("metadata")
         val version = meta?.optString("version", "") ?: ""
         val reserveRule = meta?.optString("reserve_prescribing_rule", "") ?: ""
+        val reserveAntibiotics = meta?.optJSONArray("reserve_antibiotics_prikaz_522_app4")?.toStringList().orEmpty()
         val organizationalRules = meta?.optJSONArray("organizational_rules_prikaz_522")?.toStringList().orEmpty()
 
         val stepDownObj = root.optJSONObject("step_down_criteria")
@@ -393,6 +408,7 @@ object DirectoryJsonParsers {
         AntibioticsKnowledgeBase(
             version = version,
             reserveRule = reserveRule,
+            reserveAntibiotics = reserveAntibiotics,
             organizationalRules = organizationalRules,
             stepDownCriteria = stepDownList,
             respDurationRules = respDurationRules,

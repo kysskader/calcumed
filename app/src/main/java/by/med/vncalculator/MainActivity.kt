@@ -20,6 +20,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,14 +31,20 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -54,7 +61,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import kotlinx.coroutines.launch
 
 private const val APP_CHANNEL_URL = DEFAULT_APP_TELEGRAM_URL
-private const val APP_VERSION_NAME = "1.6b"
+private const val APP_VERSION_NAME = "1.7.1"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -153,6 +160,8 @@ fun VnMainScreen() {
     var count1657 by remember { mutableIntStateOf(VnCalculatorEngine.order1657Directory.size) }
     var count1201 by remember { mutableIntStateOf(VnCalculatorEngine.order1201Directory.size) }
     var showAboutPage by remember { mutableStateOf(false) }
+    val vnCalcState = remember { VnCalculatorUiState() }
+    val doseCalcState = remember { DoseCalculatorUiState(VnCalculatorEngine.antibioticsDb?.drugs?.firstOrNull()) }
 
     var startupUpdateAvailable by remember { mutableStateOf<UpdateCheckResult.UpdateAvailable?>(null) }
 
@@ -186,7 +195,15 @@ fun VnMainScreen() {
         }
     }
 
-    BackHandler(enabled = showAboutPage || abxModeMenuExpanded || drawerState.isOpen || (AppSettings.smartBackNavigation && selectedTab != defaultTab)) {
+    val hasSmartBackAction = AppSettings.smartBackNavigation && (
+        selectedTab != defaultTab ||
+            (selectedTab == 2 && expanded1201Key != null) ||
+            (selectedTab == 1 && search1657Query.isNotBlank()) ||
+            (selectedTab == 2 && search1201Query.isNotBlank()) ||
+            (selectedTab == 3 && searchAbxQuery.isNotBlank())
+    )
+
+    BackHandler(enabled = showAboutPage || abxModeMenuExpanded || drawerState.isOpen || hasSmartBackAction) {
         handleSmartBack()
     }
 
@@ -326,7 +343,7 @@ fun VnMainScreen() {
                                     0 -> "Калькумед"
                                     1 -> "Сроки ВН"
                                     2 -> "Динамическое наблюдение"
-                                    else -> "Антибиотики и ПАП"
+                                    else -> "Антибиотики и СКФ"
                                 },
                                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
@@ -349,7 +366,13 @@ fun VnMainScreen() {
                         if (selectedTab == 0) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { isMultiPeriodMode = !isMultiPeriodMode }.padding(horizontal = 4.dp, vertical = 2.dp)
+                                modifier = Modifier
+                                    .padding(end = 6.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) { isMultiPeriodMode = !isMultiPeriodMode }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
                             ) {
                                 Text("Несколько\nпериодов", style = MaterialTheme.typography.labelSmall.copy(lineHeight = 12.sp), fontWeight = FontWeight.Medium, textAlign = TextAlign.End, maxLines = 2)
                                 Spacer(Modifier.width(6.dp))
@@ -391,10 +414,15 @@ fun VnMainScreen() {
                                 modes.forEachIndexed { idx, mode ->
                                     if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                                     val isCurrent = abxSubMode == mode
+                                    val iconTint = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    val contentTint = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable {
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) {
                                                 abxSubMode = mode
                                                 abxModeMenuExpanded = false
                                             }
@@ -402,12 +430,34 @@ fun VnMainScreen() {
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = mode.title,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                        ) {
+                                            when (mode) {
+                                                AbxSubMode.NOSOLOGIES -> Icon(
+                                                    painter = painterResource(id = R.drawable.ic_medical_services),
+                                                    contentDescription = null,
+                                                    tint = iconTint,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                AbxSubMode.PAP -> ScalpelMenuIcon(tint = iconTint)
+                                                AbxSubMode.DOSES -> DoseCalculatorMenuIcon(tint = iconTint)
+                                                AbxSubMode.RULES -> Icon(
+                                                    imageVector = Icons.Rounded.Info,
+                                                    contentDescription = null,
+                                                    tint = iconTint,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = mode.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                                color = contentTint
+                                            )
+                                        }
                                         if (isCurrent) {
                                             Text(
                                                 text = "Выбрано",
@@ -475,7 +525,16 @@ fun VnMainScreen() {
                                         contentDescription = null
                                     )
                                 },
-                                label = { Text("Антибиотики", fontWeight = if (selectedTab == 3) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                                label = {
+                                    Text(
+                                        text = "Антибиотики и СКФ",
+                                        fontWeight = if (selectedTab == 3) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 2,
+                                        textAlign = TextAlign.Center,
+                                        lineHeight = 12.sp,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 alwaysShowLabel = true
                             )
                         }
@@ -490,6 +549,8 @@ fun VnMainScreen() {
                         TabContent(
                             tab = tab,
                             isMultiPeriodMode = isMultiPeriodMode,
+                            vnCalcState = vnCalcState,
+                            doseCalcState = doseCalcState,
                             active1657Ref = active1657Ref,
                             onDismiss1657Ref = { active1657Ref = null },
                             onCompare1657InCalc = { ref ->
@@ -505,6 +566,11 @@ fun VnMainScreen() {
                             searchAbxQuery = searchAbxQuery,
                             onSearchAbxQueryChange = { searchAbxQuery = it },
                             abxSubMode = abxSubMode,
+                            onOpenRulesWithQuery = { q ->
+                                searchAbxQuery = q
+                                abxSubMode = AbxSubMode.RULES
+                                abxModeMenuExpanded = false
+                            },
                             expanded1201Key = expanded1201Key,
                             onExpanded1201KeyChange = { expanded1201Key = it },
                             onCount1657Change = { count1657 = it },
@@ -521,6 +587,8 @@ fun VnMainScreen() {
                     TabContent(
                         tab = selectedTab,
                         isMultiPeriodMode = isMultiPeriodMode,
+                        vnCalcState = vnCalcState,
+                        doseCalcState = doseCalcState,
                         active1657Ref = active1657Ref,
                         onDismiss1657Ref = { active1657Ref = null },
                         onCompare1657InCalc = { ref ->
@@ -536,6 +604,11 @@ fun VnMainScreen() {
                         searchAbxQuery = searchAbxQuery,
                         onSearchAbxQueryChange = { searchAbxQuery = it },
                         abxSubMode = abxSubMode,
+                        onOpenRulesWithQuery = { q ->
+                            searchAbxQuery = q
+                            abxSubMode = AbxSubMode.RULES
+                            abxModeMenuExpanded = false
+                        },
                         expanded1201Key = expanded1201Key,
                         onExpanded1201KeyChange = { expanded1201Key = it },
                         onCount1657Change = { count1657 = it },
@@ -554,9 +627,73 @@ fun VnMainScreen() {
 }
 
 @Composable
+private fun ScalpelMenuIcon(tint: Color) {
+    Canvas(modifier = Modifier.size(20.dp)) {
+        val w = size.width
+        val h = size.height
+        val handleStroke = Stroke(width = w * 0.11f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.22f, h * 0.78f),
+            end = Offset(w * 0.56f, h * 0.44f),
+            strokeWidth = w * 0.12f,
+            cap = StrokeCap.Round
+        )
+        val blade = Path().apply {
+            moveTo(w * 0.52f, h * 0.40f)
+            lineTo(w * 0.82f, h * 0.16f)
+            lineTo(w * 0.74f, h * 0.48f)
+            lineTo(w * 0.60f, h * 0.48f)
+            close()
+        }
+        drawPath(path = blade, color = tint, style = Fill)
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.16f, h * 0.84f),
+            end = Offset(w * 0.24f, h * 0.76f),
+            strokeWidth = handleStroke.width,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+@Composable
+private fun DoseCalculatorMenuIcon(tint: Color) {
+    Canvas(modifier = Modifier.size(20.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = w * 0.085f, join = StrokeJoin.Round)
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.18f, h * 0.12f),
+            size = Size(w * 0.64f, h * 0.76f),
+            cornerRadius = CornerRadius(w * 0.10f, w * 0.10f),
+            style = stroke
+        )
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.27f, h * 0.22f),
+            size = Size(w * 0.46f, h * 0.16f),
+            cornerRadius = CornerRadius(w * 0.04f, w * 0.04f),
+            style = Fill
+        )
+        val dotRadius = w * 0.055f
+        val cols = listOf(w * 0.32f, w * 0.50f, w * 0.68f)
+        val rows = listOf(h * 0.52f, h * 0.70f)
+        rows.forEach { ry ->
+            cols.forEach { cx ->
+                drawCircle(color = tint, radius = dotRadius, center = Offset(cx, ry))
+            }
+        }
+    }
+}
+
+@Composable
 private fun TabContent(
     tab: Int,
     isMultiPeriodMode: Boolean,
+    vnCalcState: VnCalculatorUiState,
+    doseCalcState: DoseCalculatorUiState,
     active1657Ref: Order1657Reference?,
     onDismiss1657Ref: () -> Unit,
     onCompare1657InCalc: (Order1657Reference) -> Unit,
@@ -567,6 +704,7 @@ private fun TabContent(
     searchAbxQuery: String,
     onSearchAbxQueryChange: (String) -> Unit,
     abxSubMode: AbxSubMode,
+    onOpenRulesWithQuery: (String) -> Unit,
     expanded1201Key: String?,
     onExpanded1201KeyChange: (String?) -> Unit,
     onCount1657Change: (Int) -> Unit,
@@ -577,7 +715,8 @@ private fun TabContent(
         0 -> CombinedCalculatorAndVkkTab(
             isMultiPeriodMode = isMultiPeriodMode,
             order1657Ref = active1657Ref,
-            onDismiss1657Ref = onDismiss1657Ref
+            onDismiss1657Ref = onDismiss1657Ref,
+            state = vnCalcState
         )
         1 -> Directory1657Tab(
             searchQuery = search1657Query,
@@ -596,7 +735,9 @@ private fun TabContent(
         else -> AntibioticsTab(
             searchQuery = searchAbxQuery,
             onSearchQueryChange = onSearchAbxQueryChange,
-            subMode = abxSubMode
+            subMode = abxSubMode,
+            onOpenRulesWithQuery = onOpenRulesWithQuery,
+            doseCalcState = doseCalcState
         )
     }
 }

@@ -14,6 +14,11 @@ enum class ThemeMode(val title: String) {
     DARK("Тёмная")
 }
 
+enum class DrugListSortMode(val title: String) {
+    ALPHABETICAL("По алфавиту"),
+    BY_GROUP("По группам")
+}
+
 enum class AccentColor(
     val title: String,
     val lightPrimary: Color,
@@ -197,6 +202,7 @@ object AppSettings {
     private const val KEY_START_TAB_INDEX = "start_tab_index"
     private const val KEY_ENABLED_TABS = "enabled_tabs"
     private const val KEY_FAVORITES = "favorite_entries"
+    private const val KEY_DRUG_LIST_SORT_MODE = "drug_list_sort_mode"
 
     var themeMode by mutableStateOf(ThemeMode.SYSTEM)
         private set
@@ -228,6 +234,9 @@ object AppSettings {
     var enable1657Comparison by mutableStateOf(true)
         private set
 
+    var drugListSortMode by mutableStateOf(DrugListSortMode.ALPHABETICAL)
+        private set
+
     var startTabIndex by mutableIntStateOf(0)
         private set
 
@@ -255,6 +264,9 @@ object AppSettings {
         smartBackNavigation = prefs.getBoolean(KEY_SMART_BACK, true)
         showMilestoneRemainingDays = prefs.getBoolean(KEY_MILESTONE_REMAINING, true)
         enable1657Comparison = prefs.getBoolean(KEY_ENABLE_1657_COMPARISON, true)
+
+        val savedDrugSort = prefs.getString(KEY_DRUG_LIST_SORT_MODE, DrugListSortMode.ALPHABETICAL.name)
+        drugListSortMode = runCatching { DrugListSortMode.valueOf(savedDrugSort ?: "") }.getOrDefault(DrugListSortMode.ALPHABETICAL)
 
         val savedTabs = prefs.getStringSet(KEY_ENABLED_TABS, null)
             ?.mapNotNull { it.toIntOrNull() }
@@ -335,6 +347,14 @@ object AppSettings {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLE_1657_COMPARISON, enabled).apply()
     }
 
+    fun updateDrugListSortMode(context: Context, mode: DrugListSortMode) {
+        drugListSortMode = mode
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DRUG_LIST_SORT_MODE, mode.name)
+            .apply()
+    }
+
     fun updateStartTabIndex(context: Context, index: Int) {
         if (!enabledTabs.contains(index)) return
         startTabIndex = index.coerceIn(0, 3)
@@ -385,6 +405,7 @@ object AppSettings {
         updateSmartBackNavigation(context, true)
         updateShowMilestoneRemainingDays(context, true)
         updateEnable1657Comparison(context, true)
+        updateDrugListSortMode(context, DrugListSortMode.ALPHABETICAL)
         enabledTabs.clear()
         enabledTabs.addAll(listOf(0, 1, 2, 3))
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

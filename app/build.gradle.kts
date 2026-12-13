@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -23,17 +24,19 @@ android {
         applicationId = "by.med.vncalculator"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.6b"
+        versionCode = 5
+        versionName = "1.7.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
         create("release") {
-            val storeFilePath = keystoreProperties.getProperty("storeFile")
+            val overrideStoreFile = providers.gradleProperty("keystoreFile").orNull
+            val storeFilePath = overrideStoreFile ?: keystoreProperties.getProperty("storeFile")
             if (!storeFilePath.isNullOrBlank()) {
-                storeFile = rootProject.file(storeFilePath)
+                val candidate = File(storeFilePath)
+                storeFile = if (candidate.isAbsolute) candidate else rootProject.file(storeFilePath)
             }
             storePassword = keystoreProperties.getProperty("storePassword") ?: ""
             keyAlias = keystoreProperties.getProperty("keyAlias") ?: ""

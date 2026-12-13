@@ -8,11 +8,14 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -21,7 +24,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,11 +55,25 @@ private fun formatDaysRu(days: Int): String {
     return "$days $word"
 }
 
+@Stable
+class VnCalculatorUiState {
+    var calcMode by mutableIntStateOf(0)
+    var calcStartDate by mutableStateOf(LocalDate.now().minusDays(5))
+    var calcCustomEndDate by mutableStateOf(LocalDate.now())
+    var includeStartDay by mutableStateOf(true)
+    var includeEndDay by mutableStateOf(true)
+    var calcDaysInput by mutableIntStateOf(5)
+    var daysText by mutableStateOf("5")
+    val periods = mutableStateListOf<SickLeavePeriod>()
+    var showMilestones by mutableStateOf(true)
+}
+
 @Composable
 fun CombinedCalculatorAndVkkTab(
     isMultiPeriodMode: Boolean,
     order1657Ref: Order1657Reference? = null,
-    onDismiss1657Ref: () -> Unit = {}
+    onDismiss1657Ref: () -> Unit = {},
+    state: VnCalculatorUiState = remember { VnCalculatorUiState() }
 ) {
     val systemDark = isSystemInDarkTheme()
     val isDark = when (AppSettings.themeMode) {
@@ -67,63 +86,46 @@ fun CombinedCalculatorAndVkkTab(
     val cardScale = AppSettings.cardFontSize.cardTextScaleFactor
     val showRemainingDays = AppSettings.showMilestoneRemainingDays
 
-    var calcMode by remember { mutableIntStateOf(0) }
-    var calcStartDate by remember { mutableStateOf(LocalDate.now().minusDays(5)) }
-    var calcCustomEndDate by remember { mutableStateOf(LocalDate.now()) }
-    var includeStartDay by remember { mutableStateOf(true) }
-    var includeEndDay by remember { mutableStateOf(true) }
-    var calcDaysInput by remember { mutableIntStateOf(5) }
-    var daysText by remember { mutableStateOf("5") }
     var activePickerTarget by remember { mutableStateOf(ActiveDateTarget.NONE) }
 
-    val effectiveEndDate = remember(calcMode, calcStartDate, calcCustomEndDate, calcDaysInput) {
-        if (calcMode == 0) {
-            if (calcCustomEndDate.isBefore(calcStartDate)) calcStartDate else calcCustomEndDate
+    val effectiveEndDate = remember(state.calcMode, state.calcStartDate, state.calcCustomEndDate, state.calcDaysInput) {
+        if (state.calcMode == 0) {
+            if (state.calcCustomEndDate.isBefore(state.calcStartDate)) state.calcStartDate else state.calcCustomEndDate
         } else {
-            VnCalculatorEngine.calculateEndDate(calcStartDate, calcDaysInput.coerceAtLeast(1))
+            VnCalculatorEngine.calculateEndDate(state.calcStartDate, state.calcDaysInput.coerceAtLeast(1))
         }
     }
 
-    val effectiveDaysCount = remember(calcMode, calcStartDate, effectiveEndDate, includeStartDay, includeEndDay, calcDaysInput) {
-        if (calcMode == 0) {
-            val rawDiff = ChronoUnit.DAYS.between(calcStartDate, effectiveEndDate).toInt()
-            val adjustment = (if (includeStartDay) 1 else 0) + (if (includeEndDay) 1 else 0) - 1
+    val effectiveDaysCount = remember(state.calcMode, state.calcStartDate, effectiveEndDate, state.includeStartDay, state.includeEndDay, state.calcDaysInput) {
+        if (state.calcMode == 0) {
+            val rawDiff = ChronoUnit.DAYS.between(state.calcStartDate, effectiveEndDate).toInt()
+            val adjustment = (if (state.includeStartDay) 1 else 0) + (if (state.includeEndDay) 1 else 0) - 1
             (rawDiff + adjustment).coerceAtLeast(0)
         } else {
-            calcDaysInput.coerceAtLeast(1)
+            state.calcDaysInput.coerceAtLeast(1)
         }
     }
 
-    val periods = remember { mutableStateListOf<SickLeavePeriod>() }
-    var showMilestones by remember { mutableStateOf(true) }
-
-    val currentCalcActualStart = remember(calcMode, calcStartDate, includeStartDay) {
-        if (calcMode == 0 && !includeStartDay) calcStartDate.plusDays(1) else calcStartDate
+    val currentCalcActualStart = remember(state.calcMode, state.calcStartDate, state.includeStartDay) {
+        if (state.calcMode == 0 && !state.includeStartDay) state.calcStartDate.plusDays(1) else state.calcStartDate
     }
 
-    val sortedPeriods = remember(periods.toList()) { periods.sortedBy { it.startDate } }
-    val continuousCaseDays = remember(sortedPeriods) {
-        if (sortedPeriods.isEmpty()) 0 else {
-            var sum = sortedPeriods.last().daysCount
-            for (i in sortedPeriods.size - 1 downTo 1) {
-                val current = sortedPeriods[i]
-                val prev = sortedPeriods[i - 1]
-                if (!current.startDate.isAfter(prev.endDate.plusDays(1))) sum += prev.daysCount else break
-            }
-            sum
-        }
+    val sortedPeriods = remember(state.periods.toList()) {
+        state.periods.sortedWith(compareBy<SickLeavePeriod> { it.startDate }.thenBy { it.endDate })
     }
-    val totalYearDays = remember(sortedPeriods) { sortedPeriods.sumOf { it.daysCount } }
+    val lastContinuousCase = remember(sortedPeriods) {
+        VnCalculatorEngine.calculateLastContinuousCase(sortedPeriods)
+    }
+    val continuousCaseDays = lastContinuousCase?.second ?: 0
+    val totalYearDays = remember(sortedPeriods) {
+        VnCalculatorEngine.calculateTotalUniqueDays(sortedPeriods)
+    }
     val activeDaysForVkk = if (isMultiPeriodMode && sortedPeriods.isNotEmpty()) continuousCaseDays else effectiveDaysCount
-    val activeStartDateForVkk = if (isMultiPeriodMode && sortedPeriods.isNotEmpty()) {
-        var chainStart = sortedPeriods.last().startDate
-        for (i in sortedPeriods.size - 1 downTo 1) {
-            val current = sortedPeriods[i]
-            val prev = sortedPeriods[i - 1]
-            if (!current.startDate.isAfter(prev.endDate.plusDays(1))) chainStart = prev.startDate else break
-        }
-        chainStart
-    } else currentCalcActualStart
+    val activeStartDateForVkk = if (isMultiPeriodMode && lastContinuousCase != null) {
+        lastContinuousCase.first
+    } else {
+        currentCalcActualStart
+    }
 
     val milestones = remember(activeStartDateForVkk) { VnCalculatorEngine.calculateMilestones(activeStartDateForVkk) }
     val warningAmberColor = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706)
@@ -131,26 +133,26 @@ fun CombinedCalculatorAndVkkTab(
     val comparisonOkColor = if (isDark) Color(0xFF34D399) else Color(0xFF047857)
     val comparisonExceededColor = if (isDark) Color(0xFFFCA5A5) else Color(0xFFB91C1C)
 
-    val milestoneHeaderStyle = MaterialTheme.typography.labelLarge.copy(
-        fontSize = 14.sp * cardScale,
-        lineHeight = 18.sp * cardScale
+    val milestoneHeaderStyle = MaterialTheme.typography.titleSmall.copy(
+        fontSize = 14.5.sp * cardScale,
+        lineHeight = 19.sp * cardScale
     )
     val milestoneTitleStyle = MaterialTheme.typography.bodySmall.copy(
-        fontSize = 12.sp * cardScale,
-        lineHeight = 16.sp * cardScale
+        fontSize = 12.5.sp * cardScale,
+        lineHeight = 16.5.sp * cardScale
     )
     val milestoneSubtitleStyle = MaterialTheme.typography.labelSmall.copy(
         fontSize = 11.sp * cardScale,
         lineHeight = 15.sp * cardScale
     )
     val milestoneDaysStyle = MaterialTheme.typography.bodySmall.copy(
-        fontSize = 12.sp * cardScale,
+        fontSize = 12.5.sp * cardScale,
         lineHeight = 16.sp * cardScale
     )
 
     if (activePickerTarget != ActiveDateTarget.NONE) {
         val initialDate = when (activePickerTarget) {
-            ActiveDateTarget.START -> calcStartDate
+            ActiveDateTarget.START -> state.calcStartDate
             ActiveDateTarget.END -> effectiveEndDate
             ActiveDateTarget.NONE -> LocalDate.now()
         }
@@ -160,11 +162,11 @@ fun CombinedCalculatorAndVkkTab(
             onDateSelected = { picked ->
                 when (activePickerTarget) {
                     ActiveDateTarget.START -> {
-                        calcStartDate = picked
-                        if (calcCustomEndDate.isBefore(picked)) calcCustomEndDate = picked
+                        state.calcStartDate = picked
+                        if (state.calcCustomEndDate.isBefore(picked)) state.calcCustomEndDate = picked
                     }
                     ActiveDateTarget.END -> {
-                        calcCustomEndDate = if (picked.isBefore(calcStartDate)) calcStartDate else picked
+                        state.calcCustomEndDate = if (picked.isBefore(state.calcStartDate)) state.calcStartDate else picked
                     }
                     ActiveDateTarget.NONE -> Unit
                 }
@@ -174,10 +176,9 @@ fun CombinedCalculatorAndVkkTab(
     }
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp)
     ) {
         if (AppSettings.enable1657Comparison && order1657Ref != null) {
             item {
@@ -209,14 +210,18 @@ fun CombinedCalculatorAndVkkTab(
                         "Текущий срок: ${formatDaysRu(activeDaysForVkk)}."
                 }
 
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isExceeded) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer
-                    )
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (isExceeded) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isExceeded) MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
+                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(if (compact) 10.dp else 12.dp),
+                        modifier = Modifier.padding(if (compact) 12.dp else 14.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Row(
@@ -228,23 +233,23 @@ fun CombinedCalculatorAndVkkTab(
                                 text = "Сверка по № 1657 • ${order1657Ref.icd10}",
                                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale),
                                 fontWeight = FontWeight.Bold,
-                                color = if (isExceeded) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                                color = if (isExceeded) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.weight(1f).padding(end = 6.dp)
                             )
                             TextButton(
                                 onClick = onDismiss1657Ref,
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             ) {
-                                Text("Скрыть сверку", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale))
+                                Text("Скрыть", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale))
                             }
                         }
                         Text(
                             text = order1657Ref.diagnosisName,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale, lineHeight = 16.sp * cardScale),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp * cardScale, lineHeight = 16.5.sp * cardScale),
                             fontWeight = FontWeight.Medium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            color = if (isExceeded) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
+                            color = if (isExceeded) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "Ориентировочный срок: ${order1657Ref.durationLabel}",
@@ -254,7 +259,7 @@ fun CombinedCalculatorAndVkkTab(
                         )
                         Text(
                             text = statusText,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale, lineHeight = 16.sp * cardScale),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp * cardScale, lineHeight = 16.5.sp * cardScale),
                             fontWeight = FontWeight.Bold,
                             color = if (isExceeded) comparisonExceededColor else comparisonOkColor
                         )
@@ -264,10 +269,17 @@ fun CombinedCalculatorAndVkkTab(
         }
 
         item {
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 1.dp,
+                shadowElevation = 2.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(
-                    modifier = Modifier.padding(if (compact) 10.dp else 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
+                    modifier = Modifier.fillMaxWidth().padding(if (compact) 12.dp else 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -275,64 +287,67 @@ fun CombinedCalculatorAndVkkTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Калькулятор",
-                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp * cardScale),
-                            fontWeight = FontWeight.Bold
+                            text = "Калькулятор ВН",
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.5.sp * cardScale),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(
-                                selected = calcMode == 0,
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CalcPillButton(
+                                text = "2 даты",
+                                selected = state.calcMode == 0,
                                 onClick = {
-                                    calcCustomEndDate = effectiveEndDate
-                                    calcMode = 0
+                                    state.calcCustomEndDate = effectiveEndDate
+                                    state.calcMode = 0
                                 },
-                                label = { Text("2 даты", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale)) }
+                                cardScale = cardScale
                             )
-                            FilterChip(
-                                selected = calcMode == 1,
+                            CalcPillButton(
+                                text = "+ дни",
+                                selected = state.calcMode == 1,
                                 onClick = {
-                                    calcDaysInput = effectiveDaysCount.coerceAtLeast(1)
-                                    daysText = calcDaysInput.toString()
-                                    calcMode = 1
+                                    state.calcDaysInput = effectiveDaysCount.coerceAtLeast(1)
+                                    state.daysText = state.calcDaysInput.toString()
+                                    state.calcMode = 1
                                 },
-                                label = { Text("+ дни", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale)) }
+                                cardScale = cardScale
                             )
                         }
                     }
+
                     DateSelectorRow(
                         label = "Дата начала",
-                        date = calcStartDate,
-                        showSwitch = calcMode == 0,
-                        switchChecked = includeStartDay,
-                        onSwitchChange = { includeStartDay = it },
+                        date = state.calcStartDate,
+                        showSwitch = state.calcMode == 0,
+                        switchChecked = state.includeStartDay,
+                        onSwitchChange = { state.includeStartDay = it },
                         onDateClick = { activePickerTarget = ActiveDateTarget.START },
                         cardScale = cardScale
                     )
-                    if (calcMode == 0) {
+
+                    if (state.calcMode == 0) {
                         DateSelectorRow(
                             label = "Дата окончания",
                             date = effectiveEndDate,
                             showSwitch = true,
-                            switchChecked = includeEndDay,
-                            onSwitchChange = { includeEndDay = it },
+                            switchChecked = state.includeEndDay,
+                            onSwitchChange = { state.includeEndDay = it },
                             onDateClick = { activePickerTarget = ActiveDateTarget.END },
                             cardScale = cardScale
                         )
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = daysText,
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CalcDaysInputField(
+                                label = "Количество дней",
+                                value = state.daysText,
                                 onValueChange = { raw ->
                                     val filtered = raw.filter { it.isDigit() }
-                                    daysText = filtered
-                                    filtered.toIntOrNull()?.let { if (it >= 1) calcDaysInput = it }
+                                    state.daysText = filtered
+                                    filtered.toIntOrNull()?.let { if (it >= 1) state.calcDaysInput = it }
                                 },
-                                label = { Text("Количество дней") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
+                                cardScale = cardScale
                             )
-                            Column(modifier = Modifier.padding(vertical = 4.dp, horizontal = 4.dp)) {
+                            Column(modifier = Modifier.padding(vertical = 2.dp, horizontal = 4.dp)) {
                                 Text(
                                     text = "Дата окончания",
                                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale),
@@ -342,12 +357,15 @@ fun CombinedCalculatorAndVkkTab(
                                 Text(
                                     text = effectiveEndDate.format(VnCalculatorEngine.dateFormatter),
                                     fontSize = 22.sp * cardScale,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
                     }
-                    HorizontalDivider()
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -357,8 +375,9 @@ fun CombinedCalculatorAndVkkTab(
                     ) {
                         Text(
                             text = "Дней ВН",
-                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp * cardScale),
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.5.sp * cardScale),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "$effectiveDaysCount",
@@ -367,23 +386,27 @@ fun CombinedCalculatorAndVkkTab(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
+
                     SectionBlock(visible = isMultiPeriodMode, animMode = animMode) {
                         Button(
                             onClick = {
-                                val actualStart = if (calcMode == 0 && !includeStartDay) calcStartDate.plusDays(1) else calcStartDate
-                                val actualEnd = if (calcMode == 0 && !includeEndDay) effectiveEndDate.minusDays(1) else effectiveEndDate
+                                if (effectiveDaysCount <= 0) return@Button
+                                val actualStart = if (state.calcMode == 0 && !state.includeStartDay) state.calcStartDate.plusDays(1) else state.calcStartDate
+                                val actualEnd = if (state.calcMode == 0 && !state.includeEndDay) effectiveEndDate.minusDays(1) else effectiveEndDate
                                 val validEnd = if (actualEnd.isBefore(actualStart)) actualStart else actualEnd
-                                if (effectiveDaysCount > 0) periods.add(SickLeavePeriod(startDate = actualStart, endDate = validEnd))
+                                state.periods.add(SickLeavePeriod(startDate = actualStart, endDate = validEnd))
                                 val nextStart = validEnd.plusDays(1)
-                                calcStartDate = nextStart
-                                calcCustomEndDate = nextStart.plusDays((effectiveDaysCount - 1).coerceAtLeast(0).toLong())
-                                includeStartDay = true
-                                includeEndDay = true
+                                state.calcStartDate = nextStart
+                                state.calcCustomEndDate = nextStart.plusDays((effectiveDaysCount - 1).coerceAtLeast(0).toLong())
+                                state.includeStartDay = true
+                                state.includeEndDay = true
                             },
+                            enabled = effectiveDaysCount > 0,
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 4.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                .padding(top = 2.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                         ) {
                             Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -407,20 +430,32 @@ fun CombinedCalculatorAndVkkTab(
                     compact = compact,
                     cardScale = cardScale,
                     showRemainingDays = showRemainingDays,
-                    onClearAll = { periods.clear() },
-                    onRemovePeriod = { periods.remove(it) }
+                    onClearAll = { state.periods.clear() },
+                    onRemovePeriod = { state.periods.remove(it) }
                 )
             }
         }
 
         item {
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 1.dp,
+                shadowElevation = 2.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(
-                    modifier = Modifier.padding(if (compact) 10.dp else 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth().padding(if (compact) 12.dp else 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { state.showMilestones = !state.showMilestones },
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -428,14 +463,17 @@ fun CombinedCalculatorAndVkkTab(
                             "Контрольные даты ВКК (от ${activeStartDateForVkk.format(VnCalculatorEngine.dateFormatter)})",
                             style = milestoneHeaderStyle,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f).padding(end = 4.dp)
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f).padding(end = 6.dp)
                         )
-                        IconButton(onClick = { showMilestones = !showMilestones }, modifier = Modifier.size(28.dp)) {
-                            Icon(if (showMilestones) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
-                        }
+                        Icon(
+                            imageVector = if (state.showMilestones) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    SectionBlock(visible = showMilestones, animMode = animMode) {
-                        Column(verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)) {
+                    SectionBlock(visible = state.showMilestones, animMode = animMode) {
+                        Column(verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 9.dp)) {
                             milestones.forEach { milestone ->
                                 val passed = activeDaysForVkk >= milestone.dayNumber
                                 val remainingDays = (milestone.dayNumber - activeDaysForVkk).coerceAtLeast(0)
@@ -443,13 +481,16 @@ fun CombinedCalculatorAndVkkTab(
                                     color = when {
                                         milestone.isLimitReached -> MaterialTheme.colorScheme.errorContainer
                                         passed -> MaterialTheme.colorScheme.tertiaryContainer
-                                        else -> MaterialTheme.colorScheme.surfaceVariant
+                                        else -> MaterialTheme.colorScheme.surfaceContainerLow
                                     },
-                                    shape = MaterialTheme.shapes.small,
+                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = (6.dp * cardScale).coerceAtLeast(6.dp)),
+                                        modifier = Modifier.padding(
+                                            horizontal = 12.dp,
+                                            vertical = (8.dp * cardScale).coerceAtLeast(8.dp)
+                                        ),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -458,19 +499,20 @@ fun CombinedCalculatorAndVkkTab(
                                             Spacer(Modifier.height(2.dp))
                                             Text(
                                                 "Дата: ${milestone.targetDate.format(VnCalculatorEngine.dateFormatter)}",
-                                                style = milestoneSubtitleStyle
+                                                style = milestoneSubtitleStyle,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text("${milestone.dayNumber} дн.", fontWeight = FontWeight.Bold, style = milestoneDaysStyle)
                                             if (showRemainingDays) {
                                                 Surface(
-                                                    shape = RoundedCornerShape(4.dp),
-                                                    color = if (passed) MaterialTheme.colorScheme.surface.copy(alpha = 0.65f) else MaterialTheme.colorScheme.primaryContainer
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = if (passed) MaterialTheme.colorScheme.surface.copy(alpha = 0.65f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                                                 ) {
                                                     Text(
                                                         text = if (passed) "пройден" else "осталось $remainingDays дн.",
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                                         style = milestoneSubtitleStyle,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = if (passed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimaryContainer
@@ -484,6 +526,93 @@ fun CombinedCalculatorAndVkkTab(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalcPillButton(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    cardScale: Float
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        modifier = Modifier
+            .heightIn(min = 34.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp * cardScale),
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun CalcDaysInputField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    cardScale: Float
+) {
+    var isFocused by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale),
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(
+                width = if (isFocused) 1.5.dp else 1.dp,
+                color = if (isFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            ),
+            modifier = Modifier.fillMaxWidth().height(46.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)
+            ) {
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 16.sp * cardScale,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { isFocused = it.isFocused }
+                )
             }
         }
     }
@@ -536,7 +665,7 @@ private fun DateSelectorRow(
     ) {
         Column(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .clickable(onClick = onDateClick)
                 .padding(vertical = 4.dp, horizontal = 4.dp)
         ) {
@@ -549,7 +678,7 @@ private fun DateSelectorRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(date.format(VnCalculatorEngine.dateFormatter), fontSize = 22.sp * cardScale, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(8.dp))
-                Icon(Icons.Default.DateRange, label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                Icon(Icons.Default.DateRange, label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
             }
         }
         if (showSwitch) {
@@ -588,9 +717,16 @@ private fun MultiPeriodSummaryCard(
     val periodDateStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale, lineHeight = 16.sp * cardScale)
     val badgeStyle = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale)
 
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Column(
-            modifier = Modifier.padding(if (compact) 10.dp else 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(if (compact) 12.dp else 14.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
         ) {
             Row(
@@ -625,12 +761,17 @@ private fun MultiPeriodSummaryCard(
 
             if (periods.isNotEmpty() && (showRemainingDays || nextMilestone == null)) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (nextMilestone == null) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (nextMilestone == null) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (nextMilestone == null) MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
+                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -641,16 +782,16 @@ private fun MultiPeriodSummaryCard(
                                     text = "Ближайший рубеж ВКК: ${nextMilestone.dayNumber} дн. (${nextMilestone.targetDate.format(VnCalculatorEngine.dateFormatter)})",
                                     style = bannerTitleStyle,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = nextMilestone.title,
                                     style = bannerSubStyle,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.primary
                             ) {
                                 Text(
@@ -684,7 +825,7 @@ private fun MultiPeriodSummaryCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(
                         "Периоды нетрудоспособности (${periods.size}):",
                         style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),
@@ -702,14 +843,14 @@ private fun MultiPeriodSummaryCard(
                             )
                         }
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = (6.dp * cardScale).coerceAtLeast(6.dp)),
+                                    .padding(horizontal = 12.dp, vertical = (8.dp * cardScale).coerceAtLeast(8.dp)),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -726,7 +867,7 @@ private fun MultiPeriodSummaryCard(
                                         fontWeight = FontWeight.Medium
                                     )
                                 }
-                                Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                                     Text(
                                         "${period.daysCount} дн.",
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -807,8 +948,12 @@ private fun LimitMetricBox(
         animationSpec = tween(durationMillis = if (animMode == AnimationMode.SMOOTH) 320 else 0),
         label = "limit_progress"
     )
-    Surface(modifier = modifier, shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 title,
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),

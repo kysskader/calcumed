@@ -50,7 +50,8 @@ data class DispensaryEntry(
     val specialistsAndTerm: String,
     val mandatoryExams: List<String>,
     val byIndication: String = "",
-    val linkedIcd1657: String = ""
+    val linkedIcd1657: String = "",
+    val regulatoryRef: String = ""
 ) {
     val favoriteKey: String
         get() = "1201|${populationType.trim()}|${icdCode.trim()}|${diagnosis.trim()}"
@@ -227,6 +228,7 @@ data class ResistanceApp7Data(
 data class AntibioticsKnowledgeBase(
     val version: String,
     val reserveRule: String,
+    val reserveAntibiotics: List<String> = emptyList(),
     val organizationalRules: List<String>,
     val stepDownCriteria: List<String>,
     val respDurationRules: String,
@@ -280,6 +282,52 @@ object VnCalculatorEngine {
 
     fun calculateEndDate(startDate: LocalDate, days: Int): LocalDate =
         if (days <= 1) startDate else startDate.plusDays((days - 1).toLong())
+
+    /**
+     * Объединяет пересекающиеся и идущие вплотную (стык-в-стык) периоды ВН,
+     * исключая двойной учёт календарных дней при перехлёсте.
+     */
+    fun mergeContiguousAndOverlappingPeriods(periods: List<SickLeavePeriod>): List<Pair<LocalDate, LocalDate>> {
+        if (periods.isEmpty()) return emptyList()
+        val sorted = periods.sortedWith(compareBy<SickLeavePeriod> { it.startDate }.thenBy { it.endDate })
+        val merged = mutableListOf<Pair<LocalDate, LocalDate>>()
+        var curStart = sorted.first().startDate
+        var curEnd = sorted.first().endDate
+        for (i in 1 until sorted.size) {
+            val next = sorted[i]
+            if (!next.startDate.isAfter(curEnd.plusDays(1))) {
+                if (next.endDate.isAfter(curEnd)) {
+                    curEnd = next.endDate
+                }
+            } else {
+                merged.add(curStart to curEnd)
+                curStart = next.startDate
+                curEnd = next.endDate
+            }
+        }
+        merged.add(curStart to curEnd)
+        return merged
+    }
+
+    /**
+     * Суммарное количество уникальных календарных дней нетрудоспособности по списку периодов
+     * (без двойного счёта при перехлёсте).
+     */
+    fun calculateTotalUniqueDays(periods: List<SickLeavePeriod>): Int {
+        return mergeContiguousAndOverlappingPeriods(periods).sumOf { (start, end) ->
+            (ChronoUnit.DAYS.between(start, end).toInt() + 1).coerceAtLeast(1)
+        }
+    }
+
+    /**
+     * Возвращает пару (дата начала, количество дней) последнего непрерывного случая ВН
+     * с учётом возможных перехлёстов и вложенных периодов.
+     */
+    fun calculateLastContinuousCase(periods: List<SickLeavePeriod>): Pair<LocalDate, Int>? {
+        val lastSpan = mergeContiguousAndOverlappingPeriods(periods).lastOrNull() ?: return null
+        val days = (ChronoUnit.DAYS.between(lastSpan.first, lastSpan.second).toInt() + 1).coerceAtLeast(1)
+        return lastSpan.first to days
+    }
 
     fun calculateMilestones(caseStartDate: LocalDate, isTuberculosis: Boolean = false): List<VkkMilestone> {
         val maxContinuousDays = if (isTuberculosis) 180 else 120

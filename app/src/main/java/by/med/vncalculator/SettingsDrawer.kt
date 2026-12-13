@@ -10,6 +10,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -78,7 +79,7 @@ fun SettingsDrawerContent(
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
-    val startTabNames = listOf("Калькулятор", "Сроки ВН", "Наблюдение", "Антибиотики")
+    val startTabNames = listOf("Калькулятор", "Сроки ВН", "Наблюдение", "Антибиотики и СКФ")
     val enabledTabs = AppSettings.enabledTabs.toList()
     val animMode = AppSettings.animationMode
     var accentExpanded by remember { mutableStateOf(false) }
@@ -118,44 +119,47 @@ fun SettingsDrawerContent(
                 Icon(Icons.Default.Close, contentDescription = "Закрыть")
             }
         }
-        HorizontalDivider()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
         // 1. Оформление
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Оформление", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "Оформление",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemeMode.entries.forEach { mode ->
                     val isSelected = AppSettings.themeMode == mode
                     Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                        border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { AppSettings.updateThemeMode(context, mode) },
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { AppSettings.updateThemeMode(context, mode) }
                     ) {
                         Text(
                             text = mode.title,
                             modifier = Modifier.padding(vertical = 10.dp),
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center
                         )
                     }
                 }
             }
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { AppSettings.updateDynamicColor(context, !AppSettings.dynamicColor) }
+
+            SettingsCardSurface(
+                onClick = { AppSettings.updateDynamicColor(context, !AppSettings.dynamicColor) }
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -167,11 +171,7 @@ fun SettingsDrawerContent(
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            SettingsCardSurface(expanded = accentExpanded) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     val activeSwatch = if (AppSettings.dynamicColor) {
                         MaterialTheme.colorScheme.primary
@@ -183,9 +183,9 @@ fun SettingsDrawerContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .clickable { accentExpanded = !accentExpanded }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -216,7 +216,7 @@ fun SettingsDrawerContent(
                         )
                     }
                     ExpandableSettingsBlock(visible = accentExpanded, animMode = animMode) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
                             AccentColor.entries.forEach { accent ->
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                                 val swatchColor = if (isDarkPreview) accent.darkPrimary else accent.lightPrimary
@@ -224,7 +224,7 @@ fun SettingsDrawerContent(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .clickable {
                                             AppSettings.updateAccentColor(context, accent)
                                             accentExpanded = false
@@ -264,18 +264,14 @@ fun SettingsDrawerContent(
             }
 
             // Выбор размера шрифта интерфейса
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            SettingsCardSurface(expanded = interfaceFontExpanded) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .clickable { interfaceFontExpanded = !interfaceFontExpanded }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -294,14 +290,14 @@ fun SettingsDrawerContent(
                         )
                     }
                     ExpandableSettingsBlock(visible = interfaceFontExpanded, animMode = animMode) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
                             FontSizePreset.entries.forEach { preset ->
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                                 val isSelected = AppSettings.interfaceFontSize == preset
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .clickable {
                                             AppSettings.updateInterfaceFontSize(context, preset)
                                             interfaceFontExpanded = false
@@ -331,18 +327,14 @@ fun SettingsDrawerContent(
             }
 
             // Выбор размера шрифта содержимого карточек
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            SettingsCardSurface(expanded = cardFontExpanded) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .clickable { cardFontExpanded = !cardFontExpanded }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -361,14 +353,14 @@ fun SettingsDrawerContent(
                         )
                     }
                     ExpandableSettingsBlock(visible = cardFontExpanded, animMode = animMode) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
                             FontSizePreset.entries.forEach { preset ->
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                                 val isSelected = AppSettings.cardFontSize == preset
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .clickable {
                                             AppSettings.updateCardFontSize(context, preset)
                                             cardFontExpanded = false
@@ -397,18 +389,14 @@ fun SettingsDrawerContent(
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            SettingsCardSurface(expanded = animExpanded) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .clickable { animExpanded = !animExpanded }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -427,14 +415,14 @@ fun SettingsDrawerContent(
                         )
                     }
                     ExpandableSettingsBlock(visible = animExpanded, animMode = animMode) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
                             AnimationMode.entries.forEach { mode ->
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                                 val isSelected = AppSettings.animationMode == mode
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .clickable {
                                             AppSettings.updateAnimationMode(context, mode)
                                             animExpanded = false
@@ -472,34 +460,50 @@ fun SettingsDrawerContent(
         }
 
         // 2. Экраны
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Экраны", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Text("Стартовый экран", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "Экраны",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "Стартовый экран",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(listOf(0, 1), listOf(2, 3)).forEach { rowIndices ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowIndices.forEach { idx ->
                             val isTabActive = idx in enabledTabs
                             val isSelected = AppSettings.startTabIndex == idx && isTabActive
                             Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(enabled = isTabActive) { AppSettings.updateStartTabIndex(context, idx) },
+                                shape = RoundedCornerShape(14.dp),
                                 color = when {
                                     isSelected -> MaterialTheme.colorScheme.primary
-                                    isTabActive -> MaterialTheme.colorScheme.surfaceVariant
+                                    isTabActive -> MaterialTheme.colorScheme.surface
                                     else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                }
+                                },
+                                border = if (isSelected) null else BorderStroke(
+                                    1.dp,
+                                    if (isTabActive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(enabled = isTabActive) { AppSettings.updateStartTabIndex(context, idx) }
                             ) {
                                 Text(
                                     text = startTabNames[idx],
-                                    modifier = Modifier.padding(vertical = 9.dp),
+                                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                                     color = when {
                                         isSelected -> MaterialTheme.colorScheme.onPrimary
-                                        isTabActive -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        isTabActive -> MaterialTheme.colorScheme.onSurface
                                         else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                                     },
                                     textAlign = TextAlign.Center
@@ -510,18 +514,14 @@ fun SettingsDrawerContent(
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            SettingsCardSurface(expanded = screensExpanded) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .clickable { screensExpanded = !screensExpanded }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -540,7 +540,7 @@ fun SettingsDrawerContent(
                         )
                     }
                     ExpandableSettingsBlock(visible = screensExpanded, animMode = animMode) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
                             startTabNames.forEachIndexed { idx, name ->
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                                 val isEnabled = idx in enabledTabs
@@ -573,20 +573,20 @@ fun SettingsDrawerContent(
         }
 
         // 3. Калькулятор
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Калькулятор", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { AppSettings.updateEnable1657Comparison(context, !AppSettings.enable1657Comparison) }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "Калькулятор",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            SettingsCardSurface(
+                onClick = { AppSettings.updateEnable1657Comparison(context, !AppSettings.enable1657Comparison) }
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -597,18 +597,13 @@ fun SettingsDrawerContent(
                     Switch(checked = AppSettings.enable1657Comparison, onCheckedChange = { AppSettings.updateEnable1657Comparison(context, it) })
                 }
             }
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { AppSettings.updateShowMilestoneRemainingDays(context, !AppSettings.showMilestoneRemainingDays) }
+            SettingsCardSurface(
+                onClick = { AppSettings.updateShowMilestoneRemainingDays(context, !AppSettings.showMilestoneRemainingDays) }
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -622,20 +617,20 @@ fun SettingsDrawerContent(
         }
 
         // 4. Справочники и интерфейс
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Справочники и интерфейс", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { AppSettings.updateSmartBackNavigation(context, !AppSettings.smartBackNavigation) }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "Справочники и интерфейс",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            SettingsCardSurface(
+                onClick = { AppSettings.updateSmartBackNavigation(context, !AppSettings.smartBackNavigation) }
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -646,18 +641,13 @@ fun SettingsDrawerContent(
                     Switch(checked = AppSettings.smartBackNavigation, onCheckedChange = { AppSettings.updateSmartBackNavigation(context, it) })
                 }
             }
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { AppSettings.updateCompactCards(context, !AppSettings.compactCards) }
+            SettingsCardSurface(
+                onClick = { AppSettings.updateCompactCards(context, !AppSettings.compactCards) }
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -668,26 +658,71 @@ fun SettingsDrawerContent(
                     Switch(checked = AppSettings.compactCards, onCheckedChange = { AppSettings.updateCompactCards(context, it) })
                 }
             }
+            SettingsCardSurface {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Список препаратов (Калькулятор СКФ)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DrugListSortMode.entries.forEach { mode ->
+                            val isSelected = AppSettings.drugListSortMode == mode
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { AppSettings.updateDrugListSortMode(context, mode) }
+                            ) {
+                                Text(
+                                    text = mode.title,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
-        OutlinedButton(onClick = { AppSettings.resetToDefaults(context) }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = { AppSettings.resetToDefaults(context) },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("Сбросить настройки по умолчанию")
         }
 
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .clickable(onClick = onOpenAboutPage)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -699,4 +734,35 @@ fun SettingsDrawerContent(
             }
         }
     }
+}
+
+@Composable
+private fun SettingsCardSurface(
+    expanded: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        shadowElevation = 1.dp,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable(onClick = onClick)
+                } else {
+                    Modifier
+                }
+            ),
+        content = content
+    )
 }

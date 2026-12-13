@@ -1,0 +1,224 @@
+package by.med.vncalculator
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class CalcumedCoreLogicTest {
+
+    @Test
+    fun cockcroftGault_doesNotDoubleCountHeightBsa() {
+        val withoutHeight = calculateCockcroftGaultCrCl(
+            scrMicromolPerL = 95.0,
+            ageYears = 35.0,
+            weightKg = 100.0,
+            heightCm = null,
+            isFemale = false
+        )
+        val withHeight = calculateCockcroftGaultCrCl(
+            scrMicromolPerL = 95.0,
+            ageYears = 35.0,
+            weightKg = 100.0,
+            heightCm = 190.0,
+            isFemale = false
+        )
+        assertNotNull(withoutHeight)
+        assertEquals(withoutHeight!!, withHeight!!, 0.001)
+        // ((140 - 35) * 100 * 1.0) / (0.814 * 95) = 135.78
+        assertEquals(135.78, withoutHeight, 0.1)
+    }
+
+    @Test
+    fun ckdEpi2021_andDeindexedGfr_areClinicallyConsistent() {
+        val gfr = calculateCkdEpi2021(scrMicromolPerL = 95.0, ageYears = 35.0, isFemale = false)
+        assertNotNull(gfr)
+        assertTrue(gfr!! in 85.0..95.0)
+
+        val deindexed = calculateDeindexedGfr(gfrPer173 = gfr, weightKg = 100.0, heightCm = 190.0)
+        assertNotNull(deindexed)
+        assertTrue(deindexed!! > gfr)
+    }
+
+    @Test
+    fun extractMatchedRenalRegimen_vancomycinDoesNotMatchLoadingDoseRange() {
+        val vancRenal = """
+            • Нагрузочная доза полная (15–20 мг/кг)
+            • далее: КК 31–50 — 1 г каждые 12 ч
+            • КК 16–30 — 1 г каждые 24 ч
+            • КК 6–15 — 0,5 г каждые 24 ч
+            • КК < 5 — 0,5 г каждые 48 ч (контроль остаточной концентрации 15–20 мг/л)
+        """.trimIndent()
+
+        val at18 = extractMatchedRenalRegimen(vancRenal, 18.0)
+        assertNotNull(at18)
+        assertTrue("Expected 1 г каждые 24 ч, got: $at18", at18!!.contains("1 г каждые 24 ч"))
+
+        // Fractional boundary between 6-15 and 16-30 falls safely to stricter band (6-15)
+        val at155 = extractMatchedRenalRegimen(vancRenal, 15.5)
+        assertNotNull(at155)
+        assertTrue("Expected 0.5 г каждые 24 ч, got: $at155", at155!!.contains("0.5 г каждые 24 ч"))
+
+        // Exact boundary 5.0 between < 5 and 6-15 falls safely to < 5
+        val at5 = extractMatchedRenalRegimen(vancRenal, 5.0)
+        assertNotNull(at5)
+        assertTrue("Expected 0.5 г каждые 48 ч, got: $at5", at5!!.contains("0.5 г каждые 48 ч"))
+    }
+
+    @Test
+    fun extractMatchedRenalRegimen_handlesTobramycinCefiximeNitrofurantoinLevofloxacin() {
+        // Tobramycin: '24–48 ч' must NOT match as GFR 35
+        val tobraRenal = "Увеличение интервала до 24–48 ч и снижение дозы по КК/СКФ и ТЛМ"
+        assertNull(extractMatchedRenalRegimen(tobraRenal, 35.0))
+
+        // Cefixime: GFR 20.0 (gap between < 20 and 21–60) must match stricter < 20
+        val cefiximeRenal = "КК 21–60: 300 мг/сут; КК < 20: 200 мг/сут"
+        assertEquals("200 мг/сут", extractMatchedRenalRegimen(cefiximeRenal, 20.0))
+        assertEquals("300 мг/сут", extractMatchedRenalRegimen(cefiximeRenal, 35.0))
+
+        // Nitrofurantoin: '< 30–45 мл/мин' must trigger at both 15 and 35, not at 60
+        val nitroRenal = "ПРОТИВОПОКАЗАНЫ при КК / СКФ < 30–45 мл/мин (не создают концентрации в моче, риск полинейропатии!)"
+        assertNotNull(extractMatchedRenalRegimen(nitroRenal, 15.0))
+        assertNotNull(extractMatchedRenalRegimen(nitroRenal, 35.0))
+        assertNull(extractMatchedRenalRegimen(nitroRenal, 60.0))
+
+        // Levofloxacin: GFR 8 must NOT silently pick TB-only regimen ('при ТБ')
+        val levoRenal = """
+            • КК 20–49: 500 мг нагрузка, далее 250 мг 1 р/сут
+            • КК 10–19: 500 мг нагрузка, далее 125–250 мг каждые 24–48 ч
+            • КК < 30 при ТБ — 750–1000 мг 3 раза в неделю
+        """.trimIndent()
+        assertNull(extractMatchedRenalRegimen(levoRenal, 8.0))
+        assertTrue(extractMatchedRenalRegimen(levoRenal, 15.0)!!.contains("125–250"))
+
+        // Teicoplanin & Fosfomycin: em-dash separator ' — 33 %' or ' — 20–30 %' must NOT confuse '< 30' / '< 10'
+        val teicoRenal = "• Снижение дозы с 4-х суток терапии: КК 30–80 — 50 % дозы каждые 24 ч\n• КК < 30 — 33 % дозы каждые 24 ч"
+        assertTrue(extractMatchedRenalRegimen(teicoRenal, 32.0)!!.contains("50 %"))
+        assertTrue(extractMatchedRenalRegimen(teicoRenal, 25.0)!!.contains("33 %"))
+
+        val fosfoRenal = "• В/в форма: КК 30–40 — 70 % суточной дозы\n• КК 20–30 — 60 %\n• КК 10–20 — 40 %\n• КК < 10 — 20–30 %"
+        assertTrue(extractMatchedRenalRegimen(fosfoRenal, 15.0)!!.contains("40 %"))
+        assertTrue(extractMatchedRenalRegimen(fosfoRenal, 8.0)!!.contains("20–30 %"))
+    }
+
+    @Test
+    fun buildExactCalculatedDoseLine_warnsOnLowGfrWhenNoNumericRuleMatches() {
+        val tobra = DrugCalculatorEntry(
+            id = "tobramycin",
+            name = "Тобрамицин",
+            atcCode = "J01GB01",
+            group = "Аминогликозиды",
+            isReserve = false,
+            formsAvailable = "р-р",
+            adultStandardDose = "3–5 мг/кг/сут в 1 введение",
+            pediatricDosing = "10 мг/кг/сут",
+            renalAdjustment = "Увеличение интервала до 24–48 ч и снижение дозы по КК/СКФ и ТЛМ",
+            hepaticAdjustment = "Не требуется",
+            pregnancyLactation = "Не рекомендуется",
+            administration = "в/в",
+            warningsAndInteractions = ""
+        )
+        val line = buildExactCalculatedDoseLine(
+            drug = tobra,
+            isChild = false,
+            weightKg = 75.0,
+            ageYears = 60.0,
+            gfrValue = 18.0,
+            hasRenalInput = true,
+            renalMode = RenalCalcMode.CKD
+        )
+        assertTrue("Expected renal adjustment warning, got: $line", line.contains("требуется коррекция/контроль"))
+        assertTrue(line.contains("24–48"))
+    }
+
+    @Test
+    fun multiplyMgPerKg_preservesPerDayAndHandlesCombinedRatios() {
+        val daily = multiplyMgPerKg("30–50 мг/кг/сут в 2–3 приема", 10.0)
+        assertEquals("300–500 мг/сут в 2–3 приема", daily)
+
+        val single = multiplyMgPerKg("15 мг/кг каждые 12 ч", 20.0)
+        assertEquals("300 мг каждые 12 ч", single)
+
+        val combo = multiplyMgPerKg("20/5–40/10 мг/кг/сут в 3 приема", 10.0)
+        assertEquals("200/50–400/100 мг/сут в 3 приема", combo)
+    }
+
+    @Test
+    fun pickPediatricClauseForAge_respectsMonthsLowerBound() {
+        val meropenemPed = """
+            • < 3 мес: 20 мг/кг каждые 8–12 ч
+            • 3 мес–11 лет (< 50 кг): 10–20 мг/кг каждые 8 ч
+            • ≥ 50 кг: взрослые дозы
+        """.trimIndent()
+
+        val infant = pickPediatricClauseForAge(meropenemPed, 0.08) // ~1 мес
+        assertTrue("Expected < 3 мес clause, got: $infant", infant.contains("20 мг/кг каждые 8–12 ч"))
+
+        val child = pickPediatricClauseForAge(meropenemPed, 3.0)
+        assertTrue("Expected 3 мес–11 лет clause, got: $child", child.contains("10–20 мг/кг каждые 8 ч"))
+    }
+
+    @Test
+    fun vnCalculatorEngine_mergesOverlappingAndNestedPeriodsWithoutDoubleCounting() {
+        val p1 = SickLeavePeriod(
+            id = 1,
+            startDate = LocalDate.of(2026, 1, 1),
+            endDate = LocalDate.of(2026, 1, 10)
+        )
+        val p2 = SickLeavePeriod(
+            id = 2,
+            startDate = LocalDate.of(2026, 1, 5),
+            endDate = LocalDate.of(2026, 1, 15)
+        )
+        assertEquals(15, VnCalculatorEngine.calculateTotalUniqueDays(listOf(p1, p2)))
+        val lastCase = VnCalculatorEngine.calculateLastContinuousCase(listOf(p1, p2))
+        assertEquals(LocalDate.of(2026, 1, 1) to 15, lastCase)
+
+        // With gap before next period
+        val p3 = SickLeavePeriod(
+            id = 3,
+            startDate = LocalDate.of(2026, 1, 20),
+            endDate = LocalDate.of(2026, 1, 25)
+        )
+        assertEquals(21, VnCalculatorEngine.calculateTotalUniqueDays(listOf(p1, p2, p3)))
+        assertEquals(LocalDate.of(2026, 1, 20) to 6, VnCalculatorEngine.calculateLastContinuousCase(listOf(p1, p2, p3)))
+    }
+
+    @Test
+    fun vnCalculatorEngine_milestonesAndEndDateAreExact() {
+        val start = LocalDate.of(2026, 3, 1)
+        assertEquals(LocalDate.of(2026, 3, 10), VnCalculatorEngine.calculateEndDate(start, 10))
+        val milestones = VnCalculatorEngine.calculateMilestones(start)
+        assertEquals(listOf(10, 30, 60, 90, 120), milestones.map { it.dayNumber })
+        assertTrue(milestones.last().isLimitReached)
+    }
+
+    @Test
+    fun appUpdater_versionComparisonWorks() {
+        assertTrue(AppUpdater.isNewerVersion("1.8", "1.7"))
+        assertTrue(AppUpdater.isNewerVersion("v1.7.1", "1.7"))
+        assertFalse(AppUpdater.isNewerVersion("1.7", "1.7"))
+        assertFalse(AppUpdater.isNewerVersion("1.6", "1.7"))
+    }
+
+    @Test
+    fun dispensaryEntry_clipboardTextExcludesRegulatoryRef() {
+        val entry = DispensaryEntry(
+            populationType = "Взрослые",
+            chapter = "Класс II",
+            icdCode = "C00",
+            diagnosis = "Тестовый диагноз",
+            shortObserver = "Онколог",
+            specialistsAndTerm = "Онколог — 1 раз в год",
+            mandatoryExams = listOf("ОАК"),
+            regulatoryRef = "Приказ МЗ РБ № 1201 • Прил. 1, п. 1"
+        )
+        val clip = entry.toClipboardText()
+        assertFalse(clip.contains("Приказ МЗ РБ № 1201"))
+        assertFalse(clip.contains("Прил. 1, п. 1"))
+        assertTrue(clip.contains("Тестовый диагноз"))
+    }
+}
