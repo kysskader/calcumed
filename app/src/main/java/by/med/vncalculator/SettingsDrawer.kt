@@ -79,7 +79,7 @@ fun SettingsDrawerContent(
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
-    val startTabNames = listOf("Калькулятор", "Сроки ВН", "Наблюдение", "Антибиотики и СКФ")
+    val startTabNames = listOf("Калькулятор", "Сроки ВН", "Наблюдение", "Антибиотики и СКФ", "ВТЭО и АК")
     val enabledTabs = AppSettings.enabledTabs.toList()
     val animMode = AppSettings.animationMode
     var accentExpanded by remember { mutableStateOf(false) }
@@ -474,7 +474,7 @@ fun SettingsDrawerContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(listOf(0, 1), listOf(2, 3)).forEach { rowIndices ->
+                listOf(listOf(0, 1), listOf(2, 3), listOf(4)).forEach { rowIndices ->
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowIndices.forEach { idx ->
                             val isTabActive = idx in enabledTabs

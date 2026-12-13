@@ -4,9 +4,12 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import org.json.JSONArray
+import org.json.JSONObject
 
 enum class ThemeMode(val title: String) {
     SYSTEM("Системная"),
@@ -187,6 +190,13 @@ enum class FontSizePreset(
     LARGE("Крупный", 1.16f, 1.24f)
 }
 
+data class VteScaleHistoryRecord(
+    val timestampMs: Long,
+    val scoreText: String,
+    val riskTitle: String,
+    val selectedIds: List<String>
+)
+
 object AppSettings {
     private const val PREFS_NAME = "vn_calculator_prefs"
     private const val KEY_THEME = "theme_mode"
@@ -201,8 +211,14 @@ object AppSettings {
     private const val KEY_ENABLE_1657_COMPARISON = "enable_1657_comparison"
     private const val KEY_START_TAB_INDEX = "start_tab_index"
     private const val KEY_ENABLED_TABS = "enabled_tabs"
+    private const val KEY_VTE_TAB_MIGRATED = "vte_tab_migrated_v18"
     private const val KEY_FAVORITES = "favorite_entries"
     private const val KEY_DRUG_LIST_SORT_MODE = "drug_list_sort_mode"
+    private const val KEY_DEFAULT_VN_SUBMODE = "default_vn_submode"
+    private const val KEY_DEFAULT_OBS_SUBMODE = "default_obs_submode"
+    private const val KEY_DEFAULT_ABX_SUBMODE = "default_abx_submode"
+    private const val KEY_DEFAULT_VTE_SUBMODE = "default_vte_submode"
+    private const val KEY_VTE_SCALE_HISTORY_PREFIX = "vte_scale_history_"
 
     var themeMode by mutableStateOf(ThemeMode.SYSTEM)
         private set
@@ -240,9 +256,23 @@ object AppSettings {
     var startTabIndex by mutableIntStateOf(0)
         private set
 
-    val enabledTabs = mutableStateListOf(0, 1, 2, 3)
+    val enabledTabs = mutableStateListOf(0, 1, 2, 3, 4)
 
     val favoriteKeys = mutableStateListOf<String>()
+
+    var defaultVnSubMode by mutableStateOf(VnTabSubMode.ORDER_1657)
+        private set
+
+    var defaultObsSubMode by mutableStateOf(ObsTabSubMode.ORDER_1201)
+        private set
+
+    var defaultAbxSubMode by mutableStateOf(AbxSubMode.NOSOLOGIES)
+        private set
+
+    var defaultVteSubMode by mutableStateOf(VteSubMode.SCALES)
+        private set
+
+    val vteScaleHistory = mutableStateMapOf<VteScaleType, List<VteScaleHistoryRecord>>()
 
     fun init(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -270,22 +300,48 @@ object AppSettings {
 
         val savedTabs = prefs.getStringSet(KEY_ENABLED_TABS, null)
             ?.mapNotNull { it.toIntOrNull() }
-            ?.filter { it in 0..3 }
+            ?.filter { it in 0..4 }
             ?.distinct()
             ?.sorted()
+            ?.toMutableList()
         enabledTabs.clear()
         if (savedTabs.isNullOrEmpty()) {
-            enabledTabs.addAll(listOf(0, 1, 2, 3))
+            enabledTabs.addAll(listOf(0, 1, 2, 3, 4))
         } else {
-            enabledTabs.addAll(savedTabs)
+            if (!prefs.getBoolean(KEY_VTE_TAB_MIGRATED, false) && 4 !in savedTabs) {
+                savedTabs.add(4)
+                prefs.edit()
+                    .putStringSet(KEY_ENABLED_TABS, savedTabs.map { it.toString() }.toSet())
+                    .putBoolean(KEY_VTE_TAB_MIGRATED, true)
+                    .apply()
+            }
+            enabledTabs.addAll(savedTabs.sorted())
         }
 
-        val savedStart = prefs.getInt(KEY_START_TAB_INDEX, 0).coerceIn(0, 3)
+        val savedStart = prefs.getInt(KEY_START_TAB_INDEX, 0).coerceIn(0, 4)
         startTabIndex = if (enabledTabs.contains(savedStart)) savedStart else enabledTabs.first()
 
         favoriteKeys.clear()
         val savedFavs = prefs.getStringSet(KEY_FAVORITES, emptySet()).orEmpty()
         favoriteKeys.addAll(savedFavs.sorted())
+
+        val savedVnSub = prefs.getString(KEY_DEFAULT_VN_SUBMODE, VnTabSubMode.ORDER_1657.name)
+        defaultVnSubMode = runCatching { VnTabSubMode.valueOf(savedVnSub ?: "") }.getOrDefault(VnTabSubMode.ORDER_1657)
+
+        val savedObsSub = prefs.getString(KEY_DEFAULT_OBS_SUBMODE, ObsTabSubMode.ORDER_1201.name)
+        defaultObsSubMode = runCatching { ObsTabSubMode.valueOf(savedObsSub ?: "") }.getOrDefault(ObsTabSubMode.ORDER_1201)
+
+        val savedAbxSub = prefs.getString(KEY_DEFAULT_ABX_SUBMODE, AbxSubMode.NOSOLOGIES.name)
+        defaultAbxSubMode = runCatching { AbxSubMode.valueOf(savedAbxSub ?: "") }.getOrDefault(AbxSubMode.NOSOLOGIES)
+
+        val savedVteSub = prefs.getString(KEY_DEFAULT_VTE_SUBMODE, VteSubMode.SCALES.name)
+        defaultVteSubMode = runCatching { VteSubMode.valueOf(savedVteSub ?: "") }.getOrDefault(VteSubMode.SCALES)
+
+        vteScaleHistory.clear()
+        VteScaleType.entries.forEach { scale ->
+            val raw = prefs.getString("$KEY_VTE_SCALE_HISTORY_PREFIX${scale.name}", null)
+            vteScaleHistory[scale] = parseScaleHistory(raw)
+        }
     }
 
     fun updateInterfaceFontSize(context: Context, preset: FontSizePreset) {
@@ -357,14 +413,14 @@ object AppSettings {
 
     fun updateStartTabIndex(context: Context, index: Int) {
         if (!enabledTabs.contains(index)) return
-        startTabIndex = index.coerceIn(0, 3)
+        startTabIndex = index.coerceIn(0, 4)
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putInt(KEY_START_TAB_INDEX, startTabIndex).apply()
     }
 
     fun isTabEnabled(index: Int): Boolean = enabledTabs.contains(index)
 
     fun setTabEnabled(context: Context, index: Int, enabled: Boolean) {
-        if (index !in 0..3) return
+        if (index !in 0..4) return
         if (!enabled && enabledTabs.size <= 1 && enabledTabs.contains(index)) return
         val updated = enabledTabs.toMutableSet()
         if (enabled) updated.add(index) else updated.remove(index)
@@ -394,6 +450,98 @@ object AppSettings {
             .apply()
     }
 
+    fun updateDefaultVnSubMode(context: Context, mode: VnTabSubMode) {
+        defaultVnSubMode = mode
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DEFAULT_VN_SUBMODE, mode.name)
+            .apply()
+    }
+
+    fun updateDefaultObsSubMode(context: Context, mode: ObsTabSubMode) {
+        defaultObsSubMode = mode
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DEFAULT_OBS_SUBMODE, mode.name)
+            .apply()
+    }
+
+    fun updateDefaultAbxSubMode(context: Context, mode: AbxSubMode) {
+        defaultAbxSubMode = mode
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DEFAULT_ABX_SUBMODE, mode.name)
+            .apply()
+    }
+
+    fun updateDefaultVteSubMode(context: Context, mode: VteSubMode) {
+        defaultVteSubMode = mode
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DEFAULT_VTE_SUBMODE, mode.name)
+            .apply()
+    }
+
+    fun getVteScaleHistory(scale: VteScaleType): List<VteScaleHistoryRecord> =
+        vteScaleHistory[scale].orEmpty()
+
+    fun saveVteScaleHistory(
+        context: Context,
+        scale: VteScaleType,
+        scoreText: String,
+        riskTitle: String,
+        selectedIds: List<String>
+    ) {
+        val sortedIds = selectedIds.distinct().sorted()
+        val newRecord = VteScaleHistoryRecord(
+            timestampMs = System.currentTimeMillis(),
+            scoreText = scoreText,
+            riskTitle = riskTitle,
+            selectedIds = sortedIds
+        )
+        val existing = vteScaleHistory[scale].orEmpty()
+        val deduped = existing.filterNot { it.selectedIds.sorted() == sortedIds }
+        val updated = (listOf(newRecord) + deduped).take(3)
+        vteScaleHistory[scale] = updated
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("$KEY_VTE_SCALE_HISTORY_PREFIX${scale.name}", serializeScaleHistory(updated))
+            .apply()
+    }
+
+    private fun serializeScaleHistory(records: List<VteScaleHistoryRecord>): String {
+        val arr = JSONArray()
+        records.forEach { rec ->
+            val obj = JSONObject()
+            obj.put("ts", rec.timestampMs)
+            obj.put("score", rec.scoreText)
+            obj.put("risk", rec.riskTitle)
+            val idsArr = JSONArray()
+            rec.selectedIds.forEach { idsArr.put(it) }
+            obj.put("ids", idsArr)
+            arr.put(obj)
+        }
+        return arr.toString()
+    }
+
+    private fun parseScaleHistory(raw: String?): List<VteScaleHistoryRecord> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { i ->
+                val obj = arr.getJSONObject(i)
+                val idsArr = obj.optJSONArray("ids") ?: JSONArray()
+                val ids = List(idsArr.length()) { j -> idsArr.optString(j, "") }.filter { it.isNotBlank() }
+                VteScaleHistoryRecord(
+                    timestampMs = obj.optLong("ts", 0L),
+                    scoreText = obj.optString("score", "0"),
+                    riskTitle = obj.optString("risk", ""),
+                    selectedIds = ids
+                )
+            }.take(3)
+        }.getOrDefault(emptyList())
+    }
+
     fun resetToDefaults(context: Context) {
         updateThemeMode(context, ThemeMode.SYSTEM)
         updateAccentColor(context, AccentColor.BLUE)
@@ -406,11 +554,16 @@ object AppSettings {
         updateShowMilestoneRemainingDays(context, true)
         updateEnable1657Comparison(context, true)
         updateDrugListSortMode(context, DrugListSortMode.ALPHABETICAL)
+        updateDefaultVnSubMode(context, VnTabSubMode.ORDER_1657)
+        updateDefaultObsSubMode(context, ObsTabSubMode.ORDER_1201)
+        updateDefaultAbxSubMode(context, AbxSubMode.NOSOLOGIES)
+        updateDefaultVteSubMode(context, VteSubMode.SCALES)
         enabledTabs.clear()
-        enabledTabs.addAll(listOf(0, 1, 2, 3))
+        enabledTabs.addAll(listOf(0, 1, 2, 3, 4))
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putStringSet(KEY_ENABLED_TABS, setOf("0", "1", "2", "3"))
+            .putStringSet(KEY_ENABLED_TABS, setOf("0", "1", "2", "3", "4"))
+            .putBoolean(KEY_VTE_TAB_MIGRATED, true)
             .apply()
         updateStartTabIndex(context, 0)
     }
