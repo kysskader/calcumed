@@ -23,6 +23,7 @@ OCR_OVERRIDE_FILES = {
     "nb_63": os.path.join(OCR_SCRATCH, "ocr_nb_63.txt"),
 }
 PYMUPDF_TABLES_CACHE = os.path.join(OCR_SCRATCH, "pymupdf_tables_cache.json")
+DIAGRAMS_MANIFEST = os.path.join(OCR_SCRATCH, "diagrams_manifest.json")
 MERGED_JSON = os.path.join(SCRATCH, "all_protocols_merged.json")
 PROJECT_DIR = r"C:\Projects\vncalculator2"
 ASSETS_DIR = os.path.join(PROJECT_DIR, "app", "src", "main", "assets")
@@ -936,6 +937,13 @@ def build_database():
             tables_cache = json.load(f_tc)
         print(f"Loaded structured tables for {len(tables_cache)} protocols.")
 
+    # Load rendered diagram images manifest (Order 1030 algorithms + 36 graphic-only appendices)
+    diagrams_manifest = {"order_1030_algorithms": {}, "graphic_appendices": {}}
+    if os.path.exists(DIAGRAMS_MANIFEST):
+        with open(DIAGRAMS_MANIFEST, "r", encoding="utf-8") as f_dm:
+            diagrams_manifest = json.load(f_dm)
+        print(f"Loaded diagrams manifest: {len(diagrams_manifest.get('order_1030_algorithms', {}))} Order 1030 algs, {len(diagrams_manifest.get('graphic_appendices', {}))} graphic appendices.")
+
     tables_applied = 0
     for doc in docs:
         pid = doc["id"]
@@ -988,6 +996,25 @@ def build_database():
                     s0["content"] = "\n".join(head_lines).strip()
 
         doc["sections"] = build_hierarchical_sections(cleaned_sections)
+
+        # Embed rendered diagram images ([IMG] filename) for Order 1030 algorithms & 36 graphic-only appendices
+        o1030_map = diagrams_manifest.get("order_1030_algorithms", {})
+        app_img_map = diagrams_manifest.get("graphic_appendices", {})
+        for sec in doc["sections"]:
+            if pid == "mz_ea9d49df2285":
+                m_alg = re.match(r"^Алгоритм\s+(\d+)\b", sec["title"])
+                if m_alg and m_alg.group(1) in o1030_map:
+                    imgs = o1030_map[m_alg.group(1)]
+                    img_lines = "\n".join(f"[IMG] {fn}" for fn in imgs)
+                    sec["content"] = img_lines
+            else:
+                g_key = f"{pid}::{sec['title'].lower()}"
+                if g_key in app_img_map:
+                    imgs = app_img_map[g_key]
+                    img_lines = "\n".join(f"[IMG] {fn}" for fn in imgs)
+                    # Replace placeholder note with actual embedded diagram image(s)
+                    base_ct = re.sub(r"\n*Примечание:\s*графическая схема-алгоритм[^\n]*", "", sec["content"]).strip()
+                    sec["content"] = (base_ct + "\n\n" + img_lines).strip() if base_ct else img_lines
 
         main_cat = resolve_primary_category(doc)
         cats = list(dict.fromkeys([main_cat] + [c for c in (doc.get("categories") or []) if "NotebookLM" not in c]))
@@ -1079,7 +1106,7 @@ def build_database():
     """)
 
     meta = {
-        "schema_version": "7",
+        "schema_version": "8",
         "built_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "protocol_count": str(len(docs)),
         "section_count": str(total_sections),

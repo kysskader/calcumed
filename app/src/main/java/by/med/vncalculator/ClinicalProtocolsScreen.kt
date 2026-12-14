@@ -4,12 +4,15 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Star
@@ -31,7 +35,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -43,6 +53,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -170,6 +182,15 @@ private fun formatSectionIntoBlocks(rawContent: String, sectionTitle: String = "
             flushTable()
         }
 
+        if (line.startsWith("[IMG]")) {
+            flushTable()
+            flushBuf()
+            val imgFile = line.removePrefix("[IMG]").trim()
+            if (imgFile.isNotEmpty()) {
+                blocks.add(FormattedBlock(BlockKind.IMAGE, imgFile))
+            }
+            continue
+        }
         if (line.startsWith("[STEP]")) {
             flushTable()
             flushBuf()
@@ -246,6 +267,7 @@ private enum class BlockKind {
     BULLET_POINT,
     FLOW_STEP,
     FLOW_ARROW,
+    IMAGE,
     TABLE,
     DIVIDER,
     BODY
@@ -1624,7 +1646,9 @@ private fun ClinicalProtocolReaderView(
                                 is ReaderRowItem.SectionBlock -> {
                                     val accent = MaterialTheme.colorScheme.primary
                                     val protoFont = AppSettings.appFontFamily.fontFamily
-                                    if (row.block.kind == BlockKind.DIVIDER) {
+                                    if (row.block.kind == BlockKind.IMAGE) {
+                                        ProtocolDiagramImage(assetFileName = row.block.text)
+                                    } else if (row.block.kind == BlockKind.DIVIDER) {
                                         HorizontalDivider(
                                             modifier = Modifier.padding(vertical = 4.dp, horizontal = 4.dp),
                                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
@@ -1780,7 +1804,7 @@ private fun ClinicalProtocolReaderView(
                                                         .padding(start = 16.dp, end = 4.dp)
                                                 )
                                             }
-                                            BlockKind.TABLE, BlockKind.DIVIDER, BlockKind.FLOW_STEP, BlockKind.FLOW_ARROW, BlockKind.BODY -> {
+                                            BlockKind.TABLE, BlockKind.DIVIDER, BlockKind.FLOW_STEP, BlockKind.FLOW_ARROW, BlockKind.IMAGE, BlockKind.BODY -> {
                                                 Text(
                                                     text = displayText,
                                                     style = MaterialTheme.typography.bodyMedium.copy(
@@ -2079,6 +2103,169 @@ private fun ProtocolMarkdownTable(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ProtocolDiagramImage(assetFileName: String) {
+    val context = LocalContext.current
+    var bitmap by remember(assetFileName) { mutableStateOf<ImageBitmap?>(null) }
+    var loadFailed by remember(assetFileName) { mutableStateOf(false) }
+    var showFullscreen by remember(assetFileName) { mutableStateOf(false) }
+
+    LaunchedEffect(assetFileName) {
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                context.assets.open("protocol_diagrams/$assetFileName").use { stream ->
+                    BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                }
+            }.getOrNull()
+        }
+        if (loaded != null) {
+            bitmap = loaded
+            loadFailed = false
+        } else {
+            loadFailed = true
+        }
+    }
+
+    val bmp = bitmap
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .noRippleClickable { if (bmp != null) showFullscreen = true }
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp,
+                    contentDescription = "Схема-алгоритм протокола",
+                    contentScale = ContentScale.FillWidth,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(6.dp)
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Text(
+                    text = "Схема из оригинала • нажмите для увеличения",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = Color(0xFF4A5568),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFFF4F6F9))
+                        .padding(vertical = 6.dp)
+                )
+            } else if (loadFailed) {
+                Text(
+                    text = "Не удалось загрузить схему ($assetFileName)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(12.dp)
+                )
+            } else {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(160.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                }
+            }
+        }
+    }
+
+    if (showFullscreen && bmp != null) {
+        var scale by remember { mutableFloatStateOf(1f) }
+        var offset by remember { mutableStateOf(Offset.Zero) }
+        Dialog(
+            onDismissRequest = { showFullscreen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xF0121417))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                val newScale = (scale * zoom).coerceIn(1f, 4.5f)
+                                scale = newScale
+                                if (newScale > 1.02f) {
+                                    offset += pan
+                                } else {
+                                    offset = Offset.Zero
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        color = Color.White,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(8.dp)
+                            .graphicsLayer(
+                                scaleX = scale,
+                                scaleY = scale,
+                                translationX = offset.x,
+                                translationY = offset.y
+                            )
+                    ) {
+                        Image(
+                            bitmap = bmp,
+                            contentDescription = "Увеличенная схема-алгоритм",
+                            contentScale = ContentScale.FillWidth,
+                            modifier = Modifier.fillMaxWidth().padding(4.dp)
+                        )
+                    }
+                }
+
+                // Верхняя панель управления масштабом и закрытием
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (scale > 1.05f) {
+                        FilledTonalButton(
+                            onClick = {
+                                scale = 1f
+                                offset = Offset.Zero
+                            },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Text("100%", fontSize = 12.sp)
+                        }
+                    }
+                    FilledTonalIconButton(onClick = { showFullscreen = false }) {
+                        Icon(Icons.Default.Close, contentDescription = "Закрыть")
+                    }
+                }
+
+                Text(
+                    text = "Увеличение двумя пальцами • перемещение свайпом",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.8f),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 14.dp)
+                )
             }
         }
     }
