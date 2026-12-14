@@ -22,6 +22,7 @@ OCR_OVERRIDE_FILES = {
     "mz_1f560245870f": os.path.join(OCR_SCRATCH, "ocr_1f560245870f.txt"),
     "nb_63": os.path.join(OCR_SCRATCH, "ocr_nb_63.txt"),
 }
+PYMUPDF_TABLES_CACHE = os.path.join(OCR_SCRATCH, "pymupdf_tables_cache.json")
 MERGED_JSON = os.path.join(SCRATCH, "all_protocols_merged.json")
 PROJECT_DIR = r"C:\Projects\vncalculator2"
 ASSETS_DIR = os.path.join(PROJECT_DIR, "app", "src", "main", "assets")
@@ -154,13 +155,16 @@ def clean_protocol_text(text: str) -> str:
                 continue
         # Clean extra horizontal spaces and consecutive duplicate words
         cleaned_line = re.sub(r"[ \t]{2,}", " ", line.rstrip())
-        cleaned_line = _RE_DUP_WORD.sub(r"\1", cleaned_line)
-        # Skip consecutive verbatim duplicate non-empty lines (repeated PDF page headers)
-        norm_l = cleaned_line.strip().lower()
-        if norm_l and len(norm_l) >= 12 and norm_l == prev_norm_line:
-            continue
-        if norm_l:
-            prev_norm_line = norm_l
+        if not cleaned_line.lstrip().startswith("|"):
+            cleaned_line = _RE_DUP_WORD.sub(r"\1", cleaned_line)
+            # Skip consecutive verbatim duplicate non-empty lines (repeated PDF page headers)
+            norm_l = cleaned_line.strip().lower()
+            if norm_l and len(norm_l) >= 12 and norm_l == prev_norm_line:
+                continue
+            if norm_l:
+                prev_norm_line = norm_l
+        else:
+            prev_norm_line = ""
         out_lines.append(cleaned_line)
 
     cleaned = "\n".join(out_lines)
@@ -757,6 +761,15 @@ def build_database():
     total_icd_rows = 0
     total_chars = 0
 
+    # Load PyMuPDF-extracted structured tables cache (300 PDFs, 2,688 tables)
+    tables_cache = {}
+    if os.path.exists(PYMUPDF_TABLES_CACHE):
+        print(f"Loading extracted PDF tables from {PYMUPDF_TABLES_CACHE}...")
+        with open(PYMUPDF_TABLES_CACHE, "r", encoding="utf-8") as f_tc:
+            tables_cache = json.load(f_tc)
+        print(f"Loaded structured tables for {len(tables_cache)} protocols.")
+
+    tables_applied = 0
     for doc in docs:
         pid = doc["id"]
         # Replace the 3 PDFs that had broken Latin-garbled OCR layers with freshly OCR'd clean Russian text
@@ -766,9 +779,16 @@ def build_database():
             new_secs = split_ocr_text_into_sections(ocr_raw)
             doc["sections"] = new_secs
             doc["char_count"] = sum(len(s["content"]) for s in new_secs)
-            # Re-extract ICD codes from the clean Russian text
             found_icds = sorted(set(doc.get("icd_codes", [])) | set(_RE_ICD_EXTRACT.findall("\n".join(s["content"] for s in new_secs))))
             doc["icd_codes"] = found_icds
+        elif pid in tables_cache:
+            tc_text = tables_cache[pid].get("text", "")
+            old_len = sum(len(s.get("content", "")) for s in doc.get("sections", []))
+            if len(tc_text) >= int(old_len * 0.70) and "|" in tc_text:
+                new_secs = split_ocr_text_into_sections(tc_text)
+                doc["sections"] = new_secs
+                doc["char_count"] = sum(len(s["content"]) for s in new_secs)
+                tables_applied += 1
 
         doc = clean_title_and_meta(doc)
 
@@ -877,7 +897,7 @@ def build_database():
     """)
 
     meta = {
-        "schema_version": "3",
+        "schema_version": "4",
         "built_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "protocol_count": str(len(docs)),
         "section_count": str(total_sections),

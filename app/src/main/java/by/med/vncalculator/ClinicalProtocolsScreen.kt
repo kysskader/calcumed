@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -65,20 +66,24 @@ private const val MAX_RECENT_PROTOCOLS = 6
 private val ICD_INLINE_REGEX = Regex("\\b[A-Z]\\d{2}(?:\\.\\d{1,2})?(?:\\s*[-–—]\\s*[A-Z]?\\d{2}(?:\\.\\d{1,2})?)?\\b")
 private val NUMBERED_ITEM_REGEX = Regex("^(\\d{1,3}\\.(?:\\d{1,2}\\.)?)\\s+")
 private val SUB_ITEM_REGEX = Regex("^([а-яa-z]\\)|[-–—•*])\\s+")
-private val NOTE_CALLOUT_REGEX = Regex("^(Примечани[ея]|Внимание|Важно|Противопоказани[ея]|Ограничени[ея]|Предупреждени[ея])\\b", RegexOption.IGNORE_CASE)
-private val TABLE_OR_NOTE_REGEX = Regex("^(Таблица\\s+\\d+|Приложение(?:\\s+\\d+)?|ГЛАВА\\s+\\d+|Показания|Критерии|Диагностика|Лечение|Медицинская помощь|Медицинская профилактика|Обязательные|Дополнительные|Классификация|Дифференциальная диагностика|Фармакотерапия|Реабилитация|Алгоритм)", RegexOption.IGNORE_CASE)
+private val NOTE_CALLOUT_REGEX = Regex("^(Примечани[ея]|Внимание|Важно)(?:\\s*[:.\\-–—]|$)", RegexOption.IGNORE_CASE)
+private val TABLE_OR_NOTE_REGEX = Regex("^(Таблица\\s+\\d+|Приложение(?:\\s+\\d+)?|ГЛАВА\\s+\\d+)\\b", RegexOption.IGNORE_CASE)
 private val TRAILING_ABBR_REGEX = Regex("(?:^|\\s)(г|гг|др|т\\.д|т\\.п|см|им|ст|мл|мг|мкг|кг|сут|мин|ч|табл|капс|п|пп|рис|табл|утв|ред|доп|введ|р-р|в/в|в/м)\\.$", RegexOption.IGNORE_CASE)
-private val SHORT_COLON_LABEL_REGEX = Regex("^((?:\\d{1,3}\\.(?:\\d{1,2}\\.)?\\s+)?[А-ЯЁA-Z][^:;\\n]{2,56}:)\\s+")
+private val SHORT_COLON_LABEL_REGEX = Regex("^((?:\\d{1,3}\\.(?:\\d{1,2}\\.)?\\s+)?[А-ЯЁA-Z][^:;,.\\n]{2,36}:)\\s+")
+private val MD_TABLE_SEP_CELL_REGEX = Regex("^:?-{2,}:?$")
 
 private fun normalizeHeadingForCompare(s: String): String =
     s.lowercase().replace('ё', 'е').replace(Regex("[^а-яa-z0-9]+"), " ").trim()
 
+private fun isMarkdownTableLine(line: String): Boolean =
+    line.length >= 5 && line.startsWith("|") && line.endsWith("|") && line.count { it == '|' } >= 3
+
 /**
- * Разбивает сверхдлинные монолитные строки (без переносов из исходных PDF/таблиц)
+ * Разбивает сверхдлинные монолитные строки (без переносов из исходных PDF)
  * на отдельные логические строки по точкам с запятой, маркерам списков и нумерованным пунктам.
  */
 private fun expandLongUnbrokenLine(line: String): List<String> {
-    if (line.length <= 260) return listOf(line)
+    if (line.length <= 260 || isMarkdownTableLine(line)) return listOf(line)
     val step1 = line
         .replace(Regex("\\s+([•▪●])\\s+"), "\n$1 ")
         .replace(Regex(";\\s+(?=[а-яa-z0-9«(])"), ";\n")
@@ -88,8 +93,9 @@ private fun expandLongUnbrokenLine(line: String): List<String> {
 
 /**
  * Аккуратно собирает текст раздела в читаемые блоки для экрана смартфона:
- * - склеивает только искусственные PDF-переносы посреди предложения (без потери слов);
- * - сохраняет переносы после «;» и «:», на границах абзацев, в списках и таблицах;
+ * - сохраняет структурированные таблицы (| col1 | col2 |) как отдельные блоки BlockKind.TABLE;
+ * - склеивает только искусственные PDF-переносы посреди предложения;
+ * - сохраняет переносы после «;» и «:», на границах абзацев и в списках;
  * - убирает случайный дубль заголовка главы в первой строке раздела.
  */
 private fun formatSectionIntoBlocks(rawContent: String, sectionTitle: String = ""): List<FormattedBlock> {
@@ -97,23 +103,54 @@ private fun formatSectionIntoBlocks(rawContent: String, sectionTitle: String = "
         val t = rawLine.trim()
         if (t.isEmpty()) listOf("") else expandLongUnbrokenLine(t)
     }
-    val logicalParagraphs = ArrayList<String>()
+    val blocks = ArrayList<FormattedBlock>()
     val buf = StringBuilder()
+    val tableBuf = ArrayList<String>()
     var lastLineEndedSentence = false
+
+    fun flushTable() {
+        if (tableBuf.size >= 2) {
+            blocks.add(FormattedBlock(BlockKind.TABLE, tableBuf.joinToString("\n")))
+        } else if (tableBuf.size == 1) {
+            blocks.add(FormattedBlock(BlockKind.BODY, tableBuf[0]))
+        }
+        tableBuf.clear()
+    }
 
     fun flushBuf() {
         val s = buf.toString().trim()
-        if (s.isNotEmpty()) logicalParagraphs.add(s)
+        if (s.isNotEmpty()) {
+            val isAllCapsShort = s.length in 6..90 && s == s.uppercase() && s.any { it.isLetter() } && !s.endsWith(".") && !s.endsWith(";")
+            val kind = when {
+                NOTE_CALLOUT_REGEX.containsMatchIn(s) -> BlockKind.NOTE_CALLOUT
+                TABLE_OR_NOTE_REGEX.containsMatchIn(s) && s.length < 140 -> BlockKind.SUBHEADER
+                isAllCapsShort -> BlockKind.SUBHEADER
+                NUMBERED_ITEM_REGEX.containsMatchIn(s) -> BlockKind.NUMBERED_POINT
+                SUB_ITEM_REGEX.containsMatchIn(s) -> BlockKind.BULLET_POINT
+                s.endsWith(":") && s.length <= 110 && !s.contains(". ") -> BlockKind.LIST_HEADER
+                else -> BlockKind.BODY
+            }
+            blocks.add(FormattedBlock(kind, s))
+        }
         buf.clear()
         lastLineEndedSentence = false
     }
 
     for (line in rawLines) {
         if (line.isEmpty()) {
+            flushTable()
             flushBuf()
             continue
         }
-        val isAllCapsHeader = line.length in 6..120 && line == line.uppercase() && line.any { it.isLetter() }
+        if (isMarkdownTableLine(line)) {
+            flushBuf()
+            tableBuf.add(line)
+            continue
+        } else if (tableBuf.isNotEmpty()) {
+            flushTable()
+        }
+
+        val isAllCapsHeader = line.length in 6..90 && line == line.uppercase() && line.any { it.isLetter() } && !line.endsWith(".") && !line.endsWith(";")
         val startsNewBlock = NUMBERED_ITEM_REGEX.containsMatchIn(line) ||
             SUB_ITEM_REGEX.containsMatchIn(line) ||
             NOTE_CALLOUT_REGEX.containsMatchIn(line) ||
@@ -136,41 +173,29 @@ private fun formatSectionIntoBlocks(rawContent: String, sectionTitle: String = "
             }
         }
 
-        // После «;» или «:» всегда завершаем блок, чтобы пункты перечней и заголовки списков шли с новой строки
         if (line.endsWith(";") || line.endsWith(":")) {
             flushBuf()
         } else {
             lastLineEndedSentence = line.endsWith(".") && !TRAILING_ABBR_REGEX.containsMatchIn(line)
         }
     }
+    flushTable()
     flushBuf()
 
     // Защита от дублирования заголовка главы в первом абзаце
     val normSecTitle = normalizeHeadingForCompare(sectionTitle)
-    if (normSecTitle.length >= 4 && logicalParagraphs.size > 1) {
-        val firstNorm = normalizeHeadingForCompare(logicalParagraphs.first())
+    if (normSecTitle.length >= 4 && blocks.size > 1 && blocks.first().kind != BlockKind.TABLE) {
+        val firstNorm = normalizeHeadingForCompare(blocks.first().text)
         if (firstNorm == normSecTitle || (firstNorm.length >= 4 && normSecTitle.startsWith(firstNorm) && firstNorm.length >= (normSecTitle.length * 0.75).toInt())) {
-            logicalParagraphs.removeAt(0)
+            blocks.removeAt(0)
         }
     }
 
-    if (logicalParagraphs.isEmpty()) {
+    if (blocks.isEmpty()) {
         val fallback = rawContent.trim()
         return if (fallback.isEmpty()) emptyList() else listOf(FormattedBlock(BlockKind.BODY, fallback))
     }
-
-    return logicalParagraphs.map { p ->
-        val kind = when {
-            NOTE_CALLOUT_REGEX.containsMatchIn(p) -> BlockKind.NOTE_CALLOUT
-            TABLE_OR_NOTE_REGEX.containsMatchIn(p) && p.length < 180 -> BlockKind.SUBHEADER
-            p.length in 6..120 && p == p.uppercase() && p.any { it.isLetter() } -> BlockKind.SUBHEADER
-            NUMBERED_ITEM_REGEX.containsMatchIn(p) -> BlockKind.NUMBERED_POINT
-            SUB_ITEM_REGEX.containsMatchIn(p) -> BlockKind.BULLET_POINT
-            p.endsWith(":") && p.length <= 160 -> BlockKind.LIST_HEADER
-            else -> BlockKind.BODY
-        }
-        FormattedBlock(kind, p)
-    }
+    return blocks
 }
 
 private enum class BlockKind {
@@ -179,6 +204,7 @@ private enum class BlockKind {
     LIST_HEADER,
     NUMBERED_POINT,
     BULLET_POINT,
+    TABLE,
     BODY
 }
 
@@ -186,6 +212,26 @@ private data class FormattedBlock(
     val kind: BlockKind,
     val text: String
 )
+
+private fun parseMarkdownTableRows(rawTable: String): List<List<String>> {
+    val rows = ArrayList<List<String>>()
+    for (line in rawTable.lines()) {
+        val trimmed = line.trim()
+        if (!isMarkdownTableLine(trimmed)) continue
+        val inner = trimmed.substring(1, trimmed.length - 1)
+        val cells = inner.split("|").map { it.trim() }
+        // Пропускаем разделительную строку | --- | --- |
+        if (cells.isNotEmpty() && cells.all { it.isEmpty() || MD_TABLE_SEP_CELL_REGEX.matches(it) }) {
+            continue
+        }
+        if (cells.any { it.isNotEmpty() }) {
+            rows.add(cells)
+        }
+    }
+    if (rows.isEmpty()) return emptyList()
+    val maxCols = rows.maxOf { it.size }
+    return rows.map { r -> if (r.size < maxCols) r + List(maxCols - r.size) { "" } else r }
+}
 
 private fun buildFormattedAnnotatedText(
     block: FormattedBlock,
@@ -1480,103 +1526,114 @@ private fun ClinicalProtocolReaderView(
 
                                 is ReaderRowItem.SectionBlock -> {
                                     val accent = MaterialTheme.colorScheme.primary
-                                    val displayText = remember(row.block, inDocQuery, accent, hlBg, hlFg) {
-                                        buildFormattedAnnotatedText(row.block, inDocQuery, accent, hlBg, hlFg)
-                                    }
-                                    when (row.block.kind) {
-                                        BlockKind.SUBHEADER -> {
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(top = 6.dp)
-                                            ) {
-                                                Text(
-                                                    text = displayText,
-                                                    style = MaterialTheme.typography.titleSmall.copy(
-                                                        fontSize = 13.5.sp * cardScale,
-                                                        lineHeight = 19.sp * cardScale,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    ),
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                                                )
-                                            }
+                                    if (row.block.kind == BlockKind.TABLE) {
+                                        ProtocolMarkdownTable(
+                                            rawTable = row.block.text,
+                                            inDocQuery = inDocQuery,
+                                            cardScale = cardScale,
+                                            accentColor = accent,
+                                            highlightBg = hlBg,
+                                            highlightFg = hlFg
+                                        )
+                                    } else {
+                                        val displayText = remember(row.block, inDocQuery, accent, hlBg, hlFg) {
+                                            buildFormattedAnnotatedText(row.block, inDocQuery, accent, hlBg, hlFg)
                                         }
-                                        BlockKind.NOTE_CALLOUT -> {
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f),
-                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(top = 4.dp)
-                                            ) {
+                                        when (row.block.kind) {
+                                            BlockKind.SUBHEADER -> {
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(top = 6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = displayText,
+                                                        style = MaterialTheme.typography.titleSmall.copy(
+                                                            fontSize = 13.5.sp * cardScale,
+                                                            lineHeight = 19.sp * cardScale,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        ),
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                                    )
+                                                }
+                                            }
+                                            BlockKind.NOTE_CALLOUT -> {
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f),
+                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f)),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(top = 4.dp)
+                                                ) {
+                                                    Text(
+                                                        text = displayText,
+                                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                                            fontSize = 13.sp * cardScale,
+                                                            lineHeight = 19.5.sp * cardScale
+                                                        ),
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
+                                                    )
+                                                }
+                                            }
+                                            BlockKind.LIST_HEADER -> {
                                                 Text(
                                                     text = displayText,
                                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                                        fontSize = 13.sp * cardScale,
-                                                        lineHeight = 19.5.sp * cardScale
+                                                        fontSize = 13.5.sp * cardScale,
+                                                        lineHeight = 20.sp * cardScale,
+                                                        fontWeight = FontWeight.SemiBold
                                                     ),
                                                     color = MaterialTheme.colorScheme.onSurface,
-                                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(start = 4.dp, end = 4.dp, top = 5.dp)
                                                 )
                                             }
-                                        }
-                                        BlockKind.LIST_HEADER -> {
-                                            Text(
-                                                text = displayText,
-                                                style = MaterialTheme.typography.bodyMedium.copy(
-                                                    fontSize = 13.5.sp * cardScale,
-                                                    lineHeight = 20.sp * cardScale,
-                                                    fontWeight = FontWeight.SemiBold
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(start = 4.dp, end = 4.dp, top = 5.dp)
-                                            )
-                                        }
-                                        BlockKind.NUMBERED_POINT -> {
-                                            Text(
-                                                text = displayText,
-                                                style = MaterialTheme.typography.bodyMedium.copy(
-                                                    fontSize = 13.5.sp * cardScale,
-                                                    lineHeight = 20.5.sp * cardScale
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(start = 4.dp, end = 4.dp, top = 2.dp)
-                                            )
-                                        }
-                                        BlockKind.BULLET_POINT -> {
-                                            Text(
-                                                text = displayText,
-                                                style = MaterialTheme.typography.bodyMedium.copy(
-                                                    fontSize = 13.5.sp * cardScale,
-                                                    lineHeight = 20.sp * cardScale
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(start = 16.dp, end = 4.dp)
-                                            )
-                                        }
-                                        BlockKind.BODY -> {
-                                            Text(
-                                                text = displayText,
-                                                style = MaterialTheme.typography.bodyMedium.copy(
-                                                    fontSize = 13.5.sp * cardScale,
-                                                    lineHeight = 20.5.sp * cardScale
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 4.dp)
-                                            )
+                                            BlockKind.NUMBERED_POINT -> {
+                                                Text(
+                                                    text = displayText,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontSize = 13.5.sp * cardScale,
+                                                        lineHeight = 20.5.sp * cardScale
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(start = 4.dp, end = 4.dp, top = 2.dp)
+                                                )
+                                            }
+                                            BlockKind.BULLET_POINT -> {
+                                                Text(
+                                                    text = displayText,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontSize = 13.5.sp * cardScale,
+                                                        lineHeight = 20.sp * cardScale
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(start = 16.dp, end = 4.dp)
+                                                )
+                                            }
+                                            BlockKind.TABLE, BlockKind.BODY -> {
+                                                Text(
+                                                    text = displayText,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontSize = 13.5.sp * cardScale,
+                                                        lineHeight = 20.5.sp * cardScale
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 4.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1738,6 +1795,125 @@ private fun ClinicalProtocolReaderView(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProtocolMarkdownTable(
+    rawTable: String,
+    inDocQuery: String,
+    cardScale: Float,
+    accentColor: Color,
+    highlightBg: Color,
+    highlightFg: Color
+) {
+    val rows = remember(rawTable) { parseMarkdownTableRows(rawTable) }
+    if (rows.isEmpty()) return
+    val colCount = rows.first().size
+    val colWidths = remember(rows) {
+        (0 until colCount).map { col ->
+            val lengths = rows.map { it.getOrElse(col) { "" }.length }.sorted()
+            val p75 = lengths[(lengths.size * 3 / 4).coerceAtMost(lengths.lastIndex)]
+            val maxL = lengths.last()
+            val chosen = maxOf(p75, (maxL * 0.55f).toInt())
+            when {
+                chosen <= 8 -> 78.dp
+                chosen <= 18 -> 122.dp
+                chosen <= 42 -> 168.dp
+                chosen <= 90 -> 215.dp
+                else -> 250.dp
+            }
+        }
+    }
+
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+    val headerBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f)
+    val zebraBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f)
+    val normalBg = MaterialTheme.colorScheme.surface
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = normalBg,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (colCount >= 3) {
+                Text(
+                    text = "Таблица ($colCount стлб. • проведите вправо →)",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+                HorizontalDivider(color = borderColor)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+            ) {
+                Column(modifier = Modifier.width(IntrinsicSize.Max)) {
+                    rows.forEachIndexed { rowIdx, cells ->
+                        val isHeader = rowIdx == 0
+                        val rowBg = when {
+                            isHeader -> headerBg
+                            rowIdx % 2 == 0 -> zebraBg
+                            else -> normalBg
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(rowBg)
+                                .height(IntrinsicSize.Min)
+                        ) {
+                            cells.forEachIndexed { colIdx, cellText ->
+                                val cellDisplay = remember(cellText, inDocQuery, accentColor, highlightBg, highlightFg) {
+                                    buildFormattedAnnotatedText(
+                                        block = FormattedBlock(BlockKind.BODY, cellText),
+                                        query = inDocQuery,
+                                        accentColor = accentColor,
+                                        highlightBg = highlightBg,
+                                        highlightFg = highlightFg
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(colWidths[colIdx])
+                                        .fillMaxHeight()
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = cellDisplay,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontSize = (if (isHeader) 12.2f else 12.5f).sp * cardScale,
+                                            lineHeight = 17.5.sp * cardScale,
+                                            fontWeight = if (isHeader) FontWeight.SemiBold else FontWeight.Normal
+                                        ),
+                                        color = if (isHeader) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                if (colIdx < colCount - 1) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.dp)
+                                            .fillMaxHeight()
+                                            .background(borderColor.copy(alpha = 0.6f))
+                                    )
+                                }
+                            }
+                        }
+                        if (rowIdx < rows.lastIndex) {
+                            HorizontalDivider(
+                                thickness = if (isHeader) 1.2.dp else 0.7.dp,
+                                color = borderColor
+                            )
                         }
                     }
                 }
