@@ -16,11 +16,178 @@ import sqlite3
 from datetime import datetime, timezone
 
 SCRATCH = r"C:\Users\HOME\.gemini\antigravity\brain\b24388bc-8a93-4529-bf9b-778101a416f2\scratch"
+OCR_SCRATCH = r"C:\Users\HOME\.gemini\antigravity\brain\bdc7a7b0-21a8-4fb6-89e1-cc7f9c75f822\scratch"
+OCR_OVERRIDE_FILES = {
+    "mz_a58ecbf12a5f": os.path.join(OCR_SCRATCH, "ocr_a58ecbf12a5f.txt"),
+    "mz_1f560245870f": os.path.join(OCR_SCRATCH, "ocr_1f560245870f.txt"),
+    "nb_63": os.path.join(OCR_SCRATCH, "ocr_nb_63.txt"),
+}
 MERGED_JSON = os.path.join(SCRATCH, "all_protocols_merged.json")
 PROJECT_DIR = r"C:\Projects\vncalculator2"
 ASSETS_DIR = os.path.join(PROJECT_DIR, "app", "src", "main", "assets")
 OUT_DB = os.path.join(SCRATCH, "clinical_protocols.db")
 OUT_DB_GZ = os.path.join(ASSETS_DIR, "clinical_protocols.db.gz")
+
+PUA_REPLACEMENTS = {
+    "\uf061": "α",
+    "\uf062": "β",
+    "\uf064": "δ",
+    "\uf067": "γ",
+    "\uf06d": "μ",
+    "\uf044": "Δ",
+    "\uf049": "I",
+    "\uf04e": "N",
+    "\uf0ab": "↔",
+    "\uf0ad": "↑",
+    "\uf0af": "↓",
+    "\uf068": "↑",
+    "\uf069": "↓",
+    "\uf06e": "↔",
+    "\uf02d": "−",
+    "\uf0b7": "•",
+    "\uf03c": "<",
+    "\uf03e": ">",
+    "\uf03d": "=",
+    "\uf02a": "*",
+    "\uf0b3": "≥",
+    "\uf0a3": "≤",
+    "\uf0b1": "±",
+    "\uf0b4": "×",
+    "\uf0b0": "°",
+    "\uf020": " ",
+    "\uf03f": "≤",
+    "\uf05b": "[",
+    "\uf05d": "]",
+    "\uf0e6": "(",
+    "\uf0e7": "(",
+    "\uf0e8": "(",
+    "\uf0f6": ")",
+    "\uf0f7": ")",
+    "\uf0f8": ")",
+    "\uf05f": "_",
+    "\ufffd": "",
+}
+_PUA_TRANS = str.maketrans(PUA_REPLACEMENTS)
+_RE_CTRL_AND_RESIDUAL_PUA = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ue000-\uf8ff]")
+_RE_UUID_LINE = re.compile(r"^\s*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*$", re.I)
+_RE_PAGE_NUM_LINE = re.compile(r"^\s*[-–—]?\s*\d{1,3}\s*[-–—]?\s*$")
+_RE_LONG_UNDERSCORES = re.compile(r"_{10,}")
+_RE_ICD_EXTRACT = re.compile(r"\b([A-Z]\d{2}(?:\.\d{1,2})?)\b")
+
+def clean_protocol_text(text: str) -> str:
+    if not text:
+        return ""
+    text = text.translate(_PUA_TRANS)
+    text = _RE_CTRL_AND_RESIDUAL_PUA.sub("", text)
+    text = _RE_LONG_UNDERSCORES.sub("_____", text)
+    lines = text.splitlines()
+    out_lines = []
+    n = len(lines)
+    for idx, line in enumerate(lines):
+        if _RE_UUID_LINE.match(line):
+            continue
+        # Remove isolated standalone page numbers (surrounded by blank lines or at boundaries)
+        if _RE_PAGE_NUM_LINE.match(line):
+            prev_blank = (idx == 0) or (lines[idx - 1].strip() == "")
+            next_blank = (idx == n - 1) or (lines[idx + 1].strip() == "")
+            if prev_blank and next_blank:
+                continue
+        out_lines.append(line.rstrip())
+    # Collapse 3+ consecutive blank lines into 2
+    cleaned = "\n".join(out_lines)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+    return cleaned
+
+def _norm_heading(s: str) -> str:
+    s = s.lower().replace("ё", "е")
+    s = re.sub(r"[^а-яa-z0-9]+", " ", s).strip()
+    return s
+
+def strip_leading_duplicate_title(section_title: str, content: str) -> str:
+    """Remove leading 1..5 lines of section content if they duplicate section_title."""
+    if not section_title or not content:
+        return content
+    norm_title = _norm_heading(section_title)
+    if len(norm_title) < 4:
+        return content
+    lines = content.splitlines()
+    non_empty_indices = [i for i, l in enumerate(lines) if l.strip()]
+    if not non_empty_indices:
+        return content
+
+    acc_norm = ""
+    matched_end_idx = -1
+    for count, line_idx in enumerate(non_empty_indices[:6]):
+        ln = _norm_heading(lines[line_idx])
+        if not ln:
+            continue
+        cand = (acc_norm + " " + ln).strip() if acc_norm else ln
+        if cand == norm_title:
+            matched_end_idx = line_idx
+            break
+        elif norm_title.startswith(cand + " "):
+            acc_norm = cand
+            matched_end_idx = line_idx
+        elif count == 0 and ln.startswith(norm_title + " "):
+            # First line has title + extra text; don't drop the whole line
+            break
+        else:
+            # If we already matched "глава N" alone and next line doesn't match, don't strip partial unless full match
+            if acc_norm != norm_title:
+                matched_end_idx = -1
+            break
+
+    # Only strip if we matched the full title OR matched at least 75% of the title
+    if matched_end_idx >= 0:
+        final_acc = _norm_heading(" ".join(lines[i] for i in non_empty_indices if i <= matched_end_idx))
+        if final_acc == norm_title or (len(final_acc) >= 0.75 * len(norm_title) and norm_title.startswith(final_acc)):
+            rest = "\n".join(lines[matched_end_idx + 1:]).strip()
+            if rest:
+                return rest
+    return content
+
+def split_ocr_text_into_sections(raw_text: str):
+    """Clean minor OCR quirks and split recovered Russian OCR text into chapters."""
+    text = raw_text.replace("<<", "«").replace(">>", "»")
+    # Fix common Russian OCR 'З.' -> '3.' at line starts and 'Ell.7' -> 'E11.7'
+    text = re.sub(r"(?m)^З\.\s+", "3. ", text)
+    text = re.sub(r"\bEll\.(\d)\b", r"E11.\1", text)
+    text = re.sub(r"\bЕ\s*(\d{2}\.\d)\b", r"E\1", text)
+    text = clean_protocol_text(text)
+
+    lines = text.splitlines()
+    markers = []
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if re.match(r"^(ГЛАВА(?:\s+\d+)?|ПРИЛОЖЕНИЕ(?:\s+\d+)?)\b", s, re.I) and len(s) <= 80:
+            # Build chapter title from this line + up to 2 uppercase heading lines
+            title_parts = [s]
+            for k in range(i + 1, min(i + 4, len(lines))):
+                nxt = lines[k].strip()
+                if not nxt:
+                    continue
+                if re.match(r"^\d+[\.\)]\s", nxt) or len(nxt) > 95:
+                    break
+                if nxt == nxt.upper() and any(ch.isalpha() for ch in nxt):
+                    title_parts.append(nxt)
+                else:
+                    break
+            markers.append((i, " ".join(title_parts)))
+
+    if len(markers) < 2:
+        return [{"order": 0, "level": 1, "title": "Полный текст протокола", "content": text}]
+
+    secs = []
+    if markers[0][0] > 0:
+        pre = "\n".join(lines[:markers[0][0]]).strip()
+        if pre:
+            secs.append({"order": 0, "level": 1, "title": "Общие положения и реквизиты", "content": pre})
+    for m_i, (start_i, lbl) in enumerate(markers):
+        end_i = markers[m_i + 1][0] if m_i + 1 < len(markers) else len(lines)
+        chunk = "\n".join(lines[start_i:end_i]).strip()
+        if chunk:
+            secs.append({"order": len(secs), "level": 1, "title": lbl, "content": chunk})
+    return secs
 
 # --- Богатый медицинский тезаурус: (термины/синонимы/сокращения, связанные рубрики МКБ-10) ---
 MEDICAL_SYNONYM_GROUPS = [
@@ -344,8 +511,35 @@ def build_database():
     total_chars = 0
 
     for doc in docs:
-        doc = clean_title_and_meta(doc)
         pid = doc["id"]
+        # Replace the 3 PDFs that had broken Latin-garbled OCR layers with freshly OCR'd clean Russian text
+        if pid in OCR_OVERRIDE_FILES and os.path.exists(OCR_OVERRIDE_FILES[pid]):
+            with open(OCR_OVERRIDE_FILES[pid], "r", encoding="utf-8") as f_ocr:
+                ocr_raw = f_ocr.read()
+            new_secs = split_ocr_text_into_sections(ocr_raw)
+            doc["sections"] = new_secs
+            doc["char_count"] = sum(len(s["content"]) for s in new_secs)
+            # Re-extract ICD codes from the clean Russian text
+            found_icds = sorted(set(doc.get("icd_codes", [])) | set(_RE_ICD_EXTRACT.findall("\n".join(s["content"] for s in new_secs))))
+            doc["icd_codes"] = found_icds
+
+        doc = clean_title_and_meta(doc)
+
+        # Clean PUA/Symbol/Wingdings chars, UUID artifacts, and leading duplicate section headings across ALL 412 protocols
+        cleaned_sections = []
+        for s in doc["sections"]:
+            clean_title = clean_protocol_text(s.get("title", "")).replace("\n", " ").strip()
+            clean_content = clean_protocol_text(s.get("content", ""))
+            clean_content = strip_leading_duplicate_title(clean_title, clean_content)
+            if clean_content or clean_title:
+                cleaned_sections.append({
+                    "order": len(cleaned_sections),
+                    "level": s.get("level", 1),
+                    "title": clean_title or "Раздел",
+                    "content": clean_content,
+                })
+        doc["sections"] = cleaned_sections
+
         cats = doc.get("categories") or ["Клинические протоколы"]
         main_cat = cats[0]
         primary_icds = extract_primary_icds(doc)
@@ -436,7 +630,7 @@ def build_database():
     """)
 
     meta = {
-        "schema_version": "1",
+        "schema_version": "2",
         "built_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "protocol_count": str(len(docs)),
         "section_count": str(total_sections),

@@ -70,36 +70,62 @@ private const val MAX_RECENT_PROTOCOLS = 6
 
 private val ICD_INLINE_REGEX = Regex("\\b[A-Z]\\d{2}(?:\\.\\d{1,2})?(?:\\s*[-–—]\\s*[A-Z]?\\d{2}(?:\\.\\d{1,2})?)?\\b")
 private val NUMBERED_ITEM_REGEX = Regex("^(\\d{1,3}\\.(?:\\d{1,2}\\.)?)\\s+")
-private val SUB_ITEM_REGEX = Regex("^([а-яa-z]\\)|[-–—•])\\s+")
-private val TABLE_OR_NOTE_REGEX = Regex("^(Таблица\\s+\\d+|Примечани[ея]|Внимание|Важно|Показания|Противопоказания|Критерии|Диагностика|Лечение|Медицинская помощь|Медицинская профилактика)", RegexOption.IGNORE_CASE)
+private val SUB_ITEM_REGEX = Regex("^([а-яa-z]\\)|[-–—•*])\\s+")
+private val NOTE_CALLOUT_REGEX = Regex("^(Примечани[ея]|Внимание|Важно|Противопоказани[ея]|Ограничени[ея]|Предупреждени[ея])\\b", RegexOption.IGNORE_CASE)
+private val TABLE_OR_NOTE_REGEX = Regex("^(Таблица\\s+\\d+|Приложение(?:\\s+\\d+)?|ГЛАВА\\s+\\d+|Показания|Критерии|Диагностика|Лечение|Медицинская помощь|Медицинская профилактика|Обязательные|Дополнительные|Классификация|Дифференциальная диагностика|Фармакотерапия|Реабилитация|Алгоритм)", RegexOption.IGNORE_CASE)
+private val TRAILING_ABBR_REGEX = Regex("(?:^|\\s)(г|гг|др|т\\.д|т\\.п|см|им|ст|мл|мг|мкг|кг|сут|мин|ч|табл|капс|п|пп|рис|табл|утв|ред|доп|введ|р-р|в/в|в/м)\\.$", RegexOption.IGNORE_CASE)
+private val SHORT_COLON_LABEL_REGEX = Regex("^((?:\\d{1,3}\\.(?:\\d{1,2}\\.)?\\s+)?[А-ЯЁA-Z][^:;\\n]{2,56}:)\\s+")
+
+private fun normalizeHeadingForCompare(s: String): String =
+    s.lowercase().replace('ё', 'е').replace(Regex("[^а-яa-z0-9]+"), " ").trim()
 
 /**
- * Аккуратно собирает дословный текст раздела в читаемые блоки для экрана смартфона:
- * - склеивает искусственные PDF-переносы посреди предложений (без потери ни одного слова);
- * - разделяет нумерованные пункты (1., 2., 1.1.), подпункты (а), – ) и подзаголовки/таблицы
- *   на отдельные визуальные абзацы.
+ * Разбивает сверхдлинные монолитные строки (без переносов из исходных PDF/таблиц)
+ * на отдельные логические строки по точкам с запятой, маркерам списков и нумерованным пунктам.
  */
-private fun formatSectionIntoBlocks(rawContent: String): List<FormattedBlock> {
-    val lines = rawContent.lines()
+private fun expandLongUnbrokenLine(line: String): List<String> {
+    if (line.length <= 260) return listOf(line)
+    val step1 = line
+        .replace(Regex("\\s+([•▪●])\\s+"), "\n$1 ")
+        .replace(Regex(";\\s+(?=[а-яa-z0-9«(])"), ";\n")
+        .replace(Regex("(?<=[.;])\\s+(?=\\d{1,3}\\.\\s+[А-ЯЁ])"), "\n")
+    return step1.lines().map { it.trim() }.filter { it.isNotEmpty() }
+}
+
+/**
+ * Аккуратно собирает текст раздела в читаемые блоки для экрана смартфона:
+ * - склеивает только искусственные PDF-переносы посреди предложения (без потери слов);
+ * - сохраняет переносы после «;» и «:», на границах абзацев, в списках и таблицах;
+ * - убирает случайный дубль заголовка главы в первой строке раздела.
+ */
+private fun formatSectionIntoBlocks(rawContent: String, sectionTitle: String = ""): List<FormattedBlock> {
+    val rawLines = rawContent.lines().flatMap { rawLine ->
+        val t = rawLine.trim()
+        if (t.isEmpty()) listOf("") else expandLongUnbrokenLine(t)
+    }
     val logicalParagraphs = ArrayList<String>()
     val buf = StringBuilder()
+    var lastLineEndedSentence = false
 
     fun flushBuf() {
         val s = buf.toString().trim()
         if (s.isNotEmpty()) logicalParagraphs.add(s)
         buf.clear()
+        lastLineEndedSentence = false
     }
 
-    for (rawLine in lines) {
-        val line = rawLine.trim()
+    for (line in rawLines) {
         if (line.isEmpty()) {
             flushBuf()
             continue
         }
+        val isAllCapsHeader = line.length in 6..120 && line == line.uppercase() && line.any { it.isLetter() }
         val startsNewBlock = NUMBERED_ITEM_REGEX.containsMatchIn(line) ||
             SUB_ITEM_REGEX.containsMatchIn(line) ||
+            NOTE_CALLOUT_REGEX.containsMatchIn(line) ||
             TABLE_OR_NOTE_REGEX.containsMatchIn(line) ||
-            (line.length in 6..110 && line == line.uppercase() && line.any { it.isLetter() })
+            isAllCapsHeader ||
+            (lastLineEndedSentence && buf.length >= 160 && line.firstOrNull()?.isUpperCase() == true)
 
         if (startsNewBlock) {
             flushBuf()
@@ -107,7 +133,6 @@ private fun formatSectionIntoBlocks(rawContent: String): List<FormattedBlock> {
         } else if (buf.isEmpty()) {
             buf.append(line)
         } else {
-            // Склеиваем разорванный PDF-перенос в единую плавную строку
             val prev = buf.toString()
             if (prev.endsWith("-") && !prev.endsWith(" -") && line.firstOrNull()?.isLowerCase() == true) {
                 buf.setLength(buf.length - 1)
@@ -116,19 +141,38 @@ private fun formatSectionIntoBlocks(rawContent: String): List<FormattedBlock> {
                 buf.append(' ').append(line)
             }
         }
+
+        // После «;» или «:» всегда завершаем блок, чтобы пункты перечней и заголовки списков шли с новой строки
+        if (line.endsWith(";") || line.endsWith(":")) {
+            flushBuf()
+        } else {
+            lastLineEndedSentence = line.endsWith(".") && !TRAILING_ABBR_REGEX.containsMatchIn(line)
+        }
     }
     flushBuf()
 
+    // Защита от дублирования заголовка главы в первом абзаце
+    val normSecTitle = normalizeHeadingForCompare(sectionTitle)
+    if (normSecTitle.length >= 4 && logicalParagraphs.size > 1) {
+        val firstNorm = normalizeHeadingForCompare(logicalParagraphs.first())
+        if (firstNorm == normSecTitle || (firstNorm.length >= 4 && normSecTitle.startsWith(firstNorm) && firstNorm.length >= (normSecTitle.length * 0.75).toInt())) {
+            logicalParagraphs.removeAt(0)
+        }
+    }
+
     if (logicalParagraphs.isEmpty()) {
-        return listOf(FormattedBlock(BlockKind.BODY, rawContent.trim()))
+        val fallback = rawContent.trim()
+        return if (fallback.isEmpty()) emptyList() else listOf(FormattedBlock(BlockKind.BODY, fallback))
     }
 
     return logicalParagraphs.map { p ->
         val kind = when {
+            NOTE_CALLOUT_REGEX.containsMatchIn(p) -> BlockKind.NOTE_CALLOUT
             TABLE_OR_NOTE_REGEX.containsMatchIn(p) && p.length < 180 -> BlockKind.SUBHEADER
             p.length in 6..120 && p == p.uppercase() && p.any { it.isLetter() } -> BlockKind.SUBHEADER
             NUMBERED_ITEM_REGEX.containsMatchIn(p) -> BlockKind.NUMBERED_POINT
             SUB_ITEM_REGEX.containsMatchIn(p) -> BlockKind.BULLET_POINT
+            p.endsWith(":") && p.length <= 160 -> BlockKind.LIST_HEADER
             else -> BlockKind.BODY
         }
         FormattedBlock(kind, p)
@@ -137,6 +181,8 @@ private fun formatSectionIntoBlocks(rawContent: String): List<FormattedBlock> {
 
 private enum class BlockKind {
     SUBHEADER,
+    NOTE_CALLOUT,
+    LIST_HEADER,
     NUMBERED_POINT,
     BULLET_POINT,
     BODY
@@ -171,6 +217,20 @@ private fun buildFormattedAnnotatedText(
                 start = m.range.first,
                 end = m.range.last + 1
             )
+        }
+
+        // 1б. Полужирное выделение коротких ключевых меток до двоеточия (например, «Определение:», «Показания:»)
+        if (block.kind == BlockKind.BODY || block.kind == BlockKind.NUMBERED_POINT || block.kind == BlockKind.NOTE_CALLOUT) {
+            SHORT_COLON_LABEL_REGEX.find(text)?.let { m ->
+                val g = m.groups[1]
+                if (g != null) {
+                    addStyle(
+                        SpanStyle(fontWeight = FontWeight.SemiBold),
+                        start = g.range.first,
+                        end = g.range.last + 1
+                    )
+                }
+            }
         }
 
         // 2. Мягкое выделение кодов МКБ-10 в тексте
@@ -961,7 +1021,7 @@ private fun ClinicalProtocolReaderView(
         sections.forEachIndexed { tocIdx, sec ->
             sectionIdToRowIndex[sec.id] = headerItemsOffset + rows.size
             rows.add(ReaderRowItem.SectionHeader(sec, tocIdx))
-            val blocks = formatSectionIntoBlocks(sec.content)
+            val blocks = formatSectionIntoBlocks(sec.content, sec.title)
             blocks.forEachIndexed { bIdx, blk ->
                 rows.add(ReaderRowItem.SectionBlock(sec.id, bIdx, blk))
             }
@@ -1420,10 +1480,11 @@ private fun ClinicalProtocolReaderView(
                                         BlockKind.SUBHEADER -> {
                                             Surface(
                                                 shape = RoundedCornerShape(10.dp),
-                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(top = 4.dp)
+                                                    .padding(top = 6.dp)
                                             ) {
                                                 Text(
                                                     text = displayText,
@@ -1436,6 +1497,40 @@ private fun ClinicalProtocolReaderView(
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                                                 )
                                             }
+                                        }
+                                        BlockKind.NOTE_CALLOUT -> {
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f),
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 4.dp)
+                                            ) {
+                                                Text(
+                                                    text = displayText,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontSize = 13.sp * cardScale,
+                                                        lineHeight = 19.5.sp * cardScale
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
+                                                )
+                                            }
+                                        }
+                                        BlockKind.LIST_HEADER -> {
+                                            Text(
+                                                text = displayText,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontSize = 13.5.sp * cardScale,
+                                                    lineHeight = 20.sp * cardScale,
+                                                    fontWeight = FontWeight.SemiBold
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 4.dp, end = 4.dp, top = 5.dp)
+                                            )
                                         }
                                         BlockKind.NUMBERED_POINT -> {
                                             Text(
