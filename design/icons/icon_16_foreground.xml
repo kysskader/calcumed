@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Variant 16: Clinical Calendar + Medical Cross + Calculation Equals -->
+    <group
+        android:scaleX="0.088"
+        android:scaleY="0.088"
+        android:translateX="8.94"
+        android:translateY="9.82">
+        <!-- Calendar body -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M312,256 H712 A88,88 0 0 1 800,344 V720 A88,88 0 0 1 712,808 H312 A88,88 0 0 1 224,720 V344 A88,88 0 0 1 312,256 Z" />
+        <!-- Top teal header band -->
+        <path
+            android:fillColor="#FF14B8A6"
+            android:pathData="M312,256 H712 A88,88 0 0 1 800,344 V412 H224 V344 A88,88 0 0 1 312,256 Z" />
+        <!-- Calendar rings -->
+        <path
+            android:fillColor="#FFE6F4F1"
+            android:pathData="M371,196 H371 A23,23 0 0 1 394,219 V287 A23,23 0 0 1 371,310 H371 A23,23 0 0 1 348,287 V219 A23,23 0 0 1 371,196 Z" />
+        <path
+            android:fillColor="#FFE6F4F1"
+            android:pathData="M653,196 H653 A23,23 0 0 1 676,219 V287 A23,23 0 0 1 653,310 H653 A23,23 0 0 1 630,287 V219 A23,23 0 0 1 653,196 Z" />
+        <!-- Medical cross -->
+        <path
+            android:fillColor="#FF225796"
+            android:pathData="M378,476 H392 A20,20 0 0 1 412,496 V624 A20,20 0 0 1 392,644 H378 A20,20 0 0 1 358,624 V496 A20,20 0 0 1 378,476 Z" />
+        <path
+            android:fillColor="#FF225796"
+            android:pathData="M321,533 H449 A20,20 0 0 1 469,553 V567 A20,20 0 0 1 449,587 H321 A20,20 0 0 1 301,567 V553 A20,20 0 0 1 321,533 Z" />
+        <!-- Day tiles -->
+        <path
+            android:fillColor="#FFDCE9F7"
+            android:pathData="M548,476 H588 A22,22 0 0 1 610,498 V528 A22,22 0 0 1 588,550 H548 A22,22 0 0 1 526,528 V498 A22,22 0 0 1 548,476 Z" />
+        <path
+            android:fillColor="#FFDCE9F7"
+            android:pathData="M656,476 H696 A22,22 0 0 1 718,498 V528 A22,22 0 0 1 696,550 H656 A22,22 0 0 1 634,528 V498 A22,22 0 0 1 656,476 Z" />
+        <path
+            android:fillColor="#FFDCE9F7"
+            android:pathData="M548,570 H588 A22,22 0 0 1 610,592 V622 A22,22 0 0 1 588,644 H548 A22,22 0 0 1 526,622 V592 A22,22 0 0 1 548,570 Z" />
+        <path
+            android:fillColor="#FF14B8A6"
+            android:pathData="M656,570 H696 A22,22 0 0 1 718,592 V622 A22,22 0 0 1 696,644 H656 A22,22 0 0 1 634,622 V592 A22,22 0 0 1 656,570 Z" />
+        <!-- "=" inside teal tile -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M660,592 H692 A6,6 0 0 1 698,598 V598 A6,6 0 0 1 692,604 H660 A6,6 0 0 1 654,598 V598 A6,6 0 0 1 660,592 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M660,614 H692 A6,6 0 0 1 698,620 V620 A6,6 0 0 1 692,626 H660 A6,6 0 0 1 654,620 V620 A6,6 0 0 1 660,614 Z" />
+        <!-- Bottom period progress bar -->
+        <path
+            android:fillColor="#FFE9F2FA"
+            android:pathData="M319,692 H700 A18,18 0 0 1 718,710 V710 A18,18 0 0 1 700,728 H319 A18,18 0 0 1 301,710 V710 A18,18 0 0 1 319,692 Z" />
+        <path
+            android:fillColor="#FF225796"
+            android:pathData="M319,692 H531 A18,18 0 0 1 549,710 V710 A18,18 0 0 1 531,728 H319 A18,18 0 0 1 301,710 V710 A18,18 0 0 1 319,692 Z" />
+    </group>
+</vector>

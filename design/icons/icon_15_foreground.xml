@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Variant 15: Doctor's Clinical Clipboard + Cross + Floating Teal Equals Badge -->
+    <group
+        android:scaleX="0.085"
+        android:scaleY="0.085"
+        android:translateX="8.78"
+        android:translateY="10.82">
+
+        <!-- Clipboard body: rect x=250 y=230 w=496 h=600 rx=76 -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M326,230 H670 A76,76 0 0 1 746,306 V754 A76,76 0 0 1 670,830 H326 A76,76 0 0 1 250,754 V306 A76,76 0 0 1 326,230 Z" />
+
+        <!-- Top clipboard teal clasp: rect x=382 y=182 w=232 h=84 rx=34 -->
+        <path
+            android:fillColor="#FF38B2AC"
+            android:pathData="M416,182 H580 A34,34 0 0 1 614,216 V232 A34,34 0 0 1 580,266 H416 A34,34 0 0 1 382,232 V216 A34,34 0 0 1 416,182 Z" />
+        <!-- Clasp ring hole: circle cx=498 cy=224 r=16 -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M498,208 A16,16 0 1 1 498,240 A16,16 0 1 1 498,208 Z" />
+
+        <!-- Crisp medical cross on upper-left -->
+        <path
+            android:fillColor="#FF2563A6"
+            android:pathData="M376,330 H388 A18,18 0 0 1 406,348 V456 A18,18 0 0 1 388,474 H376 A18,18 0 0 1 358,456 V348 A18,18 0 0 1 376,330 Z" />
+        <path
+            android:fillColor="#FF2563A6"
+            android:pathData="M328,378 H436 A18,18 0 0 1 454,396 V408 A18,18 0 0 1 436,426 H328 A18,18 0 0 1 310,408 V396 A18,18 0 0 1 328,378 Z" />
+
+        <!-- Clinical checklist/protocol lines on right -->
+        <path
+            android:fillColor="#FF2563A6"
+            android:pathData="M505,346 H673 A13,13 0 0 1 686,359 V359 A13,13 0 0 1 673,372 H505 A13,13 0 0 1 492,359 V359 A13,13 0 0 1 505,346 Z" />
+        <path
+            android:fillColor="#FF8AA9CC"
+            android:pathData="M503,394 H631 A11,11 0 0 1 642,405 V405 A11,11 0 0 1 631,416 H503 A11,11 0 0 1 492,405 V405 A11,11 0 0 1 503,394 Z" />
+        <path
+            android:fillColor="#FFB6CBE0"
+            android:pathData="M503,438 H655 A11,11 0 0 1 666,449 V449 A11,11 0 0 1 655,460 H503 A11,11 0 0 1 492,449 V449 A11,11 0 0 1 503,438 Z" />
+
+        <!-- Horizontal divider -->
+        <path
+            android:fillColor="#FFE2EBF4"
+            android:pathData="M315,520 H681 A5,5 0 0 1 686,525 V525 A5,5 0 0 1 681,530 H315 A5,5 0 0 1 310,525 V525 A5,5 0 0 1 315,520 Z" />
+
+        <!-- Lower clinical data lines -->
+        <path
+            android:fillColor="#FF8AA9CC"
+            android:pathData="M322,572 H548 A12,12 0 0 1 560,584 V584 A12,12 0 0 1 548,596 H322 A12,12 0 0 1 310,584 V584 A12,12 0 0 1 322,572 Z" />
+        <path
+            android:fillColor="#FFB6CBE0"
+            android:pathData="M322,622 H502 A12,12 0 0 1 514,634 V634 A12,12 0 0 1 502,646 H322 A12,12 0 0 1 310,634 V634 A12,12 0 0 1 322,622 Z" />
+        <path
+            android:fillColor="#FFD2E0EE"
+            android:pathData="M322,672 H458 A12,12 0 0 1 470,684 V684 A12,12 0 0 1 458,696 H322 A12,12 0 0 1 310,684 V684 A12,12 0 0 1 322,672 Z" />
+
+        <!-- Floating teal calculator "=" badge overlapping bottom-right -->
+        <path
+            android:fillColor="#FF1E334D"
+            android:pathData="M688,582 A126,126 0 1 1 688,834 A126,126 0 1 1 688,582 Z" />
+        <path
+            android:fillColor="#FF14B8A6"
+            android:pathData="M688,600 A108,108 0 1 1 688,816 A108,108 0 1 1 688,600 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M640,674 H736 A12,12 0 0 1 748,686 V686 A12,12 0 0 1 736,698 H640 A12,12 0 0 1 628,686 V686 A12,12 0 0 1 640,674 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M640,718 H736 A12,12 0 0 1 748,730 V730 A12,12 0 0 1 736,742 H640 A12,12 0 0 1 628,730 V730 A12,12 0 0 1 640,718 Z" />
+    </group>
+</vector>

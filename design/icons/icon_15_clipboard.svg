@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg15" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1A283B"/>
+      <stop offset="100%" stop-color="#2A4A6B"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg15)"/>
+  <!-- Clipboard body -->
+  <rect x="250" y="230" width="496" height="600" rx="76" fill="#FFFFFF"/>
+  <!-- Top clipboard teal clasp -->
+  <rect x="382" y="182" width="232" height="84" rx="34" fill="#38B2AC"/>
+  <circle cx="498" cy="224" r="16" fill="#FFFFFF"/>
+  <!-- Medical cross -->
+  <rect x="358" y="330" width="48" height="144" rx="18" fill="#2563A6"/>
+  <rect x="310" y="378" width="144" height="48" rx="18" fill="#2563A6"/>
+  <!-- Clinical protocol lines -->
+  <rect x="492" y="346" width="194" height="26" rx="13" fill="#2563A6"/>
+  <rect x="492" y="394" width="150" height="22" rx="11" fill="#8AA9CC"/>
+  <rect x="492" y="438" width="174" height="22" rx="11" fill="#B6CBE0"/>
+  <!-- Horizontal divider -->
+  <rect x="310" y="520" width="376" height="10" rx="5" fill="#E2EBF4"/>
+  <!-- Lower clinical data lines -->
+  <rect x="310" y="572" width="250" height="24" rx="12" fill="#8AA9CC"/>
+  <rect x="310" y="622" width="204" height="24" rx="12" fill="#B6CBE0"/>
+  <rect x="310" y="672" width="160" height="24" rx="12" fill="#D2E0EE"/>
+  <!-- Floating teal "=" badge -->
+  <circle cx="688" cy="708" r="126" fill="#1E334D"/>
+  <circle cx="688" cy="708" r="108" fill="#14B8A6"/>
+  <rect x="628" y="674" width="120" height="24" rx="12" fill="#FFFFFF"/>
+  <rect x="628" y="718" width="120" height="24" rx="12" fill="#FFFFFF"/>
+</svg>
