@@ -312,60 +312,97 @@ def resolve_primary_category(doc) -> str:
 
 # Logical sub-chapter detection inside chapters (Диагноз level=1 -> Общие данные / Диагностика / Лечение / Наблюдение level=2)
 _SUBCHAPTER_PATTERNS = [
-    (re.compile(r"^(?:\d{1,3}\.\s+)?(Классификаци[яи]|Этиологи[яи]|Общая характеристика|Клиническая картина)\b", re.I), "Общие данные и классификация"),
-    (re.compile(r"^(?:\d{1,3}\.\s+)?(Обязательные\s+диагностические\s+мероприятия|Диагностика|Диагностические\s+мероприятия|Критерии\s+диагност\w*|Лабораторная\s+и\s+инструментальная\s+диагностика)\b", re.I), "Диагностика"),
-    (re.compile(r"^(?:\d{1,3}\.\s+)?(Дополнительные\s+диагностические\s+мероприятия)\b", re.I), "Дополнительная диагностика"),
-    (re.compile(r"^(?:\d{1,3}\.\s+)?(Дифференциальная\s+диагностика)\b", re.I), "Дифференциальная диагностика"),
-    (re.compile(r"^(?:\d{1,3}\.\s+)?(Лечение|Медицинская\s+помощь|Обязательные\s+лечебные\s+мероприятия|Фармакотерапия|Медикаментозное\s+лечение|Хирургическое\s+лечение|Тактика\s+лечения|Принципы\s+лечения)\b", re.I), "Лечение"),
-    (re.compile(r"^(?:\d{1,3}\.\s+)?(Показания\s+к\s+госпитализации|Показания\s+для\s+госпитализации|Критерии\s+выписки)\b", re.I), "Госпитализация и ведение"),
-    (re.compile(r"^(?:\d{1,3}\.\s+)?(Медицинская\s+профилактика|Диспансерное\s+наблюдение|Медицинское\s+наблюдение|Медицинская\s+реабилитация)\b", re.I), "Наблюдение и профилактика"),
+    (re.compile(r"^(?:\d{1,3}\.\s+)?(Классификаци[яи]|Этиологи[яи]|Общая\s+характеристика|Клиническая\s+картина)\b", re.I), "Общие данные и классификация", 1),
+    (re.compile(r"^(?:\d{1,3}\.\s+)?(Обязательн\w+\s+диагностическ\w+|Диагностические\s+(?:мероприятия|исследования|критерии)|Критерии\s+диагност\w*|Лабораторн\w+\s+и\s+инструментальн\w+\s+диагностик\w*|Диагностика(?:\s+пациент|\s+заболеван|\s*:|\s*$))", re.I), "Диагностика", 2),
+    (re.compile(r"^(?:\d{1,3}\.\s+)?(Дополнительн\w+\s+диагностическ\w+)\b", re.I), "Дополнительная диагностика", 3),
+    (re.compile(r"^(?:\d{1,3}\.\s+)?(Дифференциальн\w+\s+диагностик\w+)\b", re.I), "Дифференциальная диагностика", 3),
+    (re.compile(r"^(?:\d{1,3}\.\s+)?(?:Местн\w+\s+лечени\w+|Системн\w+\s+лечени\w+|Консервативн\w+\s+лечени\w+|Хирургическ\w+\s+лечени\w+|Медикаментозн\w+\s+(?:лечени\w+|терапи\w+)|Немедикаментозн\w+\s+лечени\w+|Амбулаторн\w+\s+лечени\w+|Стационарн\w+\s+лечени\w+|Этиотропн\w+\s+(?:лечени\w+|терапи\w+)|Патогенетическ\w+\s+(?:лечени\w+|терапи\w+)|Симптоматическ\w+\s+(?:лечени\w+|терапи\w+)|Обязательн\w+\s+лечебн\w+|Лечебн\w+\s+мероприяти\w+|С\s+целью\s+(?:местного\s+|системного\s+)?лечени\w+|Принципы\s+лечени\w+|Тактика\s+лечени\w+|Фармакотерапи\w+|Антибактериальн\w+\s+терапи\w+|Базисн\w+\s+терапи\w+|Интенсивн\w+\s+терапи\w+|Медицинск\w+\s+помощ\w*|Лечение(?:\s+пациент|\s+заболеван|\s+включает|\s+проводит|\s*:|\s*$))", re.I), "Лечение", 4),
+    (re.compile(r"^(?:\d{1,3}\.\s+)?(Показания\s+(?:к|для)\s+госпитализации|Критерии\s+выписки)\b", re.I), "Госпитализация и ведение", 5),
+    (re.compile(r"^(?:\d{1,3}\.\s+)?(Медицинск\w+\s+профилактик\w+|Диспансерн\w+\s+наблюдени\w+|Медицинск\w+\s+наблюдени\w+|Медицинск\w+\s+реабилитац\w+)\b", re.I), "Наблюдение и профилактика", 6),
 ]
 
 def build_hierarchical_sections(cleaned_sections):
-    """Build logical 2-level TOC: level=1 (Глава / Диагноз / Приложение) -> level=2 (Общие данные, Диагностика, Лечение, Наблюдение)."""
+    """Build logical, clean 2-level TOC: level=1 (Глава / Диагноз / Приложение) -> level=2 (Общие данные, Диагностика, Лечение, Наблюдение)."""
+    # Step 1: Merge tiny dangling L1 stub sections (<120 chars) into the next/prev section so TOC has no broken links
+    merged_l1 = []
+    i = 0
+    while i < len(cleaned_sections):
+        sec = cleaned_sections[i]
+        ct = (sec.get("content") or "").strip()
+        if len(ct) < 120 and len(cleaned_sections) > 1:
+            if merged_l1 and not sec["title"].lower().startswith("общие"):
+                merged_l1[-1]["content"] = (merged_l1[-1]["content"] + "\n\n" + sec["title"] + "\n" + ct).strip()
+                i += 1
+                continue
+        merged_l1.append(dict(sec))
+        i += 1
+
     result = []
-    for sec in cleaned_sections:
+    for sec in merged_l1:
         title = format_readable_title(sec["title"])
         content = sec["content"]
         level = sec.get("level", 1)
+        t_low = title.lower()
 
         # Don't subdivide short sections or preamble/appendix tables
-        if level != 1 or len(content) < 1200 or title.lower().startswith(("общие сведения", "приложение", "таблица")):
+        if level != 1 or len(content) < 1100 or t_low.startswith(("общие положения и реквизиты", "общие сведения", "приложение", "таблица")):
             result.append({"order": len(result), "level": level, "title": title, "content": content})
             continue
 
+        # Avoid spawning a redundant L2 child that repeats a single-topic L1 title
+        skip_labels = set()
+        if "лечен" in t_low and "диагност" not in t_low:
+            skip_labels.add("Лечение")
+        if "диагност" in t_low and "лечен" not in t_low:
+            skip_labels.add("Диагностика")
+
         lines = content.splitlines()
-        hits = []
+        raw_hits = []
         used_labels = set()
+        max_stage_seen = 0
         for idx, raw_line in enumerate(lines):
             s = raw_line.strip()
-            if not s or len(s) > 150:
+            if not s or len(s) > 220 or s.startswith("|"):
                 continue
-            for pat, std_label in _SUBCHAPTER_PATTERNS:
+            for pat, std_label, stage in _SUBCHAPTER_PATTERNS:
+                if std_label in used_labels or std_label in skip_labels:
+                    continue
+                # Enforce logical order: don't create "Общие данные" after Диагностика or Лечение
+                if stage == 1 and max_stage_seen >= 2:
+                    continue
                 if pat.match(s):
-                    # Avoid duplicate sub-headings right next to each other
-                    if std_label not in used_labels:
-                        # Prefer concise clean sub-label
-                        hits.append((idx, std_label))
-                        used_labels.add(std_label)
+                    raw_hits.append((idx, std_label))
+                    used_labels.add(std_label)
+                    max_stage_seen = max(max_stage_seen, stage)
                     break
 
-        # Require at least 2 distinct clinical sub-blocks (e.g. Диагностика + Лечение) to split into sub-chapters
-        if len(hits) < 2:
+        # Filter out tiny false-positive sub-sections (<220 chars) before committing
+        valid_hits = []
+        for h_i, (start_idx, sub_lbl) in enumerate(raw_hits):
+            end_idx = raw_hits[h_i + 1][0] if h_i + 1 < len(raw_hits) else len(lines)
+            chunk_len = sum(len(lines[k]) for k in range(start_idx, end_idx))
+            if chunk_len >= 220:
+                valid_hits.append((start_idx, sub_lbl))
+
+        # Split if we have >=2 sub-blocks OR if a "Диагностика и лечение" chapter has at least "Лечение" with substantial intro
+        has_diag_and_treat_title = ("диагност" in t_low and "лечен" in t_low)
+        can_split = len(valid_hits) >= 2 or (
+            has_diag_and_treat_title and len(valid_hits) == 1 and valid_hits[0][1] == "Лечение" and valid_hits[0][0] >= 3
+        )
+        if not can_split:
             result.append({"order": len(result), "level": 1, "title": title, "content": content})
             continue
 
-        first_idx = hits[0][0]
+        first_idx = valid_hits[0][0]
         intro_text = "\n".join(lines[:first_idx]).strip()
-        # Parent chapter entry (level 1) holds intro / general info (or empty wrapper if starts immediately with Диагностика)
         result.append({
             "order": len(result),
             "level": 1,
             "title": title,
             "content": intro_text,
         })
-        for h_i, (start_idx, sub_lbl) in enumerate(hits):
-            end_idx = hits[h_i + 1][0] if h_i + 1 < len(hits) else len(lines)
+        for h_i, (start_idx, sub_lbl) in enumerate(valid_hits):
+            end_idx = valid_hits[h_i + 1][0] if h_i + 1 < len(valid_hits) else len(lines)
             chunk = "\n".join(lines[start_idx:end_idx]).strip()
             if chunk:
                 result.append({
@@ -945,7 +982,7 @@ def build_database():
     """)
 
     meta = {
-        "schema_version": "5",
+        "schema_version": "6",
         "built_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "protocol_count": str(len(docs)),
         "section_count": str(total_sections),

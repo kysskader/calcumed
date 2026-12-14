@@ -84,6 +84,7 @@ fun SettingsDrawerContent(
     val enabledTabs = AppSettings.enabledTabs.toList()
     val animMode = AppSettings.animationMode
     var accentExpanded by remember { mutableStateOf(false) }
+    var fontFamilyExpanded by remember { mutableStateOf(false) }
     var interfaceFontExpanded by remember { mutableStateOf(false) }
     var cardFontExpanded by remember { mutableStateOf(false) }
     var animExpanded by remember { mutableStateOf(false) }
@@ -257,6 +258,76 @@ fun SettingsDrawerContent(
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Выбор гарнитуры шрифта (включая Times New Roman)
+            SettingsCardSurface(expanded = fontFamilyExpanded) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { fontFamilyExpanded = !fontFamilyExpanded }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("Шрифт текста", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(
+                                text = AppSettings.appFontFamily.title,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppSettings.appFontFamily.fontFamily),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = if (fontFamilyExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (fontFamilyExpanded) "Свернуть" else "Развернуть",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    ExpandableSettingsBlock(visible = fontFamilyExpanded, animMode = animMode) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
+                            AppFontFamily.entries.forEach { family ->
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                val isSelected = AppSettings.appFontFamily == family
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            AppSettings.updateAppFontFamily(context, family)
+                                            fontFamilyExpanded = false
+                                        }
+                                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Text(
+                                            text = family.title,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = family.fontFamily),
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = family.previewSample,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = family.fontFamily),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    RadioButton(
+                                        selected = isSelected,
+                                        onClick = {
+                                            AppSettings.updateAppFontFamily(context, family)
+                                            fontFamilyExpanded = false
+                                        }
+                                    )
                                 }
                             }
                         }

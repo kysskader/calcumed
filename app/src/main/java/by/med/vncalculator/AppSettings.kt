@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -15,6 +16,16 @@ enum class ThemeMode(val title: String) {
     SYSTEM("Системная"),
     LIGHT("Светлая"),
     DARK("Тёмная")
+}
+
+enum class AppFontFamily(
+    val title: String,
+    val previewSample: String,
+    val fontFamily: FontFamily
+) {
+    SYSTEM("Стандартный (без засечек)", "Клинический протокол • 120/80 мм рт. ст.", FontFamily.Default),
+    TIMES_NEW_ROMAN("Times New Roman", "Клинический протокол • 120/80 мм рт. ст.", FontFamily.Serif),
+    MONOSPACE("Моноширинный", "Клинический протокол • 120/80 мм рт. ст.", FontFamily.Monospace)
 }
 
 enum class DrugListSortMode(val title: String) {
@@ -405,6 +416,7 @@ object AppSettings {
     private const val KEY_ACCENT_COLOR = "accent_color"
     private const val KEY_INTERFACE_FONT_PRESET = "interface_font_size_preset"
     private const val KEY_CARD_FONT_PRESET = "card_font_size_preset"
+    private const val KEY_APP_FONT_FAMILY = "app_font_family"
     private const val KEY_ANIM = "animation_mode"
     private const val KEY_COMPACT = "compact_cards"
     private const val KEY_SMART_BACK = "smart_back_navigation"
@@ -437,6 +449,9 @@ object AppSettings {
         private set
 
     var cardFontSize by mutableStateOf(FontSizePreset.STANDARD)
+        private set
+
+    var appFontFamily by mutableStateOf(AppFontFamily.SYSTEM)
         private set
 
     var animationMode by mutableStateOf(AnimationMode.LIGHT)
@@ -526,6 +541,9 @@ object AppSettings {
         val savedCardFont = prefs.getString(KEY_CARD_FONT_PRESET, FontSizePreset.STANDARD.name)
         cardFontSize = runCatching { FontSizePreset.valueOf(savedCardFont ?: "") }.getOrDefault(FontSizePreset.STANDARD)
 
+        val savedFontFamily = prefs.getString(KEY_APP_FONT_FAMILY, AppFontFamily.SYSTEM.name)
+        appFontFamily = runCatching { AppFontFamily.valueOf(savedFontFamily ?: "") }.getOrDefault(AppFontFamily.SYSTEM)
+
         val savedAnim = prefs.getString(KEY_ANIM, AnimationMode.LIGHT.name)
         animationMode = runCatching { AnimationMode.valueOf(savedAnim ?: "") }.getOrDefault(AnimationMode.LIGHT)
         compactCards = prefs.getBoolean(KEY_COMPACT, false)
@@ -614,6 +632,14 @@ object AppSettings {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_CARD_FONT_PRESET, preset.name)
+            .apply()
+    }
+
+    fun updateAppFontFamily(context: Context, family: AppFontFamily) {
+        appFontFamily = family
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_APP_FONT_FAMILY, family.name)
             .apply()
     }
 
