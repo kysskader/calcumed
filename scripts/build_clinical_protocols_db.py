@@ -289,6 +289,113 @@ def _merge_split_markdown_tables(text: str) -> str:
         out_lines.extend(seg_lines)
     return "\n".join(out_lines)
 
+def _sanitize_markdown_tables(text: str) -> str:
+    """Clean all Markdown tables across the DB:
+    1) drop empty columns;
+    2) merge wrapped 1-cell continuation rows into the previous row's cell;
+    3) convert sparse/broken fake tables (>=60% 1-cell rows or <32% fill) back into clean readable text.
+    """
+    if "| --- |" not in text:
+        return text
+    lines = text.splitlines()
+    out = []
+    i = 0
+    while i < len(lines):
+        if not _is_md_table_line(lines[i]):
+            out.append(lines[i])
+            i += 1
+            continue
+
+        t_lines = []
+        while i < len(lines) and _is_md_table_line(lines[i]):
+            t_lines.append(lines[i].strip())
+            i += 1
+
+        rows = []
+        for tl in t_lines:
+            if _is_md_sep_line(tl):
+                continue
+            cells = [c.strip() for c in tl[1:-1].split("|")]
+            if any(cells):
+                rows.append(cells)
+
+        if not rows:
+            continue
+
+        ncols = max(len(r) for r in rows)
+        norm = [r + [""] * (ncols - len(r)) for r in rows]
+
+        # 1. Drop completely empty columns
+        keep_cols = [c for c in range(ncols) if any(r[c] for r in norm)]
+        if len(keep_cols) < 2:
+            for r in norm:
+                joined = " ".join(c for c in r if c).strip()
+                if joined:
+                    out.append(joined)
+            continue
+        norm = [[r[c] for c in keep_cols] for r in norm]
+        ncols = len(keep_cols)
+
+        # 2. Merge 1-cell wrapped continuation rows into the previous data row
+        compacted = [norm[0]]
+        for r in norm[1:]:
+            non_empty_idx = [c for c, val in enumerate(r) if val]
+            if len(non_empty_idx) == 1 and len(compacted) >= 2:
+                c = non_empty_idx[0]
+                val = r[c]
+                prev_val = compacted[-1][c]
+                # Merge if previous row has text in same column and this looks like a wrapped continuation
+                starts_cont = bool(val) and (val[0].islower() or val[0] in ",;).:–-")
+                prev_open = bool(prev_val) and not prev_val.endswith((".", ";", ":"))
+                if prev_val and (starts_cont or prev_open):
+                    sep = "" if val[0] in ",;).:" or prev_val.endswith("(") else " "
+                    compacted[-1][c] = (prev_val + sep + val).strip()
+                    continue
+            compacted.append(r)
+
+        # 3. Detect broken/sparse fake tables (e.g. prose accidentally boxed into 3 empty columns)
+        data_rows = compacted[1:]
+        if not data_rows:
+            out.append(" ".join(c for c in compacted[0] if c).strip())
+            continue
+
+        one_cell_rows = sum(1 for r in data_rows if sum(1 for c in r if c) <= 1)
+        total_cells = len(compacted) * ncols
+        filled_cells = sum(1 for r in compacted for c in r if c)
+        fill_ratio = filled_cells / max(1, total_cells)
+
+        is_broken_sparse = (
+            (len(compacted) >= 4 and (one_cell_rows / len(data_rows)) >= 0.60)
+            or (ncols >= 3 and len(compacted) >= 5 and fill_ratio < 0.34)
+        )
+        if is_broken_sparse:
+            # Flatten broken fake table into clean flowing prose
+            buf = ""
+            for r in compacted:
+                piece = " ".join(c for c in r if c).strip()
+                if not piece:
+                    continue
+                if not buf:
+                    buf = piece
+                elif piece[0] in ",;).:" or buf.endswith("("):
+                    buf += piece
+                elif piece[0].islower() or not buf.endswith((".", ";", ":")):
+                    buf += " " + piece
+                else:
+                    out.append(buf)
+                    buf = piece
+            if buf:
+                out.append(buf)
+            continue
+
+        # Emit clean sanitized Markdown table
+        out.append("| " + " | ".join(compacted[0]) + " |")
+        out.append("| " + " | ".join(["---"] * ncols) + " |")
+        for r in compacted[1:]:
+            out.append("| " + " | ".join(r) + " |")
+
+    return "\n".join(out)
+
 def clean_protocol_text(text: str) -> str:
     if not text:
         return ""
@@ -341,8 +448,9 @@ def clean_protocol_text(text: str) -> str:
     cleaned = "\n".join(out_lines)
     # Remove inline table column numbering sequences like " 1 2 3 4 5 6 " at line ends
     cleaned = re.sub(r"(?m)\s+1\s+2\s+3\s+4(?:\s+5)?(?:\s+6)?(?:\s+7)?\s*$", "", cleaned)
-    # Merge multi-page tables that were split across PDF page breaks
+    # Merge multi-page tables that were split across PDF page breaks, then sanitize all tables
     cleaned = _merge_split_markdown_tables(cleaned)
+    cleaned = _sanitize_markdown_tables(cleaned)
     # Collapse 3+ consecutive blank lines into 2
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
     return cleaned
@@ -475,8 +583,8 @@ _SUBCHAPTER_PATTERNS = [
 ]
 
 def build_hierarchical_sections(cleaned_sections):
-    """Build logical, clean 2-level TOC: level=1 (Глава / Диагноз / Приложение) -> level=2 (Общие данные, Диагностика, Лечение, Наблюдение)."""
-    # Step 1: Merge tiny dangling L1 stub sections (<120 chars) into the next/prev section so TOC has no broken links
+    """Build clean flat TOC (level=1 chapters & appendices only — no auto-generated sub-chapters)."""
+    # Merge tiny dangling L1 stub sections (<120 chars) into the prev section so TOC has no broken links
     merged_l1 = []
     i = 0
     while i < len(cleaned_sections):
@@ -494,15 +602,14 @@ def build_hierarchical_sections(cleaned_sections):
     for sec in merged_l1:
         title = format_readable_title(sec["title"])
         content = sec["content"]
-        level = sec.get("level", 1)
         t_low = title.lower()
 
         # Add helpful note for graphic-only diagram/algorithm appendices that had no text layer in the PDF
         if t_low.startswith("приложение") and 20 <= len(content) <= 260 and re.search(r"алгоритм|схем[аы]|рисунок|график", content, re.I):
             content = content.rstrip() + "\n\nПримечание: графическая схема-алгоритм из оригинала PDF доступна по кнопке «Открыть на сайте МЗ РБ» вверху протокола."
 
-        # Split large Algorithm chapters (e.g. Emergency Medicine Order 1030) by 'Алгоритм N ...' into clean L2 TOC entries
-        if level == 1 and len(content) > 10000 and content.count("Алгоритм ") >= 3:
+        # Split large Algorithm chapters (Order 1030) by 'Алгоритм N ...' into clean level=1 TOC entries
+        if len(content) > 10000 and content.count("Алгоритм ") >= 3:
             alg_lines = content.splitlines()
             alg_hits = []
             for a_idx, a_line in enumerate(alg_lines):
@@ -511,81 +618,16 @@ def build_hierarchical_sections(cleaned_sections):
                     alg_hits.append((a_idx, am.group(1).strip().rstrip(".")))
             if len(alg_hits) >= 3:
                 intro = "\n".join(alg_lines[:alg_hits[0][0]]).strip()
-                result.append({"order": len(result), "level": 1, "title": title, "content": intro})
+                if intro:
+                    result.append({"order": len(result), "level": 1, "title": title, "content": intro})
                 for h_i, (s_idx, a_lbl) in enumerate(alg_hits):
                     e_idx = alg_hits[h_i + 1][0] if h_i + 1 < len(alg_hits) else len(alg_lines)
                     chunk = "\n".join(alg_lines[s_idx + 1:e_idx]).strip()
                     if chunk:
-                        result.append({"order": len(result), "level": 2, "title": a_lbl, "content": chunk})
+                        result.append({"order": len(result), "level": 1, "title": a_lbl, "content": chunk})
                 continue
 
-        # Don't subdivide short sections or preamble/appendix tables
-        if level != 1 or len(content) < 1100 or t_low.startswith(("общие положения и реквизиты", "общие сведения", "приложение", "таблица")):
-            result.append({"order": len(result), "level": level, "title": title, "content": content})
-            continue
-
-        # Avoid spawning a redundant L2 child that repeats a single-topic L1 title
-        skip_labels = set()
-        if "лечен" in t_low and "диагност" not in t_low:
-            skip_labels.add("Лечение")
-        if "диагност" in t_low and "лечен" not in t_low:
-            skip_labels.add("Диагностика")
-
-        lines = content.splitlines()
-        raw_hits = []
-        used_labels = set()
-        max_stage_seen = 0
-        for idx, raw_line in enumerate(lines):
-            s = raw_line.strip()
-            if not s or len(s) > 220 or s.startswith("|"):
-                continue
-            for pat, std_label, stage in _SUBCHAPTER_PATTERNS:
-                if std_label in used_labels or std_label in skip_labels:
-                    continue
-                # Enforce logical order: don't create "Общие данные" after Диагностика or Лечение
-                if stage == 1 and max_stage_seen >= 2:
-                    continue
-                if pat.match(s):
-                    raw_hits.append((idx, std_label))
-                    used_labels.add(std_label)
-                    max_stage_seen = max(max_stage_seen, stage)
-                    break
-
-        # Filter out tiny false-positive sub-sections (<220 chars) before committing
-        valid_hits = []
-        for h_i, (start_idx, sub_lbl) in enumerate(raw_hits):
-            end_idx = raw_hits[h_i + 1][0] if h_i + 1 < len(raw_hits) else len(lines)
-            chunk_len = sum(len(lines[k]) for k in range(start_idx, end_idx))
-            if chunk_len >= 220:
-                valid_hits.append((start_idx, sub_lbl))
-
-        # Split if we have >=2 sub-blocks OR if a "Диагностика и лечение" chapter has at least "Лечение" with substantial intro
-        has_diag_and_treat_title = ("диагност" in t_low and "лечен" in t_low)
-        can_split = len(valid_hits) >= 2 or (
-            has_diag_and_treat_title and len(valid_hits) == 1 and valid_hits[0][1] == "Лечение" and valid_hits[0][0] >= 3
-        )
-        if not can_split:
-            result.append({"order": len(result), "level": 1, "title": title, "content": content})
-            continue
-
-        first_idx = valid_hits[0][0]
-        intro_text = "\n".join(lines[:first_idx]).strip()
-        result.append({
-            "order": len(result),
-            "level": 1,
-            "title": title,
-            "content": intro_text,
-        })
-        for h_i, (start_idx, sub_lbl) in enumerate(valid_hits):
-            end_idx = valid_hits[h_i + 1][0] if h_i + 1 < len(valid_hits) else len(lines)
-            chunk = "\n".join(lines[start_idx:end_idx]).strip()
-            if chunk:
-                result.append({
-                    "order": len(result),
-                    "level": 2,
-                    "title": sub_lbl,
-                    "content": chunk,
-                })
+        result.append({"order": len(result), "level": 1, "title": title, "content": content})
     return result
 
 def _norm_heading(s: str) -> str:
@@ -1183,7 +1225,7 @@ def build_database():
     """)
 
     meta = {
-        "schema_version": "10",
+        "schema_version": "11",
         "built_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "protocol_count": str(len(docs)),
         "section_count": str(total_sections),

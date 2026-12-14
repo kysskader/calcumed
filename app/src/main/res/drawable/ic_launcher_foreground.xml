@@ -4,62 +4,47 @@
     android:height="108dp"
     android:viewportWidth="1024"
     android:viewportHeight="1024">
-    <!-- Adaptive-icon safe zone transform (centered, ~66% scale so nothing clips in circle/squircle masks) -->
+    <!-- Adaptive-icon safe zone transform (centered, ~82% scale so nothing clips in circle/squircle masks) -->
     <group
         android:pivotX="512"
         android:pivotY="512"
-        android:scaleX="0.88"
-        android:scaleY="0.88">
-        <!-- Calendar body -->
+        android:scaleX="0.82"
+        android:scaleY="0.82">
+        <!-- Stethoscope binaural U-tube (earpieces to junction) -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="44"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M312,232 C240,232 224,296 228,368 C236,488 286,568 378,568 C470,568 520,488 528,368 C532,296 516,232 444,232"/>
+        <!-- Earpiece tips (subtle rounded caps) -->
         <path
             android:fillColor="#FFFFFFFF"
-            android:pathData="M312,256 h400 a88,88 0 0 1 88,88 v376 a88,88 0 0 1 -88,88 h-400 a88,88 0 0 1 -88,-88 v-376 a88,88 0 0 1 88,-88 z"/>
-        <!-- Top teal header band -->
-        <path
-            android:fillColor="#FF14B8A6"
-            android:pathData="M312,256 h400 a88,88 0 0 1 88,88 v68 h-576 v-68 a88,88 0 0 1 88,-88 z"/>
-        <!-- Left calendar ring -->
-        <path
-            android:fillColor="#FFE6F4F1"
-            android:pathData="M371,196 a23,23 0 0 1 23,23 v68 a23,23 0 0 1 -46,0 v-68 a23,23 0 0 1 23,-23 z"/>
-        <!-- Right calendar ring -->
-        <path
-            android:fillColor="#FFE6F4F1"
-            android:pathData="M653,196 a23,23 0 0 1 23,23 v68 a23,23 0 0 1 -46,0 v-68 a23,23 0 0 1 23,-23 z"/>
-        <!-- Medical cross (vertical bar) -->
-        <path
-            android:fillColor="#FF225796"
-            android:pathData="M378,476 h14 a20,20 0 0 1 20,20 v128 a20,20 0 0 1 -20,20 h-14 a20,20 0 0 1 -20,-20 v-128 a20,20 0 0 1 20,-20 z"/>
-        <!-- Medical cross (horizontal bar) -->
-        <path
-            android:fillColor="#FF225796"
-            android:pathData="M321,533 h128 a20,20 0 0 1 20,20 v14 a20,20 0 0 1 -20,20 h-128 a20,20 0 0 1 -20,-20 v-14 a20,20 0 0 1 20,-20 z"/>
-        <!-- Calendar day tiles (3 light blue + 1 teal equals) -->
-        <path
-            android:fillColor="#FFDCE9F7"
-            android:pathData="M548,476 h40 a22,22 0 0 1 22,22 v30 a22,22 0 0 1 -22,22 h-40 a22,22 0 0 1 -22,-22 v-30 a22,22 0 0 1 22,-22 z"/>
-        <path
-            android:fillColor="#FFDCE9F7"
-            android:pathData="M656,476 h40 a22,22 0 0 1 22,22 v30 a22,22 0 0 1 -22,22 h-40 a22,22 0 0 1 -22,-22 v-30 a22,22 0 0 1 22,-22 z"/>
-        <path
-            android:fillColor="#FFDCE9F7"
-            android:pathData="M548,570 h40 a22,22 0 0 1 22,22 v30 a22,22 0 0 1 -22,22 h-40 a22,22 0 0 1 -22,-22 v-30 a22,22 0 0 1 22,-22 z"/>
-        <path
-            android:fillColor="#FF14B8A6"
-            android:pathData="M656,570 h40 a22,22 0 0 1 22,22 v30 a22,22 0 0 1 -22,22 h-40 a22,22 0 0 1 -22,-22 v-30 a22,22 0 0 1 22,-22 z"/>
-        <!-- Equals (=) inside teal day tile -->
+            android:pathData="M316,204 h22 a28,28 0 0 1 0,56 h-22 a28,28 0 0 1 0,-56 z"/>
         <path
             android:fillColor="#FFFFFFFF"
-            android:pathData="M660,592 h32 a6,6 0 0 1 0,12 h-32 a6,6 0 0 1 0,-12 z"/>
+            android:pathData="M418,204 h22 a28,28 0 0 1 0,56 h-22 a28,28 0 0 1 0,-56 z"/>
+        <!-- Lower tubing loop curving to the chestpiece bell -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="44"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M378,568 v72 C378,748 450,800 546,800 C642,800 704,740 704,644 v-44"/>
+        <!-- Chestpiece circular bell ring -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="42"
+            android:pathData="M704,412 A94,94 0 1,0 704,600 A94,94 0 1,0 704,412 Z"/>
+        <!-- Rounded medical plus inside the bell -->
         <path
             android:fillColor="#FFFFFFFF"
-            android:pathData="M660,614 h32 a6,6 0 0 1 0,12 h-32 a6,6 0 0 1 0,-12 z"/>
-        <!-- Bottom period progress bar (background + active segment) -->
+            android:pathData="M694,458 h20 a10,10 0 0 1 10,10 v76 a10,10 0 0 1 -10,10 h-20 a10,10 0 0 1 -10,-10 v-76 a10,10 0 0 1 10,-10 z"/>
         <path
-            android:fillColor="#FFE9F2FA"
-            android:pathData="M319,692 h381 a18,18 0 0 1 0,36 h-381 a18,18 0 0 1 0,-36 z"/>
-        <path
-            android:fillColor="#FF225796"
-            android:pathData="M319,692 h212 a18,18 0 0 1 0,36 h-212 a18,18 0 0 1 0,-36 z"/>
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M666,486 h76 a10,10 0 0 1 10,10 v20 a10,10 0 0 1 -10,10 h-76 a10,10 0 0 1 -10,-10 v-20 a10,10 0 0 1 10,-10 z"/>
     </group>
 </vector>
