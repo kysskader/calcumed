@@ -3,6 +3,8 @@ package by.med.vncalculator
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -337,6 +339,32 @@ private fun saveRecentProtocolId(context: Context, protocolId: String): List<Str
         .putString(KEY_RECENT_IDS, trimmed.joinToString(","))
         .apply()
     return trimmed
+}
+
+private const val MINZDRAV_STANDARDS_URL = "https://minzdrav.gov.by/ru/dlya-spetsialistov/standarty-obsledovaniya-i-lecheniya/index.php"
+private const val DECREE_348_PDF_URL = "https://minzdrav.gov.by/upload/dadvfiles/CProtokol/КП диагностики и хирургического лечения пациентов с нейроишемической формой синдрома диабетической стопы 20.03.2013 № 348.pdf"
+
+private fun resolveProtocolOfficialUrl(protocol: ClinicalProtocolSummary): Pair<String, Boolean> {
+    val raw = protocol.sourceUrl.trim()
+    if (raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true)) {
+        return raw to true
+    }
+    if (protocol.id == "nb_63") {
+        return DECREE_348_PDF_URL to true
+    }
+    return MINZDRAV_STANDARDS_URL to false
+}
+
+private fun openOfficialProtocolUrl(context: Context, rawUrl: String) {
+    try {
+        val encoded = Uri.encode(rawUrl, ":/?#[]@!$&'()*+,;=-._~%")
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(encoded)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        Toast.makeText(context, "Не удалось открыть ссылку в браузере", Toast.LENGTH_SHORT).show()
+    }
 }
 
 private fun copyTextWithToast(context: Context, label: String, text: String, toastText: String) {
@@ -1276,7 +1304,23 @@ private fun ClinicalProtocolReaderView(
                                             ),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        val (officialUrl, isDirectPdf) = remember(protocol.id, protocol.sourceUrl) {
+                                            resolveProtocolOfficialUrl(protocol)
+                                        }
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                                        ) {
+                                            FilledTonalButton(
+                                                onClick = { openOfficialProtocolUrl(context, officialUrl) },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                modifier = Modifier.height(32.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (isDirectPdf) "Открыть на сайте МЗ РБ" else "Каталог МЗ РБ",
+                                                    fontSize = 11.5.sp
+                                                )
+                                            }
                                             OutlinedButton(
                                                 onClick = {
                                                     val ref = buildString {
@@ -1286,6 +1330,9 @@ private fun ClinicalProtocolReaderView(
                                                         }
                                                         if (protocol.icdSummary.isNotBlank()) {
                                                             append("\nМКБ-10: ${protocol.icdSummary}")
+                                                        }
+                                                        if (isDirectPdf) {
+                                                            append("\nИсточник: $officialUrl")
                                                         }
                                                     }
                                                     copyTextWithToast(context, "Реквизиты протокола", ref, "Реквизиты скопированы")
