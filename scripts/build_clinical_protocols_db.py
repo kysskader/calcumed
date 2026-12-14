@@ -77,6 +77,22 @@ _RE_PRAVO_FOOTER = re.compile(r"^\s*Национальный правовой И
 _RE_LONG_UNDERSCORES = re.compile(r"_{10,}")
 _RE_ICD_EXTRACT = re.compile(r"\b([A-Z]\d{2}(?:\.\d{1,2})?)\b")
 _RE_DUP_WORD = re.compile(r"\b([А-Яа-яЁё]{3,})\s+\1\b", re.I)
+_RE_COVER_GARBLE = re.compile(r"(?:«_\{?\}?f_»|U'_w|ЗА\s+ГАД\s+/|Mr-r\s+№|^\s*\.[A-Za-z]_\.\s*$)")
+_RE_BEL_LETTERHEAD = re.compile(r"^\s*(?:МІНІСТЭРСТВА|МППСТЭРСТВА|АХО\s*ВЫ\s+ЗДАРО[УЎ]Я|РЭСПУБЛ[ІIЖ]К[ІI1]?\s*БЕЛАРУСЬ|ПАСТАНОВА|ЗАГАД|г\.\s*М[іi]нск)\s*$", re.I)
+_RE_RUS_LETTERHEAD = re.compile(r"^\s*(?:МИНИСТЕРСТВО|ЗДРАВООХРАНЕНИЯ|РЕСПУБЛИ\s*КИ\s+БЕЛАРУСЬ|ПОСТАНОВЛЕНИЕ|ПРИКАЗ)\s*$", re.I)
+
+def _is_ocr_noise_line(line: str) -> bool:
+    s = line.strip()
+    if not s:
+        return False
+    if _RE_COVER_GARBLE.search(s):
+        return True
+    # Short lines with heavy punctuation/symbol soup (e.g., handwritten date/signature OCR from MoH cover page)
+    if 3 <= len(s) <= 75 and not s.startswith("|"):
+        weird = sum(1 for c in s if c in "{}[]<>|\\'~`^;=$_")
+        if weird >= 4 and weird / max(1, len(s.replace(" ", ""))) > 0.22:
+            return True
+    return False
 
 # Compound Russian word prefixes where hyphen MUST be kept when rejoining line breaks
 _COMPOUND_HYPHEN_PREFIXES = (
@@ -147,6 +163,10 @@ def clean_protocol_text(text: str) -> str:
             continue
         if _RE_PRAVO_FOOTER.match(line):
             continue
+        if _is_ocr_noise_line(line):
+            continue
+        if _RE_BEL_LETTERHEAD.match(line):
+            continue
         # Remove isolated standalone page numbers (surrounded by blank lines or at boundaries)
         if _RE_PAGE_NUM_LINE.match(line):
             prev_blank = (idx == 0) or (lines[idx - 1].strip() == "")
@@ -199,7 +219,7 @@ def format_readable_title(title: str) -> str:
         res = []
         for idx, w in enumerate(words):
             core = re.sub(r"^[^А-ЯЁA-Z0-9-]+|[^А-ЯЁA-Z0-9-]+$", "", w)
-            if core in _KEEP_UPPER_WORDS or re.fullmatch(r"[A-Z]\d{2}(?:\.\d+)?(?:-[A-Z]?\d{2}(?:\.\d+)?)?", core):
+            if core in _KEEP_UPPER_WORDS or re.search(r"[A-Z]\d{2}", w) or re.fullmatch(r"[A-Z]\d{2}(?:\.\d+)?(?:-[A-Z]?\d{2}(?:\.\d+)?)?", core):
                 res.append(w)
             elif idx == 0:
                 res.append(w.capitalize())
@@ -267,11 +287,18 @@ def resolve_primary_category(doc) -> str:
     title = (doc.get("title") or "").lower().replace("ё", "е")
     cats = list(doc.get("categories") or [])
 
-    if any(k in title for k in [
-        "диабетической стопы", "хирургической инфекцией кожи", "термической травмой",
-        "общехирургич", "эндовенозной лазерной", "атрезией пищевода", "огнестрельными ранами",
-    ]):
-        return "Хирургия"
+    # Острая хирургическая патология и профильная хирургия — строго в «Хирургия» (не в «Гастроэнтерология»!)
+    if not re.search(r"злокачественн|онкологич", title):
+        if re.search(
+            r"диабетической стопы|хирургической инфекцией кожи|термической травмой|общехирургич|"
+            r"эндовенозной лазерной|атрезией пищевода|огнестрельными ранами|пиоторакс|абсцесса легкого|"
+            r"остр\w+\s+аппендицит|остр\w+\s+кишечн\w+\s+непроходимост|инвагинаци\w+|"
+            r"ущемленн\w+\s+грыж|перфоративн\w+\s+язв|остр\w+\s+холецистит|остр\w+\s+панкреатит|"
+            r"желудочно-кишечн\w+\s+кровотечен|травм\w+\s+органов\s+брюшной|инородн\w+\s+тел|"
+            r"прямой кишки|парапроктит|геморро|анальн\w+\s+трещин",
+            title,
+        ):
+            return "Хирургия"
 
     for pat, target in _SPECIALTY_TITLE_RULES:
         if re.search(pat, title):
@@ -410,17 +437,23 @@ def split_ocr_text_into_sections(raw_text: str):
     markers = []
     for i, line in enumerate(lines):
         s = line.strip()
-        if re.match(r"^(ГЛАВА(?:\s+\d+)?|ПРИЛОЖЕНИЕ(?:\s+\d+)?)\b", s, re.I) and len(s) <= 80:
-            # Build chapter title from this line + up to 2 uppercase heading lines
+        if s.startswith("|"):
+            continue
+        if re.match(r"^(ГЛАВА(?:\s+\d+)?|ПРИЛОЖЕНИЕ(?:\s+\d+)?)\b", s, re.I) and len(s) <= 95:
+            # Build chapter title from this line + up to 2 heading lines (uppercase OR short title lines before numbered point)
             title_parts = [s]
+            is_bare_chapter = bool(re.fullmatch(r"ГЛАВА\s+\d+\.?", s, re.I))
             for k in range(i + 1, min(i + 4, len(lines))):
                 nxt = lines[k].strip()
                 if not nxt:
                     continue
-                if re.match(r"^\d+[\.\)]\s", nxt) or len(nxt) > 95:
+                if nxt.startswith("|") or re.match(r"^\d+[\.\)]\s", nxt) or len(nxt) > 110:
                     break
                 if nxt == nxt.upper() and any(ch.isalpha() for ch in nxt):
                     title_parts.append(nxt)
+                elif is_bare_chapter and len(title_parts) == 1 and not nxt.endswith(";"):
+                    title_parts.append(nxt)
+                    break
                 else:
                     break
             markers.append((i, " ".join(title_parts)))
@@ -805,6 +838,21 @@ def build_database():
                     "title": clean_title or "Раздел",
                     "content": clean_content,
                 })
+        # Clean bloated decree preambles (e.g. Decree № 50 where 14 KB of repealed old protocol tables sit before УТВЕРЖДЕНО / ГЛАВА 1)
+        if len(cleaned_sections) >= 2:
+            s0 = cleaned_sections[0]
+            if s0["title"].lower().startswith("общие") and len(s0["content"]) > 3500:
+                c0 = s0["content"]
+                utv_matches = list(re.finditer(r"(?m)^\s*УТВЕРЖДЕНО\b", c0))
+                if utv_matches:
+                    tail = c0[utv_matches[-1].start():].strip()
+                    if 40 <= len(tail) <= 2500:
+                        s0["content"] = tail
+                elif re.search(r"признать утративш|внести изменени", c0, re.I):
+                    # Keep only the clean opening decree citation lines
+                    head_lines = [l for l in c0.splitlines() if l.strip()][:12]
+                    s0["content"] = "\n".join(head_lines).strip()
+
         doc["sections"] = build_hierarchical_sections(cleaned_sections)
 
         main_cat = resolve_primary_category(doc)
@@ -897,7 +945,7 @@ def build_database():
     """)
 
     meta = {
-        "schema_version": "4",
+        "schema_version": "5",
         "built_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "protocol_count": str(len(docs)),
         "section_count": str(total_sections),

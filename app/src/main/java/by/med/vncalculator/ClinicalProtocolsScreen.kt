@@ -120,14 +120,13 @@ private fun formatSectionIntoBlocks(rawContent: String, sectionTitle: String = "
     fun flushBuf() {
         val s = buf.toString().trim()
         if (s.isNotEmpty()) {
-            val isAllCapsShort = s.length in 6..90 && s == s.uppercase() && s.any { it.isLetter() } && !s.endsWith(".") && !s.endsWith(";")
             val kind = when {
+                s.all { it == '_' || it == '-' || it == '—' } && s.length >= 3 -> BlockKind.DIVIDER
                 NOTE_CALLOUT_REGEX.containsMatchIn(s) -> BlockKind.NOTE_CALLOUT
                 TABLE_OR_NOTE_REGEX.containsMatchIn(s) && s.length < 140 -> BlockKind.SUBHEADER
-                isAllCapsShort -> BlockKind.SUBHEADER
                 NUMBERED_ITEM_REGEX.containsMatchIn(s) -> BlockKind.NUMBERED_POINT
                 SUB_ITEM_REGEX.containsMatchIn(s) -> BlockKind.BULLET_POINT
-                s.endsWith(":") && s.length <= 110 && !s.contains(". ") -> BlockKind.LIST_HEADER
+                s.endsWith(":") && s.length <= 105 && !s.contains(". ") -> BlockKind.LIST_HEADER
                 else -> BlockKind.BODY
             }
             blocks.add(FormattedBlock(kind, s))
@@ -150,12 +149,16 @@ private fun formatSectionIntoBlocks(rawContent: String, sectionTitle: String = "
             flushTable()
         }
 
-        val isAllCapsHeader = line.length in 6..90 && line == line.uppercase() && line.any { it.isLetter() } && !line.endsWith(".") && !line.endsWith(";")
+        if (line.all { it == '_' || it == '-' || it == '—' } && line.length >= 3) {
+            flushBuf()
+            blocks.add(FormattedBlock(BlockKind.DIVIDER, ""))
+            continue
+        }
+
         val startsNewBlock = NUMBERED_ITEM_REGEX.containsMatchIn(line) ||
             SUB_ITEM_REGEX.containsMatchIn(line) ||
             NOTE_CALLOUT_REGEX.containsMatchIn(line) ||
             TABLE_OR_NOTE_REGEX.containsMatchIn(line) ||
-            isAllCapsHeader ||
             (lastLineEndedSentence && buf.length >= 160 && line.firstOrNull()?.isUpperCase() == true)
 
         if (startsNewBlock) {
@@ -205,6 +208,7 @@ private enum class BlockKind {
     NUMBERED_POINT,
     BULLET_POINT,
     TABLE,
+    DIVIDER,
     BODY
 }
 
@@ -1526,7 +1530,12 @@ private fun ClinicalProtocolReaderView(
 
                                 is ReaderRowItem.SectionBlock -> {
                                     val accent = MaterialTheme.colorScheme.primary
-                                    if (row.block.kind == BlockKind.TABLE) {
+                                    if (row.block.kind == BlockKind.DIVIDER) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(vertical = 4.dp, horizontal = 4.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                        )
+                                    } else if (row.block.kind == BlockKind.TABLE) {
                                         ProtocolMarkdownTable(
                                             rawTable = row.block.text,
                                             inDocQuery = inDocQuery,
@@ -1621,7 +1630,7 @@ private fun ClinicalProtocolReaderView(
                                                         .padding(start = 16.dp, end = 4.dp)
                                                 )
                                             }
-                                            BlockKind.TABLE, BlockKind.BODY -> {
+                                            BlockKind.TABLE, BlockKind.DIVIDER, BlockKind.BODY -> {
                                                 Text(
                                                     text = displayText,
                                                     style = MaterialTheme.typography.bodyMedium.copy(
