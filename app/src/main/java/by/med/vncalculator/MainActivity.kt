@@ -330,7 +330,7 @@ fun VnMainScreen() {
                                     text = updateInfo.releaseNotes,
                                     modifier = Modifier
                                         .padding(12.dp)
-                                        .heightIn(max = 220.dp)
+                                        .heightIn(max = 320.dp)
                                         .verticalScroll(rememberScrollState()),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -385,12 +385,21 @@ fun VnMainScreen() {
                         color = MaterialTheme.colorScheme.primary
                     )
                     if (updateInfo.releaseNotes.isNotBlank()) {
-                        Text(
-                            text = updateInfo.releaseNotes,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 8,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = updateInfo.releaseNotes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .padding(10.dp)
+                                    .heightIn(max = 320.dp)
+                                    .verticalScroll(rememberScrollState())
+                            )
+                        }
                     } else if (updateInfo.releaseName.isNotBlank() && updateInfo.releaseName != updateInfo.latestVersion) {
                         Text(
                             text = updateInfo.releaseName,
