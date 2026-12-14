@@ -1183,7 +1183,7 @@ def build_database():
     """)
 
     meta = {
-        "schema_version": "9",
+        "schema_version": "10",
         "built_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "protocol_count": str(len(docs)),
         "section_count": str(total_sections),

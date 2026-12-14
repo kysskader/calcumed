@@ -2,35 +2,64 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <!-- Adaptive-icon safe zone transform (centered, ~66% scale so nothing clips in circle/squircle masks) -->
     <group
-        android:pivotX="54"
-        android:pivotY="54"
-        android:scaleX="0.85"
-        android:scaleY="0.85"
-        android:translateX="0"
-        android:translateY="0">
-
-        <!-- Кольца крепления календаря -->
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="0.88"
+        android:scaleY="0.88">
+        <!-- Calendar body -->
         <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M36,24h6v10h-6zM66,24h6v10h-6z" />
-
-        <!-- Шапка календаря -->
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M312,256 h400 a88,88 0 0 1 88,88 v376 a88,88 0 0 1 -88,88 h-400 a88,88 0 0 1 -88,-88 v-376 a88,88 0 0 1 88,-88 z"/>
+        <!-- Top teal header band -->
         <path
-            android:fillColor="#B9F6E8"
-            android:pathData="M32,30h44c2.2,0 4,1.8 4,4v12H28V34c0,-2.2 1.8,-4 4,-4z" />
-
-        <!-- Основная белая часть календаря -->
+            android:fillColor="#FF14B8A6"
+            android:pathData="M312,256 h400 a88,88 0 0 1 88,88 v68 h-576 v-68 a88,88 0 0 1 88,-88 z"/>
+        <!-- Left calendar ring -->
         <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M28,46h52v28c0,2.2 -1.8,4 -4,4H32c-2.2,0 -4,-1.8 -4,-4V46z" />
-
-        <!-- Маленький крестик внизу справа -->
+            android:fillColor="#FFE6F4F1"
+            android:pathData="M371,196 a23,23 0 0 1 23,23 v68 a23,23 0 0 1 -46,0 v-68 a23,23 0 0 1 23,-23 z"/>
+        <!-- Right calendar ring -->
         <path
-            android:fillColor="#064E3B"
-            android:pathData="M66,66h4v3h3v4h-3v3h-4v-3h-3v-4h3z" />
+            android:fillColor="#FFE6F4F1"
+            android:pathData="M653,196 a23,23 0 0 1 23,23 v68 a23,23 0 0 1 -46,0 v-68 a23,23 0 0 1 23,-23 z"/>
+        <!-- Medical cross (vertical bar) -->
+        <path
+            android:fillColor="#FF225796"
+            android:pathData="M378,476 h14 a20,20 0 0 1 20,20 v128 a20,20 0 0 1 -20,20 h-14 a20,20 0 0 1 -20,-20 v-128 a20,20 0 0 1 20,-20 z"/>
+        <!-- Medical cross (horizontal bar) -->
+        <path
+            android:fillColor="#FF225796"
+            android:pathData="M321,533 h128 a20,20 0 0 1 20,20 v14 a20,20 0 0 1 -20,20 h-128 a20,20 0 0 1 -20,-20 v-14 a20,20 0 0 1 20,-20 z"/>
+        <!-- Calendar day tiles (3 light blue + 1 teal equals) -->
+        <path
+            android:fillColor="#FFDCE9F7"
+            android:pathData="M548,476 h40 a22,22 0 0 1 22,22 v30 a22,22 0 0 1 -22,22 h-40 a22,22 0 0 1 -22,-22 v-30 a22,22 0 0 1 22,-22 z"/>
+        <path
+            android:fillColor="#FFDCE9F7"
+            android:pathData="M656,476 h40 a22,22 0 0 1 22,22 v30 a22,22 0 0 1 -22,22 h-40 a22,22 0 0 1 -22,-22 v-30 a22,22 0 0 1 22,-22 z"/>
+        <path
+            android:fillColor="#FFDCE9F7"
+            android:pathData="M548,570 h40 a22,22 0 0 1 22,22 v30 a22,22 0 0 1 -22,22 h-40 a22,22 0 0 1 -22,-22 v-30 a22,22 0 0 1 22,-22 z"/>
+        <path
+            android:fillColor="#FF14B8A6"
+            android:pathData="M656,570 h40 a22,22 0 0 1 22,22 v30 a22,22 0 0 1 -22,22 h-40 a22,22 0 0 1 -22,-22 v-30 a22,22 0 0 1 22,-22 z"/>
+        <!-- Equals (=) inside teal day tile -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M660,592 h32 a6,6 0 0 1 0,12 h-32 a6,6 0 0 1 0,-12 z"/>
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M660,614 h32 a6,6 0 0 1 0,12 h-32 a6,6 0 0 1 0,-12 z"/>
+        <!-- Bottom period progress bar (background + active segment) -->
+        <path
+            android:fillColor="#FFE9F2FA"
+            android:pathData="M319,692 h381 a18,18 0 0 1 0,36 h-381 a18,18 0 0 1 0,-36 z"/>
+        <path
+            android:fillColor="#FF225796"
+            android:pathData="M319,692 h212 a18,18 0 0 1 0,36 h-212 a18,18 0 0 1 0,-36 z"/>
     </group>
 </vector>
