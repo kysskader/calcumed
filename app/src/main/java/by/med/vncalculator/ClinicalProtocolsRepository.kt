@@ -2,8 +2,11 @@ package by.med.vncalculator
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import java.io.BufferedInputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.util.zip.GZIPInputStream
 import kotlin.math.min
 
@@ -149,10 +152,21 @@ class ClinicalProtocolsRepository(private val context: Context) {
         if (needExtract) {
             dbFile.parentFile?.mkdirs()
             val tmpFile = File(dbFile.parentFile, "$DB_FILE_NAME.tmp")
-            context.assets.open(ASSET_GZ_NAME).use { raw ->
-                GZIPInputStream(raw, 65536).use { gz ->
+            val assetStream: InputStream = try {
+                context.assets.open(DB_FILE_NAME)
+            } catch (_: FileNotFoundException) {
+                context.assets.open(ASSET_GZ_NAME)
+            }
+            BufferedInputStream(assetStream, 65536).use { buffered ->
+                buffered.mark(2)
+                val b0 = buffered.read()
+                val b1 = buffered.read()
+                buffered.reset()
+                val isGzip = (b0 == 0x1F && b1 == 0x8B)
+                val source: InputStream = if (isGzip) GZIPInputStream(buffered, 65536) else buffered
+                source.use { input ->
                     FileOutputStream(tmpFile).use { out ->
-                        gz.copyTo(out, 65536)
+                        input.copyTo(out, 65536)
                     }
                 }
             }
