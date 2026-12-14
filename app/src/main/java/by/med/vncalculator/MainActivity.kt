@@ -157,30 +157,9 @@ fun VnAppTheme(content: @Composable () -> Unit) {
     val scaledDensity = remember(baseDensity, uiScale) {
         Density(density = baseDensity.density, fontScale = baseDensity.fontScale * uiScale)
     }
-    val chosenFont = AppSettings.appFontFamily.fontFamily
-    val appTypography = remember(chosenFont) {
-        val base = Typography()
-        Typography(
-            displayLarge = base.displayLarge.copy(fontFamily = chosenFont),
-            displayMedium = base.displayMedium.copy(fontFamily = chosenFont),
-            displaySmall = base.displaySmall.copy(fontFamily = chosenFont),
-            headlineLarge = base.headlineLarge.copy(fontFamily = chosenFont),
-            headlineMedium = base.headlineMedium.copy(fontFamily = chosenFont),
-            headlineSmall = base.headlineSmall.copy(fontFamily = chosenFont),
-            titleLarge = base.titleLarge.copy(fontFamily = chosenFont),
-            titleMedium = base.titleMedium.copy(fontFamily = chosenFont),
-            titleSmall = base.titleSmall.copy(fontFamily = chosenFont),
-            bodyLarge = base.bodyLarge.copy(fontFamily = chosenFont),
-            bodyMedium = base.bodyMedium.copy(fontFamily = chosenFont),
-            bodySmall = base.bodySmall.copy(fontFamily = chosenFont),
-            labelLarge = base.labelLarge.copy(fontFamily = chosenFont),
-            labelMedium = base.labelMedium.copy(fontFamily = chosenFont),
-            labelSmall = base.labelSmall.copy(fontFamily = chosenFont)
-        )
-    }
 
     CompositionLocalProvider(LocalDensity provides scaledDensity) {
-        MaterialTheme(colorScheme = colorScheme, typography = appTypography, content = content)
+        MaterialTheme(colorScheme = colorScheme, content = content)
     }
 }
 

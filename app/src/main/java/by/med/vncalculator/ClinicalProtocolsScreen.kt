@@ -36,7 +36,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,6 +76,22 @@ private val TABLE_OR_NOTE_REGEX = Regex("^(Таблица\\s+\\d+|Приложе
 private val TRAILING_ABBR_REGEX = Regex("(?:^|\\s)(г|гг|др|т\\.д|т\\.п|см|им|ст|мл|мг|мкг|кг|сут|мин|ч|табл|капс|п|пп|рис|табл|утв|ред|доп|введ|р-р|в/в|в/м)\\.$", RegexOption.IGNORE_CASE)
 private val SHORT_COLON_LABEL_REGEX = Regex("^((?:\\d{1,3}\\.(?:\\d{1,2}\\.)?\\s+)?[А-ЯЁA-Z][^:;,.\\n]{2,36}:)\\s+")
 private val MD_TABLE_SEP_CELL_REGEX = Regex("^:?-{2,}:?$")
+
+// МНН и характерные фармакологические суффиксы лекарственных препаратов для выделения курсивом
+private val DRUG_ITALIC_REGEX = Regex(
+    "(?<![А-Яа-яЁёA-Za-z])(?:" +
+        "[а-яё]{3,}(?:циллин|мицин|флоксацин|коназол|пенем|бактам|спорин|празол|сартан|статин|прил|олол|дипин|парин|ксабан|тидин|сетрон|триптан|зепам|филлин|глифлозин|глиптин|глутид|золон|метазон|коксиб|фенак|профен|каин|маб|ниб|вир)[а-яё]{0,3}|" +
+        "пропофол|фентанил|морфин|тримеперидин|трамадол|кеторолак|парацетамол|метамизол|аспирин|ацетилсалицилов[а-яё]+|варфарин|гепарин|фондапаринукс|клопидогрел|тикагрелор|прасугрел|" +
+        "метронидазол|доксициклин|цефтриаксон|цефотаксим|цефтазидим|цефепим|цефазолин|цефуроксим|амикацин|гентамицин|ванкомицин|линезолид|колистин|рифампицин|изониазид|этамбутол|пиразинамид|" +
+        "метформин|инсулин|левотироксин|тиамазол|метотрексат|лефлуномид|сульфасалазин|гидроксихлорохин|азатиоприн|микофенолат|такролимус|пимекролимус|кальципотриол|ацитретин|" +
+        "будесонид|флутиказон|беклометазон|сальбутамол|фенотерол|формотерол|салметерол|ипратропи[а-яё]+|тиотропи[а-яё]+|монтелукаст|амброксол|ацетилцистеин|" +
+        "адреналин|эпинефрин|норадреналин|норэпинефрин|добутамин|допамин|атропин|амиодарон|дигоксин|верапамил|дилтиазем|нитроглицерин|изосорбид|фуросемид|торасемид|спиронолактон|эплеренон|индапамид|гидрохлоротиазид|" +
+        "дифенгидрамин|хлоропирамин|цетиризин|лоратадин|дезлоратадин|фексофенадин|фамотидин|метоклопрамид|домперидон|лоперамид|месалазин|урсодезоксихолев[а-яё]+|" +
+        "гидрокортизон|клобетазол|мометазон|метилпреднизолон|дексаметазон|преднизолон|циклофосфамид|цисплатин|карбоплатин|оксалиплатин|паклитаксел|доцетаксел|доксорубицин|фторурацил|капецитабин|гемцитабин|" +
+        "габапентин|прегабалин|карбамазепин|вальпро[а-яё]+|ламотриджин|леветирацетам|топирамат|леводопа|сертралин|флуоксетин|эсциталопрам|венлафаксин|дулоксетин|амитриптилин|галоперидол|рисперидон|оланзапин|кветиапин" +
+        ")[а-яё]{0,3}(?![А-Яа-яЁёA-Za-z])",
+    RegexOption.IGNORE_CASE
+)
 
 private fun normalizeHeadingForCompare(s: String): String =
     s.lowercase().replace('ё', 'е').replace(Regex("[^а-яa-z0-9]+"), " ").trim()
@@ -151,6 +170,22 @@ private fun formatSectionIntoBlocks(rawContent: String, sectionTitle: String = "
             flushTable()
         }
 
+        if (line.startsWith("[STEP]")) {
+            flushTable()
+            flushBuf()
+            val stepBody = line.removePrefix("[STEP]").trim()
+            if (stepBody.isNotEmpty()) {
+                blocks.add(FormattedBlock(BlockKind.FLOW_STEP, stepBody))
+            }
+            continue
+        }
+        if (line == "[ARROW]") {
+            flushTable()
+            flushBuf()
+            blocks.add(FormattedBlock(BlockKind.FLOW_ARROW, "↓"))
+            continue
+        }
+
         if (line.all { it == '_' || it == '-' || it == '—' } && line.length >= 3) {
             flushBuf()
             blocks.add(FormattedBlock(BlockKind.DIVIDER, ""))
@@ -209,6 +244,8 @@ private enum class BlockKind {
     LIST_HEADER,
     NUMBERED_POINT,
     BULLET_POINT,
+    FLOW_STEP,
+    FLOW_ARROW,
     TABLE,
     DIVIDER,
     BODY
@@ -283,6 +320,15 @@ private fun buildFormattedAnnotatedText(
         ICD_INLINE_REGEX.findAll(text).forEach { m ->
             addStyle(
                 SpanStyle(color = accentColor, fontWeight = FontWeight.SemiBold),
+                start = m.range.first,
+                end = m.range.last + 1
+            )
+        }
+
+        // 2б. Выделение лекарственных препаратов (МНН) курсивом
+        DRUG_ITALIC_REGEX.findAll(text).forEach { m ->
+            addStyle(
+                SpanStyle(fontStyle = FontStyle.Italic),
                 start = m.range.first,
                 end = m.range.last + 1
             )
@@ -1577,16 +1623,68 @@ private fun ClinicalProtocolReaderView(
 
                                 is ReaderRowItem.SectionBlock -> {
                                     val accent = MaterialTheme.colorScheme.primary
+                                    val protoFont = AppSettings.appFontFamily.fontFamily
                                     if (row.block.kind == BlockKind.DIVIDER) {
                                         HorizontalDivider(
                                             modifier = Modifier.padding(vertical = 4.dp, horizontal = 4.dp),
                                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                                         )
+                                    } else if (row.block.kind == BlockKind.FLOW_ARROW) {
+                                        Text(
+                                            text = "↓",
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 18.sp * cardScale
+                                            ),
+                                            color = accent,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    } else if (row.block.kind == BlockKind.FLOW_STEP) {
+                                        val stepLines = remember(row.block.text) {
+                                            row.block.text.split(" || ").map { it.trim() }.filter { it.isNotEmpty() }
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.surface,
+                                            tonalElevation = 1.dp,
+                                            border = BorderStroke(1.2.dp, accent.copy(alpha = 0.45f)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 4.dp)
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                stepLines.forEach { sLine ->
+                                                    val lineDisplay = remember(sLine, inDocQuery, accent, hlBg, hlFg) {
+                                                        buildFormattedAnnotatedText(
+                                                            FormattedBlock(BlockKind.BODY, sLine),
+                                                            inDocQuery,
+                                                            accent,
+                                                            hlBg,
+                                                            hlFg
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = lineDisplay,
+                                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                                            fontFamily = protoFont,
+                                                            fontSize = 13.5.sp * cardScale,
+                                                            lineHeight = 20.sp * cardScale
+                                                        ),
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                            }
+                                        }
                                     } else if (row.block.kind == BlockKind.TABLE) {
                                         ProtocolMarkdownTable(
                                             rawTable = row.block.text,
                                             inDocQuery = inDocQuery,
                                             cardScale = cardScale,
+                                            protoFont = protoFont,
                                             accentColor = accent,
                                             highlightBg = hlBg,
                                             highlightFg = hlFg
@@ -1608,6 +1706,7 @@ private fun ClinicalProtocolReaderView(
                                                     Text(
                                                         text = displayText,
                                                         style = MaterialTheme.typography.titleSmall.copy(
+                                                            fontFamily = protoFont,
                                                             fontSize = 13.5.sp * cardScale,
                                                             lineHeight = 19.sp * cardScale,
                                                             fontWeight = FontWeight.SemiBold
@@ -1629,6 +1728,7 @@ private fun ClinicalProtocolReaderView(
                                                     Text(
                                                         text = displayText,
                                                         style = MaterialTheme.typography.bodyMedium.copy(
+                                                            fontFamily = protoFont,
                                                             fontSize = 13.sp * cardScale,
                                                             lineHeight = 19.5.sp * cardScale
                                                         ),
@@ -1641,6 +1741,7 @@ private fun ClinicalProtocolReaderView(
                                                 Text(
                                                     text = displayText,
                                                     style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontFamily = protoFont,
                                                         fontSize = 13.5.sp * cardScale,
                                                         lineHeight = 20.sp * cardScale,
                                                         fontWeight = FontWeight.SemiBold
@@ -1655,6 +1756,7 @@ private fun ClinicalProtocolReaderView(
                                                 Text(
                                                     text = displayText,
                                                     style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontFamily = protoFont,
                                                         fontSize = 13.5.sp * cardScale,
                                                         lineHeight = 20.5.sp * cardScale
                                                     ),
@@ -1668,6 +1770,7 @@ private fun ClinicalProtocolReaderView(
                                                 Text(
                                                     text = displayText,
                                                     style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontFamily = protoFont,
                                                         fontSize = 13.5.sp * cardScale,
                                                         lineHeight = 20.sp * cardScale
                                                     ),
@@ -1677,10 +1780,11 @@ private fun ClinicalProtocolReaderView(
                                                         .padding(start = 16.dp, end = 4.dp)
                                                 )
                                             }
-                                            BlockKind.TABLE, BlockKind.DIVIDER, BlockKind.BODY -> {
+                                            BlockKind.TABLE, BlockKind.DIVIDER, BlockKind.FLOW_STEP, BlockKind.FLOW_ARROW, BlockKind.BODY -> {
                                                 Text(
                                                     text = displayText,
                                                     style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontFamily = protoFont,
                                                         fontSize = 13.5.sp * cardScale,
                                                         lineHeight = 20.5.sp * cardScale
                                                     ),
@@ -1864,6 +1968,7 @@ private fun ProtocolMarkdownTable(
     rawTable: String,
     inDocQuery: String,
     cardScale: Float,
+    protoFont: FontFamily,
     accentColor: Color,
     highlightBg: Color,
     highlightFg: Color
@@ -1948,6 +2053,7 @@ private fun ProtocolMarkdownTable(
                                     Text(
                                         text = cellDisplay,
                                         style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = protoFont,
                                             fontSize = (if (isHeader) 12.2f else 12.5f).sp * cardScale,
                                             lineHeight = 17.5.sp * cardScale,
                                             fontWeight = if (isHeader) FontWeight.SemiBold else FontWeight.Normal

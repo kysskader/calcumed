@@ -278,7 +278,7 @@ fun SettingsDrawerContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Шрифт текста", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text("Шрифт клинических протоколов", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             Text(
                                 text = AppSettings.appFontFamily.title,
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppSettings.appFontFamily.fontFamily),

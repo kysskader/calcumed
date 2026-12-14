@@ -77,6 +77,75 @@ _RE_PRAVO_FOOTER = re.compile(r"^\s*Национальный правовой И
 _RE_LONG_UNDERSCORES = re.compile(r"_{10,}")
 _RE_ICD_EXTRACT = re.compile(r"\b([A-Z]\d{2}(?:\.\d{1,2})?)\b")
 _RE_DUP_WORD = re.compile(r"\b([А-Яа-яЁё]{3,})\s+\1\b", re.I)
+_RE_BOX_TOP = re.compile(r"^\s*[┌╔][─═┬╦┴╩┼╬]+[┐╗]\s*$")
+_RE_BOX_BOT = re.compile(r"^\s*[└╚][─═┬╦┴╩┼╬]+[┘╝]\s*$")
+_RE_BOX_MID = re.compile(r"^\s*[├╠][─═┬╦┴╩┼╬]+[┤╣]\s*$")
+_RE_BOX_ARROW = re.compile(r"^\s*(?:[│|]\s*(?:\\/|V|v|▼|↓)?|(?:\\/|V|▼|↓)|[-─]+>|<[-─]+)\s*$")
+
+def _convert_box_flowcharts(text: str) -> str:
+    """Convert Unicode box-drawing ASCII flowcharts (e.g. Emergency Medicine Order 1030) into clean [STEP] cards and [ARROW] markers."""
+    if "┌" not in text and "└" not in text:
+        return text
+    lines = text.splitlines()
+    out = []
+    in_box = False
+    box_lines = []
+
+    def flush_box():
+        nonlocal box_lines
+        cleaned = [ln.strip() for ln in box_lines if ln.strip()]
+        if cleaned:
+            # Join wrapped prose inside box, preserving numbered/sub-item lines
+            merged = []
+            for cl in cleaned:
+                if re.match(r"^(?:\d+[\.\)]|[а-я]\)|[-–—•])", cl) or cl.endswith(":") or not merged:
+                    merged.append(cl)
+                elif merged[-1].endswith((";", ":", ".")):
+                    merged.append(cl)
+                else:
+                    merged[-1] = merged[-1] + " " + cl
+            out.append("[STEP] " + " || ".join(merged))
+        box_lines = []
+
+    for raw in lines:
+        s = raw.strip()
+        if _RE_BOX_TOP.match(s):
+            if in_box:
+                flush_box()
+            in_box = True
+            box_lines = []
+            continue
+        if _RE_BOX_BOT.match(s):
+            if in_box:
+                flush_box()
+                in_box = False
+            continue
+        if _RE_BOX_MID.match(s):
+            if in_box:
+                flush_box()
+            continue
+        if in_box:
+            # Strip box side borders │ and clean inner text
+            inner = re.sub(r"[│┌┐└┘├┤┬┴┼─═]+", " ", s).strip()
+            if inner:
+                box_lines.append(inner)
+            continue
+        # Outside box: turn vertical connector arrows (│ / \/ / V) into clean [ARROW]
+        if _RE_BOX_ARROW.match(s):
+            if out and out[-1] != "[ARROW]" and out[-1].startswith("[STEP]"):
+                out.append("[ARROW]")
+            continue
+        # Strip stray box characters on non-box lines
+        if any(c in s for c in "┌┐└┘├┤┬┴┼─│"):
+            cleaned_s = re.sub(r"[┌┐└┘├┤┬┴┼─│]+", " ", s).strip()
+            if cleaned_s:
+                out.append(cleaned_s)
+        else:
+            out.append(raw)
+
+    if in_box:
+        flush_box()
+    return "\n".join(out)
 _RE_COVER_GARBLE = re.compile(r"(?:«_\{?\}?f_»|U'_w|ЗА\s+ГАД\s+/|Mr-r\s+№|^\s*\.[A-Za-z]_\.\s*$)")
 _RE_BEL_LETTERHEAD = re.compile(r"^\s*(?:МІНІСТЭРСТВА|МППСТЭРСТВА|АХО\s*ВЫ\s+ЗДАРО[УЎ]Я|РЭСПУБЛ[ІIЖ]К[ІI1]?\s*БЕЛАРУСЬ|ПАСТАНОВА|ЗАГАД|г\.\s*М[іi]нск)\s*$", re.I)
 _RE_RUS_LETTERHEAD = re.compile(r"^\s*(?:МИНИСТЕРСТВО|ЗДРАВООХРАНЕНИЯ|РЕСПУБЛИ\s*КИ\s+БЕЛАРУСЬ|ПОСТАНОВЛЕНИЕ|ПРИКАЗ)\s*$", re.I)
@@ -149,6 +218,7 @@ def clean_protocol_text(text: str) -> str:
         return ""
     text = text.translate(_PUA_TRANS)
     text = _RE_CTRL_AND_RESIDUAL_PUA.sub("", text)
+    text = _convert_box_flowcharts(text)
     text = _RE_LONG_UNDERSCORES.sub("_____", text)
     text = _fix_hyphenations(text)
 
@@ -167,6 +237,9 @@ def clean_protocol_text(text: str) -> str:
             continue
         if _RE_BEL_LETTERHEAD.match(line):
             continue
+        # Remove isolated standalone '+' lines from broken PDF math formulas (e.g. ASDAS)
+        if line.strip() == "+":
+            continue
         # Remove isolated standalone page numbers (surrounded by blank lines or at boundaries)
         if _RE_PAGE_NUM_LINE.match(line):
             prev_blank = (idx == 0) or (lines[idx - 1].strip() == "")
@@ -175,7 +248,9 @@ def clean_protocol_text(text: str) -> str:
                 continue
         # Clean extra horizontal spaces and consecutive duplicate words
         cleaned_line = re.sub(r"[ \t]{2,}", " ", line.rstrip())
-        if not cleaned_line.lstrip().startswith("|"):
+        # Normalize formula multiplication ' 0,07 x ' -> ' 0,07 × '
+        cleaned_line = re.sub(r"(?<=\d)\s+[xх]\s+(?=[А-ЯЁA-Z])", " × ", cleaned_line)
+        if not cleaned_line.lstrip().startswith(("|", "[STEP]", "[ARROW]")):
             cleaned_line = _RE_DUP_WORD.sub(r"\1", cleaned_line)
             # Skip consecutive verbatim duplicate non-empty lines (repeated PDF page headers)
             norm_l = cleaned_line.strip().lower()
@@ -343,6 +418,28 @@ def build_hierarchical_sections(cleaned_sections):
         content = sec["content"]
         level = sec.get("level", 1)
         t_low = title.lower()
+
+        # Add helpful note for graphic-only diagram/algorithm appendices that had no text layer in the PDF
+        if t_low.startswith("приложение") and 20 <= len(content) <= 260 and re.search(r"алгоритм|схем[аы]|рисунок|график", content, re.I):
+            content = content.rstrip() + "\n\nПримечание: графическая схема-алгоритм из оригинала PDF доступна по кнопке «Открыть на сайте МЗ РБ» вверху протокола."
+
+        # Split large Algorithm chapters (e.g. Emergency Medicine Order 1030) by 'Алгоритм N ...' into clean L2 TOC entries
+        if level == 1 and len(content) > 10000 and content.count("Алгоритм ") >= 3:
+            alg_lines = content.splitlines()
+            alg_hits = []
+            for a_idx, a_line in enumerate(alg_lines):
+                am = re.match(r"^(Алгоритм\s+\d+\.?\s*[^\n]{0,120})$", a_line.strip())
+                if am and not a_line.strip().startswith(("|", "[STEP]")):
+                    alg_hits.append((a_idx, am.group(1).strip().rstrip(".")))
+            if len(alg_hits) >= 3:
+                intro = "\n".join(alg_lines[:alg_hits[0][0]]).strip()
+                result.append({"order": len(result), "level": 1, "title": title, "content": intro})
+                for h_i, (s_idx, a_lbl) in enumerate(alg_hits):
+                    e_idx = alg_hits[h_i + 1][0] if h_i + 1 < len(alg_hits) else len(alg_lines)
+                    chunk = "\n".join(alg_lines[s_idx + 1:e_idx]).strip()
+                    if chunk:
+                        result.append({"order": len(result), "level": 2, "title": a_lbl, "content": chunk})
+                continue
 
         # Don't subdivide short sections or preamble/appendix tables
         if level != 1 or len(content) < 1100 or t_low.startswith(("общие положения и реквизиты", "общие сведения", "приложение", "таблица")):
@@ -982,7 +1079,7 @@ def build_database():
     """)
 
     meta = {
-        "schema_version": "6",
+        "schema_version": "7",
         "built_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "protocol_count": str(len(docs)),
         "section_count": str(total_sections),
