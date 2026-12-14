@@ -82,7 +82,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private const val APP_CHANNEL_URL = DEFAULT_APP_TELEGRAM_URL
-private const val APP_VERSION_NAME = "2.0"
+private const val APP_VERSION_NAME = "2.1-test"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -200,6 +200,7 @@ fun VnMainScreen() {
     val doseCalcState = remember { DoseCalculatorUiState(VnCalculatorEngine.antibioticsDb?.drugs?.firstOrNull()) }
     val dispensary173State = remember { Dispensary173UiState() }
     val vteUiState = remember { VteUiState() }
+    val clinicalProtocolsState = remember { ClinicalProtocolsUiState() }
 
     var startupUpdateAvailable by remember {
         mutableStateOf(AppUpdater.getCachedMandatoryUpdate(context, APP_VERSION_NAME, APP_CHANNEL_URL))
@@ -249,6 +250,9 @@ fun VnMainScreen() {
             currentSection == AppSection.ONCO_389 && searchOncoQuery.isNotBlank() -> searchOncoQuery = ""
             currentSection == AppSection.ANTIBIOTICS && searchAbxQuery.isNotBlank() -> searchAbxQuery = ""
             currentSection == AppSection.VTE_ANTICOAG && vteAnticoagMode == VteSubMode.PERIOP && vteUiState.periopSearch.isNotBlank() -> vteUiState.periopSearch = ""
+            currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.openedProtocol != null -> clinicalProtocolsState.openedProtocol = null
+            currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.searchQuery.isNotBlank() -> clinicalProtocolsState.searchQuery = ""
+            currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.selectedSpecialty != null -> clinicalProtocolsState.selectedSpecialty = null
             currentSection != startSection -> currentSection = startSection
             else -> (context as? ComponentActivity)?.finish()
         }
@@ -262,7 +266,8 @@ fun VnMainScreen() {
             (currentSection == AppSection.ORDER_1201 && search1201Query.isNotBlank()) ||
             (currentSection == AppSection.ONCO_389 && searchOncoQuery.isNotBlank()) ||
             (currentSection == AppSection.ANTIBIOTICS && searchAbxQuery.isNotBlank()) ||
-            (currentSection == AppSection.VTE_ANTICOAG && vteAnticoagMode == VteSubMode.PERIOP && vteUiState.periopSearch.isNotBlank())
+            (currentSection == AppSection.VTE_ANTICOAG && vteAnticoagMode == VteSubMode.PERIOP && vteUiState.periopSearch.isNotBlank()) ||
+            (currentSection == AppSection.CLINICAL_PROTOCOLS && (clinicalProtocolsState.openedProtocol != null || clinicalProtocolsState.searchQuery.isNotBlank() || clinicalProtocolsState.selectedSpecialty != null))
     )
 
     BackHandler(enabled = showAboutPage || isPanelExpanded || drawerState.isOpen || hasSmartBackAction) {
@@ -597,6 +602,7 @@ fun VnMainScreen() {
                                         AppSection.DOSE_CALC -> "Калькулятор СКФ и доз"
                                         AppSection.VTE_SCALES -> "Шкалы ВТЭО и риски"
                                         AppSection.VTE_ANTICOAG -> "Антикоагулянты и мост"
+                                        AppSection.CLINICAL_PROTOCOLS -> "Клинические протоколы"
                                     },
                                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
@@ -623,6 +629,7 @@ fun VnMainScreen() {
                                         VteSubMode.PERIOP -> "Периоперационная отмена и мост-терапия • № 17, № 55, № 57"
                                         else -> "Расчёт доз НМГ и ПОАК с учётом СКФ • Постановление № 17"
                                     }
+                                    AppSection.CLINICAL_PROTOCOLS -> "МЗ РБ • по специальностям • ${clinicalProtocolsState.totalProtocolCount}"
                                 }
                                 if (subtitleText.isNotBlank()) {
                                     Text(
@@ -668,6 +675,7 @@ fun VnMainScreen() {
                             doseCalcState = doseCalcState,
                             dispensary173State = dispensary173State,
                             vteUiState = vteUiState,
+                            clinicalProtocolsState = clinicalProtocolsState,
                             abxSubMode = abxSubMode,
                             onAbxSubModeChange = { abxSubMode = it },
                             vteAnticoagMode = vteAnticoagMode,
@@ -1460,6 +1468,7 @@ private fun SectionIcon(section: AppSection, selected: Boolean) {
         AppSection.DOSE_CALC -> R.drawable.ic_sec_dose_calc
         AppSection.VTE_SCALES -> R.drawable.ic_sec_vte_scales
         AppSection.VTE_ANTICOAG -> R.drawable.ic_sec_vte_anticoag
+        AppSection.CLINICAL_PROTOCOLS -> R.drawable.ic_sec_clinical_protocols
     }
     Icon(
         painter = painterResource(id = iconRes),
@@ -1476,6 +1485,7 @@ private fun SectionContent(
     doseCalcState: DoseCalculatorUiState,
     dispensary173State: Dispensary173UiState,
     vteUiState: VteUiState,
+    clinicalProtocolsState: ClinicalProtocolsUiState,
     abxSubMode: AbxSubMode,
     onAbxSubModeChange: (AbxSubMode) -> Unit,
     vteAnticoagMode: VteSubMode,
@@ -1613,6 +1623,7 @@ private fun SectionContent(
                 )
             }
         }
+        AppSection.CLINICAL_PROTOCOLS -> ClinicalProtocolsScreen(state = clinicalProtocolsState)
     }
 }
 

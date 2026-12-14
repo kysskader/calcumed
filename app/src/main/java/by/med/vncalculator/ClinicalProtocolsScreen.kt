@@ -1,0 +1,1644 @@
+package by.med.vncalculator
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class ProtocolsListTab(val label: String) {
+    BY_SPECIALTY("Специальности"),
+    ALL("Все протоколы"),
+    FAVORITES("Избранное")
+}
+
+private enum class ProtocolAudienceFilter(val label: String) {
+    ALL("Все"),
+    ADULTS("Взрослые"),
+    CHILDREN("Дети")
+}
+
+class ClinicalProtocolsUiState {
+    var searchQuery by mutableStateOf("")
+    var activeTab by mutableStateOf(ProtocolsListTab.BY_SPECIALTY)
+    var selectedSpecialty by mutableStateOf<String?>(null)
+    var openedProtocol by mutableStateOf<ClinicalProtocolSummary?>(null)
+    var totalProtocolCount by mutableIntStateOf(412)
+    var readerFontOffset by mutableFloatStateOf(0f) // -0.15f .. +0.35f локальный масштаб шрифта в ридере
+}
+
+private const val PROTO_FAV_PREFIX = "clinical_proto_"
+private const val RECENT_PREFS_NAME = "clinical_protocols_ui_prefs"
+private const val KEY_RECENT_IDS = "recent_protocol_ids"
+private const val MAX_RECENT_PROTOCOLS = 6
+
+private val ICD_INLINE_REGEX = Regex("\\b[A-Z]\\d{2}(?:\\.\\d{1,2})?(?:\\s*[-–—]\\s*[A-Z]?\\d{2}(?:\\.\\d{1,2})?)?\\b")
+private val NUMBERED_ITEM_REGEX = Regex("^(\\d{1,3}\\.(?:\\d{1,2}\\.)?)\\s+")
+private val SUB_ITEM_REGEX = Regex("^([а-яa-z]\\)|[-–—•])\\s+")
+private val TABLE_OR_NOTE_REGEX = Regex("^(Таблица\\s+\\d+|Примечани[ея]|Внимание|Важно|Показания|Противопоказания|Критерии|Диагностика|Лечение|Медицинская помощь|Медицинская профилактика)", RegexOption.IGNORE_CASE)
+
+/**
+ * Аккуратно собирает дословный текст раздела в читаемые блоки для экрана смартфона:
+ * - склеивает искусственные PDF-переносы посреди предложений (без потери ни одного слова);
+ * - разделяет нумерованные пункты (1., 2., 1.1.), подпункты (а), – ) и подзаголовки/таблицы
+ *   на отдельные визуальные абзацы.
+ */
+private fun formatSectionIntoBlocks(rawContent: String): List<FormattedBlock> {
+    val lines = rawContent.lines()
+    val logicalParagraphs = ArrayList<String>()
+    val buf = StringBuilder()
+
+    fun flushBuf() {
+        val s = buf.toString().trim()
+        if (s.isNotEmpty()) logicalParagraphs.add(s)
+        buf.clear()
+    }
+
+    for (rawLine in lines) {
+        val line = rawLine.trim()
+        if (line.isEmpty()) {
+            flushBuf()
+            continue
+        }
+        val startsNewBlock = NUMBERED_ITEM_REGEX.containsMatchIn(line) ||
+            SUB_ITEM_REGEX.containsMatchIn(line) ||
+            TABLE_OR_NOTE_REGEX.containsMatchIn(line) ||
+            (line.length in 6..110 && line == line.uppercase() && line.any { it.isLetter() })
+
+        if (startsNewBlock) {
+            flushBuf()
+            buf.append(line)
+        } else if (buf.isEmpty()) {
+            buf.append(line)
+        } else {
+            // Склеиваем разорванный PDF-перенос в единую плавную строку
+            val prev = buf.toString()
+            if (prev.endsWith("-") && !prev.endsWith(" -") && line.firstOrNull()?.isLowerCase() == true) {
+                buf.setLength(buf.length - 1)
+                buf.append(line)
+            } else {
+                buf.append(' ').append(line)
+            }
+        }
+    }
+    flushBuf()
+
+    if (logicalParagraphs.isEmpty()) {
+        return listOf(FormattedBlock(BlockKind.BODY, rawContent.trim()))
+    }
+
+    return logicalParagraphs.map { p ->
+        val kind = when {
+            TABLE_OR_NOTE_REGEX.containsMatchIn(p) && p.length < 180 -> BlockKind.SUBHEADER
+            p.length in 6..120 && p == p.uppercase() && p.any { it.isLetter() } -> BlockKind.SUBHEADER
+            NUMBERED_ITEM_REGEX.containsMatchIn(p) -> BlockKind.NUMBERED_POINT
+            SUB_ITEM_REGEX.containsMatchIn(p) -> BlockKind.BULLET_POINT
+            else -> BlockKind.BODY
+        }
+        FormattedBlock(kind, p)
+    }
+}
+
+private enum class BlockKind {
+    SUBHEADER,
+    NUMBERED_POINT,
+    BULLET_POINT,
+    BODY
+}
+
+private data class FormattedBlock(
+    val kind: BlockKind,
+    val text: String
+)
+
+private fun buildFormattedAnnotatedText(
+    block: FormattedBlock,
+    query: String,
+    accentColor: Color,
+    highlightBg: Color,
+    highlightFg: Color
+): AnnotatedString {
+    val text = block.text
+    return buildAnnotatedString {
+        append(text)
+
+        // 1. Выделение номера пункта или маркера списка
+        NUMBERED_ITEM_REGEX.find(text)?.let { m ->
+            addStyle(
+                SpanStyle(color = accentColor, fontWeight = FontWeight.Bold),
+                start = m.range.first,
+                end = m.range.last + 1
+            )
+        } ?: SUB_ITEM_REGEX.find(text)?.let { m ->
+            addStyle(
+                SpanStyle(color = accentColor, fontWeight = FontWeight.Bold),
+                start = m.range.first,
+                end = m.range.last + 1
+            )
+        }
+
+        // 2. Мягкое выделение кодов МКБ-10 в тексте
+        ICD_INLINE_REGEX.findAll(text).forEach { m ->
+            addStyle(
+                SpanStyle(color = accentColor, fontWeight = FontWeight.SemiBold),
+                start = m.range.first,
+                end = m.range.last + 1
+            )
+        }
+
+        // 3. Подсветка поискового запроса поверх форматирования
+        val cleanQuery = query.trim()
+        if (cleanQuery.length >= 2) {
+            val terms = Regex("[а-яА-ЯёЁa-zA-Z0-9]+")
+                .findAll(cleanQuery.lowercase().replace('ё', 'е'))
+                .map { ClinicalProtocolsRepository.stemRussianWord(it.value) }
+                .filter { it.length >= 2 }
+                .distinct()
+                .toList()
+            if (terms.isNotEmpty()) {
+                val normText = text.lowercase().replace('ё', 'е')
+                for (term in terms) {
+                    var idx = normText.indexOf(term)
+                    while (idx >= 0) {
+                        var end = idx + term.length
+                        while (end < normText.length && normText[end].isLetterOrDigit()) end++
+                        addStyle(
+                            SpanStyle(
+                                background = highlightBg,
+                                color = highlightFg,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            start = idx,
+                            end = end
+                        )
+                        idx = normText.indexOf(term, end)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun loadRecentProtocolIds(context: Context): List<String> {
+    val raw = context.getSharedPreferences(RECENT_PREFS_NAME, Context.MODE_PRIVATE)
+        .getString(KEY_RECENT_IDS, "")
+        .orEmpty()
+    if (raw.isBlank()) return emptyList()
+    return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.take(MAX_RECENT_PROTOCOLS)
+}
+
+private fun saveRecentProtocolId(context: Context, protocolId: String): List<String> {
+    val current = loadRecentProtocolIds(context).toMutableList()
+    current.remove(protocolId)
+    current.add(0, protocolId)
+    val trimmed = current.take(MAX_RECENT_PROTOCOLS)
+    context.getSharedPreferences(RECENT_PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .putString(KEY_RECENT_IDS, trimmed.joinToString(","))
+        .apply()
+    return trimmed
+}
+
+private fun copyTextWithToast(context: Context, label: String, text: String, toastText: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
+    Toast.makeText(context, toastText, Toast.LENGTH_SHORT).show()
+}
+
+private fun highlightQueryInText(
+    text: String,
+    query: String,
+    highlightBg: Color,
+    highlightFg: Color
+): AnnotatedString {
+    val cleanQuery = query.trim()
+    if (cleanQuery.length < 2) return AnnotatedString(text)
+    val terms = Regex("[а-яА-ЯёЁa-zA-Z0-9]+")
+        .findAll(cleanQuery.lowercase().replace('ё', 'е'))
+        .map { ClinicalProtocolsRepository.stemRussianWord(it.value) }
+        .filter { it.length >= 2 }
+        .distinct()
+        .toList()
+    if (terms.isEmpty()) return AnnotatedString(text)
+
+    val normText = text.lowercase().replace('ё', 'е')
+    val ranges = ArrayList<IntRange>()
+    for (term in terms) {
+        var idx = normText.indexOf(term)
+        while (idx >= 0) {
+            var end = idx + term.length
+            while (end < normText.length && normText[end].isLetterOrDigit()) {
+                end++
+            }
+            ranges.add(idx until end)
+            idx = normText.indexOf(term, end)
+        }
+    }
+    if (ranges.isEmpty()) return AnnotatedString(text)
+
+    ranges.sortBy { it.first }
+    return buildAnnotatedString {
+        append(text)
+        var lastEnd = -1
+        for (r in ranges) {
+            val start = maxOf(r.first, lastEnd)
+            val endExclusive = r.last + 1
+            if (start < endExclusive) {
+                addStyle(
+                    SpanStyle(
+                        background = highlightBg,
+                        color = highlightFg,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    start = start,
+                    end = endExclusive
+                )
+                lastEnd = endExclusive
+            }
+        }
+    }
+}
+
+private sealed class ReaderRowItem(val key: String, val ownerSectionId: Long) {
+    data class SectionHeader(val section: ProtocolSectionFull, val indexInToc: Int) :
+        ReaderRowItem("sec_hdr_${section.id}", section.id)
+
+    data class SectionBlock(val sectionId: Long, val blockIndex: Int, val block: FormattedBlock) :
+        ReaderRowItem("sec_b_${sectionId}_$blockIndex", sectionId)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ClinicalProtocolsScreen(state: ClinicalProtocolsUiState) {
+    val context = LocalContext.current
+    val repository = remember(context.applicationContext) {
+        ClinicalProtocolsRepository(context.applicationContext)
+    }
+
+    var isInitializing by remember { mutableStateOf(true) }
+    var initError by remember { mutableStateOf<String?>(null) }
+    var specialties by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
+    var recentIds by remember { mutableStateOf(loadRecentProtocolIds(context)) }
+    var recentProtocols by remember { mutableStateOf<List<ClinicalProtocolSummary>>(emptyList()) }
+
+    LaunchedEffect(repository) {
+        try {
+            val loaded = withContext(Dispatchers.IO) {
+                val cats = repository.getCategories()
+                val meta = repository.getMeta()
+                val total = meta["protocol_count"]?.toIntOrNull() ?: cats.sumOf { it.second }
+                cats to total
+            }
+            specialties = loaded.first
+            state.totalProtocolCount = loaded.second
+            isInitializing = false
+        } catch (e: Exception) {
+            initError = e.message ?: "Не удалось открыть базу клинических протоколов"
+            isInitializing = false
+        }
+    }
+
+    LaunchedEffect(isInitializing, recentIds) {
+        if (isInitializing || recentIds.isEmpty()) {
+            recentProtocols = emptyList()
+            return@LaunchedEffect
+        }
+        val fetched = withContext(Dispatchers.IO) {
+            val byId = repository.listByIds(recentIds).associateBy { it.id }
+            recentIds.mapNotNull { byId[it] }
+        }
+        recentProtocols = fetched
+    }
+
+    if (isInitializing) {
+        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CircularProgressIndicator()
+                Text(
+                    text = "Подготовка базы клинических протоколов…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        return
+    }
+
+    if (initError != null) {
+        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Text(
+                text = initError ?: "Ошибка загрузки базы",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+        return
+    }
+
+    val opened = state.openedProtocol
+    if (opened != null) {
+        ClinicalProtocolReaderView(
+            protocol = opened,
+            repository = repository,
+            state = state,
+            onBack = { state.openedProtocol = null }
+        )
+    } else {
+        ClinicalProtocolsCatalogView(
+            state = state,
+            specialties = specialties,
+            recentProtocols = recentProtocols,
+            repository = repository,
+            onOpenProtocol = { proto ->
+                recentIds = saveRecentProtocolId(context, proto.id)
+                state.openedProtocol = proto
+            }
+        )
+    }
+}
+
+@Composable
+private fun ClinicalProtocolsCatalogView(
+    state: ClinicalProtocolsUiState,
+    specialties: List<Pair<String, Int>>,
+    recentProtocols: List<ClinicalProtocolSummary>,
+    repository: ClinicalProtocolsRepository,
+    onOpenProtocol: (ClinicalProtocolSummary) -> Unit
+) {
+    val context = LocalContext.current
+    val compact = AppSettings.compactCards
+    val cardScale = AppSettings.cardFontSize.cardTextScaleFactor
+
+    var audienceFilter by remember { mutableStateOf(ProtocolAudienceFilter.ALL) }
+    var protocols by remember { mutableStateOf<List<ClinicalProtocolSummary>>(emptyList()) }
+    var isSearching by remember { mutableStateOf(false) }
+
+    val favoriteIds = remember(AppSettings.favoriteKeys.toList()) {
+        AppSettings.favoriteKeys
+            .filter { it.startsWith(PROTO_FAV_PREFIX) }
+            .map { it.removePrefix(PROTO_FAV_PREFIX) }
+    }
+
+    val effectiveQuery = state.searchQuery.trim()
+    val showSpecialtiesGrid = effectiveQuery.isBlank() &&
+        state.activeTab == ProtocolsListTab.BY_SPECIALTY &&
+        state.selectedSpecialty == null
+
+    LaunchedEffect(effectiveQuery, state.activeTab, state.selectedSpecialty, favoriteIds) {
+        if (showSpecialtiesGrid) {
+            protocols = emptyList()
+            isSearching = false
+            return@LaunchedEffect
+        }
+        isSearching = true
+        if (effectiveQuery.isNotBlank()) {
+            delay(160)
+        }
+        val result = withContext(Dispatchers.IO) {
+            when {
+                effectiveQuery.isNotBlank() -> {
+                    val catFilter = if (state.activeTab == ProtocolsListTab.BY_SPECIALTY) state.selectedSpecialty else null
+                    repository.smartSearch(effectiveQuery, categoryFilter = catFilter, limit = 60)
+                }
+                state.activeTab == ProtocolsListTab.FAVORITES -> {
+                    repository.listByIds(favoriteIds)
+                }
+                state.selectedSpecialty != null -> {
+                    repository.listByCategory(state.selectedSpecialty, limit = 500)
+                }
+                else -> {
+                    repository.listByCategory(null, limit = 500)
+                }
+            }
+        }
+        protocols = result
+        isSearching = false
+    }
+
+    val displayedProtocols = remember(protocols, audienceFilter) {
+        when (audienceFilter) {
+            ProtocolAudienceFilter.ALL -> protocols
+            ProtocolAudienceFilter.ADULTS -> protocols.filter {
+                it.audience.contains("Взрослые", ignoreCase = true) || it.audience == "Общий"
+            }
+            ProtocolAudienceFilter.CHILDREN -> protocols.filter {
+                it.audience.contains("Дети", ignoreCase = true) || it.audience.contains("дет", ignoreCase = true)
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(top = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Умный поиск
+        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            ModuleSearchBar(
+                value = state.searchQuery,
+                onValueChange = { state.searchQuery = it },
+                placeholder = if (state.selectedSpecialty != null) {
+                    "Поиск в разделе или код МКБ-10 (I21, E11)…"
+                } else {
+                    "Болезнь, синоним или МКБ-10 (ОИМ, пневмония, I21)…"
+                }
+            )
+        }
+
+        // Вкладки: Специальности / Все / Избранное
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ModulePillToggle(
+                text = "Специальности",
+                selected = state.activeTab == ProtocolsListTab.BY_SPECIALTY,
+                onClick = { state.activeTab = ProtocolsListTab.BY_SPECIALTY },
+                cardScale = cardScale,
+                modifier = Modifier.weight(1.15f)
+            )
+            ModulePillToggle(
+                text = "Все (${state.totalProtocolCount})",
+                selected = state.activeTab == ProtocolsListTab.ALL,
+                onClick = {
+                    state.activeTab = ProtocolsListTab.ALL
+                    state.selectedSpecialty = null
+                },
+                cardScale = cardScale,
+                modifier = Modifier.weight(1f)
+            )
+            ModulePillToggle(
+                text = "Избранное" + if (favoriteIds.isNotEmpty()) " (${favoriteIds.size})" else "",
+                selected = state.activeTab == ProtocolsListTab.FAVORITES,
+                onClick = {
+                    state.activeTab = ProtocolsListTab.FAVORITES
+                    state.selectedSpecialty = null
+                },
+                cardScale = cardScale,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // Хлебная крошка выбранной специальности
+        if (state.activeTab == ProtocolsListTab.BY_SPECIALTY && state.selectedSpecialty != null) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .noRippleClickable { state.selectedSpecialty = null }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Все специальности",
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = state.selectedSpecialty.orEmpty(),
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontSize = 14.sp * cardScale,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Нажмите, чтобы вернуться к списку всех специальностей",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                        )
+                    }
+                    if (effectiveQuery.isNotBlank()) {
+                        TextButton(
+                            onClick = { state.selectedSpecialty = null },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text("Искать везде", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Фильтр по аудитории при просмотре списка протоколов
+        if (!showSpecialtiesGrid) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ProtocolAudienceFilter.entries.forEach { flt ->
+                    FilterChip(
+                        selected = audienceFilter == flt,
+                        onClick = { audienceFilter = flt },
+                        label = { Text(flt.label, fontSize = 12.sp * cardScale) }
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                if (!isSearching) {
+                    Text(
+                        text = "Найдено: ${displayedProtocols.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // Основной контент: каталог специальностей ИЛИ список протоколов
+        if (showSpecialtiesGrid) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 9.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 18.dp)
+            ) {
+                // Недавно открытые протоколы
+                if (recentProtocols.isNotEmpty()) {
+                    item(key = "recent_header") {
+                        Text(
+                            text = "Недавно открытые",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                    }
+                    item(key = "recent_row") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            recentProtocols.forEach { proto ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                                    modifier = Modifier
+                                        .width(230.dp)
+                                        .noRippleClickable { onOpenProtocol(proto) }
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = proto.category,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = proto.title,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontSize = 12.5.sp * cardScale,
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "spec_hint") {
+                    Text(
+                        text = "Медицинские специальности (${specialties.size}):",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp)
+                    )
+                }
+                items(specialties, key = { it.first }) { (specialtyName, count) ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 1.dp,
+                        shadowElevation = 1.5.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .noRippleClickable { state.selectedSpecialty = specialtyName }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = if (compact) 11.dp else 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = specialtyName,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontSize = 15.sp * cardScale,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = "$count",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        } else if (isSearching) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(modifier = Modifier.size(32.dp))
+            }
+        } else if (displayedProtocols.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = if (state.activeTab == ProtocolsListTab.FAVORITES && effectiveQuery.isBlank()) {
+                            "В избранном пока нет протоколов"
+                        } else {
+                            "По запросу ничего не найдено"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (state.activeTab == ProtocolsListTab.FAVORITES && effectiveQuery.isBlank()) {
+                            "Нажмите на звёздочку рядом с нужным протоколом для быстрого доступа."
+                        } else {
+                            "Попробуйте ввести код МКБ-10 (например, I21, J18, E11) или название заболевания."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 18.dp)
+            ) {
+                items(displayedProtocols, key = { it.id }) { proto ->
+                    val favKey = PROTO_FAV_PREFIX + proto.id
+                    val isFav = AppSettings.isFavorite(favKey)
+                    ProtocolSummaryCard(
+                        protocol = proto,
+                        highlightQuery = effectiveQuery,
+                        isFavorite = isFav,
+                        compact = compact,
+                        cardScale = cardScale,
+                        showSpecialtyBadge = state.selectedSpecialty == null,
+                        onToggleFavorite = { AppSettings.toggleFavorite(context, favKey) },
+                        onClick = { onOpenProtocol(proto) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProtocolSummaryCard(
+    protocol: ClinicalProtocolSummary,
+    highlightQuery: String,
+    isFavorite: Boolean,
+    compact: Boolean,
+    cardScale: Float,
+    showSpecialtyBadge: Boolean,
+    onToggleFavorite: () -> Unit,
+    onClick: () -> Unit
+) {
+    val hlBg = MaterialTheme.colorScheme.primaryContainer
+    val hlFg = MaterialTheme.colorScheme.onPrimaryContainer
+    val titleAnnotated = remember(protocol.title, highlightQuery, hlBg, hlFg) {
+        highlightQueryInText(protocol.title, highlightQuery, hlBg, hlFg)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .noRippleClickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(if (compact) 11.dp else 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = titleAnnotated,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 14.5.sp * cardScale,
+                        lineHeight = 19.5.sp * cardScale,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = "Избранное",
+                        tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (showSpecialtyBadge) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Text(
+                            text = protocol.category,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                if (protocol.audience.isNotBlank() && protocol.audience != "Общий") {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Text(
+                            text = protocol.audience,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                if (protocol.sectionCount > 1) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                    ) {
+                        Text(
+                            text = "Разделов: ${protocol.sectionCount}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+
+            val metaParts = buildList {
+                if (protocol.decreeNumber.isNotBlank() || protocol.decreeDate.isNotBlank()) {
+                    val dec = buildString {
+                        if (protocol.decreeDate.isNotBlank()) append("от ${protocol.decreeDate} ")
+                        if (protocol.decreeNumber.isNotBlank()) append("№ ${protocol.decreeNumber}")
+                    }.trim()
+                    add("Постановление $dec")
+                }
+                if (protocol.icdSummary.isNotBlank()) {
+                    add("МКБ-10: ${protocol.icdSummary}")
+                }
+            }
+            if (metaParts.isNotEmpty()) {
+                Text(
+                    text = metaParts.joinToString(" • "),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (protocol.matchReason.isNotBlank()) {
+                Text(
+                    text = "Совпадение: ${protocol.matchReason}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ClinicalProtocolReaderView(
+    protocol: ClinicalProtocolSummary,
+    repository: ClinicalProtocolsRepository,
+    state: ClinicalProtocolsUiState,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val cardScale = (AppSettings.cardFontSize.cardTextScaleFactor + state.readerFontOffset).coerceIn(0.85f, 1.55f)
+    val favKey = PROTO_FAV_PREFIX + protocol.id
+    val isFavorite = AppSettings.isFavorite(favKey)
+
+    var sections by remember(protocol.id) { mutableStateOf<List<ProtocolSectionFull>>(emptyList()) }
+    var isLoading by remember(protocol.id) { mutableStateOf(true) }
+    var showTocSheet by remember { mutableStateOf(false) }
+    var isInlineTocExpanded by remember(protocol.id) { mutableStateOf(true) }
+    var highlightedSectionId by remember(protocol.id) { mutableStateOf<Long?>(null) }
+    var inDocQuery by remember(protocol.id) { mutableStateOf("") }
+    var inDocHits by remember(protocol.id) { mutableStateOf<List<ProtocolSectionHit>>(emptyList()) }
+    var activeHitIndex by remember(protocol.id) { mutableIntStateOf(0) }
+
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(protocol.id) {
+        isLoading = true
+        sections = withContext(Dispatchers.IO) {
+            repository.getAllProtocolSections(protocol.id)
+        }
+        isLoading = false
+    }
+
+    LaunchedEffect(protocol.id, inDocQuery) {
+        val q = inDocQuery.trim()
+        if (q.length < 2) {
+            inDocHits = emptyList()
+            activeHitIndex = 0
+            return@LaunchedEffect
+        }
+        delay(180)
+        inDocHits = withContext(Dispatchers.IO) {
+            repository.searchWithinProtocol(protocol.id, q)
+        }
+        activeHitIndex = 0
+    }
+
+    val headerItemsOffset = 2
+    val readerModel = remember(sections) {
+        val rows = ArrayList<ReaderRowItem>(sections.size * 12)
+        val sectionIdToRowIndex = HashMap<Long, Int>(sections.size)
+        sections.forEachIndexed { tocIdx, sec ->
+            sectionIdToRowIndex[sec.id] = headerItemsOffset + rows.size
+            rows.add(ReaderRowItem.SectionHeader(sec, tocIdx))
+            val blocks = formatSectionIntoBlocks(sec.content)
+            blocks.forEachIndexed { bIdx, blk ->
+                rows.add(ReaderRowItem.SectionBlock(sec.id, bIdx, blk))
+            }
+        }
+        rows to sectionIdToRowIndex
+    }
+
+    val readerRows = readerModel.first
+    val sectionIdToRowIndex = readerModel.second
+    val sectionById = remember(sections) { sections.associateBy { it.id } }
+
+    // Текущая видимая глава при прокрутке
+    val currentSectionId by remember(readerRows) {
+        derivedStateOf {
+            val rowIdx = listState.firstVisibleItemIndex - headerItemsOffset
+            if (rowIdx in readerRows.indices) readerRows[rowIdx].ownerSectionId else null
+        }
+    }
+    val currentSection = currentSectionId?.let { sectionById[it] }
+    val currentSectionIdx = remember(currentSection, sections) {
+        if (currentSection == null) -1 else sections.indexOfFirst { it.id == currentSection.id }
+    }
+
+    fun jumpToSection(sectionId: Long) {
+        val targetIndex = sectionIdToRowIndex[sectionId] ?: return
+        showTocSheet = false
+        highlightedSectionId = sectionId
+        scope.launch {
+            listState.animateScrollToItem(targetIndex)
+            delay(1800)
+            if (highlightedSectionId == sectionId) {
+                highlightedSectionId = null
+            }
+        }
+    }
+
+    val hlBg = MaterialTheme.colorScheme.tertiaryContainer
+    val hlFg = MaterialTheme.colorScheme.onTertiaryContainer
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Верхняя панель управления протоколом + индикатор текущей главы + А-/А+
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 2.dp,
+                shadowElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Назад к списку"
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = currentSection?.title ?: protocol.category,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = protocol.title,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        // Быстрый масштаб текста А- / А+
+                        TextButton(
+                            onClick = { state.readerFontOffset = (state.readerFontOffset - 0.08f).coerceAtLeast(-0.16f) },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.defaultMinSize(minWidth = 30.dp, minHeight = 32.dp)
+                        ) {
+                            Text("А-", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        TextButton(
+                            onClick = { state.readerFontOffset = (state.readerFontOffset + 0.08f).coerceAtMost(0.32f) },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.defaultMinSize(minWidth = 30.dp, minHeight = 32.dp)
+                        ) {
+                            Text("А+", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                        FilledTonalButton(
+                            onClick = { showTocSheet = true },
+                            contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.List,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("Огл.", fontSize = 11.5.sp)
+                        }
+                        IconButton(
+                            onClick = { AppSettings.toggleFavorite(context, favKey) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = "Избранное",
+                                tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    // Панель перехода между найденными совпадениями внутри протокола
+                    if (inDocHits.isNotEmpty()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Найдено глав: ${inDocHits.size} (${activeHitIndex + 1}/${inDocHits.size})",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilledTonalIconButton(
+                                onClick = {
+                                    val prevIdx = if (activeHitIndex > 0) activeHitIndex - 1 else inDocHits.lastIndex
+                                    activeHitIndex = prevIdx
+                                    jumpToSection(inDocHits[prevIdx].sectionId)
+                                },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Предыдущее совпадение", modifier = Modifier.size(18.dp))
+                            }
+                            FilledTonalIconButton(
+                                onClick = {
+                                    val nextIdx = (activeHitIndex + 1) % inDocHits.size
+                                    activeHitIndex = nextIdx
+                                    jumpToSection(inDocHits[nextIdx].sectionId)
+                                },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Следующее совпадение", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isLoading) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                SelectionContainer {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 84.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Item 0: Паспорт протокола + поиск внутри документа
+                        item(key = "proto_header") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = protocol.title,
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontSize = 16.sp * cardScale,
+                                                lineHeight = 22.sp * cardScale,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        val details = buildList {
+                                            add("Специальность: ${protocol.category}")
+                                            if (protocol.decreeDate.isNotBlank() || protocol.decreeNumber.isNotBlank()) {
+                                                add("Постановление: ${protocol.decreeDate} № ${protocol.decreeNumber}".trim())
+                                            }
+                                            if (protocol.audience.isNotBlank()) add("Категория: ${protocol.audience}")
+                                            if (protocol.icdSummary.isNotBlank()) add("МКБ-10: ${protocol.icdSummary}")
+                                        }
+                                        Text(
+                                            text = details.joinToString("\n"),
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontSize = 12.5.sp * cardScale,
+                                                lineHeight = 18.sp * cardScale
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val ref = buildString {
+                                                        append(protocol.title)
+                                                        if (protocol.decreeDate.isNotBlank() || protocol.decreeNumber.isNotBlank()) {
+                                                            append("\nПостановление: ${protocol.decreeDate} № ${protocol.decreeNumber}".trim())
+                                                        }
+                                                        if (protocol.icdSummary.isNotBlank()) {
+                                                            append("\nМКБ-10: ${protocol.icdSummary}")
+                                                        }
+                                                    }
+                                                    copyTextWithToast(context, "Реквизиты протокола", ref, "Реквизиты скопированы")
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                modifier = Modifier.height(32.dp)
+                                            ) {
+                                                Text("Копировать реквизиты", fontSize = 11.5.sp)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                ModuleSearchBar(
+                                    value = inDocQuery,
+                                    onValueChange = { inDocQuery = it },
+                                    placeholder = "Поиск и подсветка внутри этого протокола…"
+                                )
+
+                                if (inDocHits.isNotEmpty()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = "Найдено в разделах (${inDocHits.size}) — нажмите для перехода:",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                            )
+                                            inDocHits.forEachIndexed { hitIdx, hit ->
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = MaterialTheme.colorScheme.surface,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .noRippleClickable {
+                                                            activeHitIndex = hitIdx
+                                                            jumpToSection(hit.sectionId)
+                                                        }
+                                                ) {
+                                                    Column(modifier = Modifier.padding(9.dp)) {
+                                                        Text(
+                                                            text = hit.sectionTitle,
+                                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = MaterialTheme.colorScheme.primary
+                                                            ),
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        if (hit.snippet.isNotBlank()) {
+                                                            Text(
+                                                                text = hit.snippet,
+                                                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale),
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                maxLines = 3,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Item 1: Встроенное «Содержание» с быстрыми ссылками-переходами
+                        item(key = "proto_toc") {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 1.dp,
+                                shadowElevation = 1.5.dp,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .noRippleClickable { isInlineTocExpanded = !isInlineTocExpanded }
+                                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.List,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Text(
+                                                text = "Содержание (${sections.size})",
+                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                    fontSize = 15.sp * cardScale,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = if (isInlineTocExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+
+                                    AnimatedVisibility(visible = isInlineTocExpanded) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            sections.forEachIndexed { idx, sec ->
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(start = if (sec.level > 1) 14.dp else 0.dp)
+                                                        .noRippleClickable { jumpToSection(sec.id) }
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "${idx + 1}.",
+                                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = MaterialTheme.colorScheme.primary
+                                                            )
+                                                        )
+                                                        Text(
+                                                            text = sec.title,
+                                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                                fontSize = 13.sp * cardScale,
+                                                                lineHeight = 17.5.sp * cardScale,
+                                                                fontWeight = FontWeight.Medium
+                                                            ),
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        Icon(
+                                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Items 2..N: Полный дословный текст протокола с якорями глав, подсветкой и копированием
+                        items(readerRows, key = { it.key }) { row ->
+                            when (row) {
+                                is ReaderRowItem.SectionHeader -> {
+                                    val isHighlighted = highlightedSectionId == row.section.id
+                                    val bgColor by animateColorAsState(
+                                        targetValue = if (isHighlighted) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                                        },
+                                        label = "section_highlight"
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = bgColor,
+                                        border = BorderStroke(
+                                            width = if (isHighlighted) 1.5.dp else 1.dp,
+                                            color = if (isHighlighted) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                            }
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = row.section.title,
+                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                    fontSize = 14.5.sp * cardScale,
+                                                    lineHeight = 20.sp * cardScale,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            TextButton(
+                                                onClick = {
+                                                    val copyPayload = "${protocol.title}\n${row.section.title}\n\n${row.section.content}"
+                                                    copyTextWithToast(context, row.section.title, copyPayload, "Раздел скопирован в буфер")
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                modifier = Modifier.height(30.dp)
+                                            ) {
+                                                Text("Копировать", fontSize = 11.sp)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                is ReaderRowItem.SectionBlock -> {
+                                    val accent = MaterialTheme.colorScheme.primary
+                                    val displayText = remember(row.block, inDocQuery, accent, hlBg, hlFg) {
+                                        buildFormattedAnnotatedText(row.block, inDocQuery, accent, hlBg, hlFg)
+                                    }
+                                    when (row.block.kind) {
+                                        BlockKind.SUBHEADER -> {
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 4.dp)
+                                            ) {
+                                                Text(
+                                                    text = displayText,
+                                                    style = MaterialTheme.typography.titleSmall.copy(
+                                                        fontSize = 13.5.sp * cardScale,
+                                                        lineHeight = 19.sp * cardScale,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                                )
+                                            }
+                                        }
+                                        BlockKind.NUMBERED_POINT -> {
+                                            Text(
+                                                text = displayText,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontSize = 13.5.sp * cardScale,
+                                                    lineHeight = 20.5.sp * cardScale
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 4.dp, end = 4.dp, top = 2.dp)
+                                            )
+                                        }
+                                        BlockKind.BULLET_POINT -> {
+                                            Text(
+                                                text = displayText,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontSize = 13.5.sp * cardScale,
+                                                    lineHeight = 20.sp * cardScale
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 16.dp, end = 4.dp)
+                                            )
+                                        }
+                                        BlockKind.BODY -> {
+                                            Text(
+                                                text = displayText,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontSize = 13.5.sp * cardScale,
+                                                    lineHeight = 20.5.sp * cardScale
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Плавающая панель навигации по главам (Предыдущая / Содержание / Следующая) при прокрутке
+        val showFloatingNav by remember {
+            derivedStateOf { listState.firstVisibleItemIndex >= 2 && sections.size > 1 }
+        }
+        if (showFloatingNav) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shadowElevation = 4.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(14.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                ) {
+                    IconButton(
+                        onClick = {
+                            if (currentSectionIdx > 0) {
+                                jumpToSection(sections[currentSectionIdx - 1].id)
+                            } else {
+                                scope.launch { listState.animateScrollToItem(0) }
+                            }
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = "Предыдущая глава",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    TextButton(
+                        onClick = { showTocSheet = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.List,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (currentSectionIdx >= 0) "${currentSectionIdx + 1}/${sections.size}" else "Содержание",
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            if (currentSectionIdx in 0 until sections.lastIndex) {
+                                jumpToSection(sections[currentSectionIdx + 1].id)
+                            }
+                        },
+                        enabled = currentSectionIdx in 0 until sections.lastIndex,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Следующая глава",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(
+                                alpha = if (currentSectionIdx in 0 until sections.lastIndex) 1f else 0.35f
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Выезжающая панель «Содержание» с подсветкой текущей главы и быстрыми переходами
+    if (showTocSheet) {
+        ModalBottomSheet(onDismissRequest = { showTocSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Содержание протокола (${sections.size})",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                    TextButton(
+                        onClick = {
+                            showTocSheet = false
+                            scope.launch { listState.animateScrollToItem(0) }
+                        }
+                    ) {
+                        Text("В начало")
+                    }
+                }
+                HorizontalDivider()
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    itemsIndexed(sections, key = { _, sec -> "sheet_${sec.id}" }) { idx, sec ->
+                        val isCurrent = sec.id == currentSectionId
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isCurrent) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                            },
+                            border = if (isCurrent) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = if (sec.level > 1) 14.dp else 0.dp)
+                                .noRippleClickable { jumpToSection(sec.id) }
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "${idx + 1}.",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                )
+                                Text(
+                                    text = sec.title,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 13.5.sp * cardScale,
+                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
