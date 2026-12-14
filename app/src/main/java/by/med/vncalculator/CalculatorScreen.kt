@@ -83,7 +83,8 @@ fun CombinedCalculatorAndVkkTab(
     }
     val animMode = AppSettings.animationMode
     val compact = AppSettings.compactCards
-    val cardScale = AppSettings.cardFontSize.cardTextScaleFactor
+    // Размер текста «Калькулятора ВН» управляется «Размером шрифта интерфейса» через LocalDensity
+    val cardScale = 1.0f
     val showRemainingDays = AppSettings.showMilestoneRemainingDays
 
     var activePickerTarget by remember { mutableStateOf(ActiveDateTarget.NONE) }

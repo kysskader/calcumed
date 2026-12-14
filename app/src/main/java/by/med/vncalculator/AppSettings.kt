@@ -4,9 +4,12 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import org.json.JSONArray
+import org.json.JSONObject
 
 enum class ThemeMode(val title: String) {
     SYSTEM("Системная"),
@@ -34,140 +37,185 @@ enum class AccentColor(
     val darkSecondaryContainer: Color,
     val darkOnSecondaryContainer: Color
 ) {
-    BLUE(
-        title = "Синий",
-        lightPrimary = Color(0xFF2B5F8F),
+    SKY(
+        title = "Спокойный голубой",
+        lightPrimary = Color(0xFF2B6D94),
         lightOnPrimary = Color(0xFFFFFFFF),
-        lightPrimaryContainer = Color(0xFFD6E6F5),
-        lightOnPrimaryContainer = Color(0xFF102A43),
-        lightSecondaryContainer = Color(0xFFE0EAF4),
-        lightOnSecondaryContainer = Color(0xFF1A2B3C),
-        darkPrimary = Color(0xFF94C2EC),
-        darkOnPrimary = Color(0xFF0E2F4D),
-        darkPrimaryContainer = Color(0xFF1F476B),
-        darkOnPrimaryContainer = Color(0xFFD6E6F5),
-        darkSecondaryContainer = Color(0xFF334352),
-        darkOnSecondaryContainer = Color(0xFFE0EAF4)
-    ),
-    TERRACOTTA(
-        title = "Терракотовый",
-        lightPrimary = Color(0xFFA3523B),
-        lightOnPrimary = Color(0xFFFFFFFF),
-        lightPrimaryContainer = Color(0xFFF4DDD6),
-        lightOnPrimaryContainer = Color(0xFF3D190F),
-        lightSecondaryContainer = Color(0xFFF2E3DE),
-        lightOnSecondaryContainer = Color(0xFF361F18),
-        darkPrimary = Color(0xFFE3A18D),
-        darkOnPrimary = Color(0xFF4D1F12),
-        darkPrimaryContainer = Color(0xFF6E3424),
-        darkOnPrimaryContainer = Color(0xFFF4DDD6),
-        darkSecondaryContainer = Color(0xFF4F3933),
-        darkOnSecondaryContainer = Color(0xFFF2E3DE)
-    ),
-    EMERALD(
-        title = "Изумрудный",
-        lightPrimary = Color(0xFF2E6F54),
-        lightOnPrimary = Color(0xFFFFFFFF),
-        lightPrimaryContainer = Color(0xFFD5EAE0),
-        lightOnPrimaryContainer = Color(0xFF0E2E21),
-        lightSecondaryContainer = Color(0xFFDFECE6),
-        lightOnSecondaryContainer = Color(0xFF182E25),
-        darkPrimary = Color(0xFF8BC9AE),
-        darkOnPrimary = Color(0xFF0E3827),
-        darkPrimaryContainer = Color(0xFF1E4D39),
-        darkOnPrimaryContainer = Color(0xFFD5EAE0),
-        darkSecondaryContainer = Color(0xFF32473E),
-        darkOnSecondaryContainer = Color(0xFFDFECE6)
-    ),
-    INDIGO(
-        title = "Индиго",
-        lightPrimary = Color(0xFF4A569D),
-        lightOnPrimary = Color(0xFFFFFFFF),
-        lightPrimaryContainer = Color(0xFFDFE2F5),
-        lightOnPrimaryContainer = Color(0xFF171E47),
-        lightSecondaryContainer = Color(0xFFE5E7F4),
-        lightOnSecondaryContainer = Color(0xFF20243D),
-        darkPrimary = Color(0xFFB3BCEB),
-        darkOnPrimary = Color(0xFF1E2759),
-        darkPrimaryContainer = Color(0xFF303A70),
-        darkOnPrimaryContainer = Color(0xFFDFE2F5),
-        darkSecondaryContainer = Color(0xFF3C4057),
-        darkOnSecondaryContainer = Color(0xFFE5E7F4)
-    ),
-    BURGUNDY(
-        title = "Бордовый",
-        lightPrimary = Color(0xFF8C3F56),
-        lightOnPrimary = Color(0xFFFFFFFF),
-        lightPrimaryContainer = Color(0xFFF2DCE2),
-        lightOnPrimaryContainer = Color(0xFF3B1220),
-        lightSecondaryContainer = Color(0xFFF0E1E6),
-        lightOnSecondaryContainer = Color(0xFF331B23),
-        darkPrimary = Color(0xFFDFA0B2),
-        darkOnPrimary = Color(0xFF4A1828),
-        darkPrimaryContainer = Color(0xFF5E2839),
-        darkOnPrimaryContainer = Color(0xFFF2DCE2),
-        darkSecondaryContainer = Color(0xFF4D383F),
-        darkOnSecondaryContainer = Color(0xFFF0E1E6)
+        lightPrimaryContainer = Color(0xFFD5E9F6),
+        lightOnPrimaryContainer = Color(0xFF0E2C3E),
+        lightSecondaryContainer = Color(0xFFE0ECF4),
+        lightOnSecondaryContainer = Color(0xFF182D3B),
+        darkPrimary = Color(0xFF5BA4CF),
+        darkOnPrimary = Color(0xFF0B2435),
+        darkPrimaryContainer = Color(0xFF1E4A66),
+        darkOnPrimaryContainer = Color(0xFFD5E9F6),
+        darkSecondaryContainer = Color(0xFF2D404F),
+        darkOnSecondaryContainer = Color(0xFFE0ECF4)
     ),
     SLATE(
-        title = "Графитовый",
-        lightPrimary = Color(0xFF4D6073),
+        title = "Серо-синий",
+        lightPrimary = Color(0xFF4C627D),
         lightOnPrimary = Color(0xFFFFFFFF),
-        lightPrimaryContainer = Color(0xFFDCE4EC),
-        lightOnPrimaryContainer = Color(0xFF182430),
-        lightSecondaryContainer = Color(0xFFE3E9EF),
-        lightOnSecondaryContainer = Color(0xFF202A33),
-        darkPrimary = Color(0xFFAEBFD0),
-        darkOnPrimary = Color(0xFF1D2C3A),
-        darkPrimaryContainer = Color(0xFF344352),
-        darkOnPrimaryContainer = Color(0xFFDCE4EC),
-        darkSecondaryContainer = Color(0xFF3B444D),
-        darkOnSecondaryContainer = Color(0xFFE3E9EF)
+        lightPrimaryContainer = Color(0xFFDCE4EE),
+        lightOnPrimaryContainer = Color(0xFF162333),
+        lightSecondaryContainer = Color(0xFFE3E9F0),
+        lightOnSecondaryContainer = Color(0xFF1F2A37),
+        darkPrimary = Color(0xFF7C93B0),
+        darkOnPrimary = Color(0xFF142130),
+        darkPrimaryContainer = Color(0xFF33455B),
+        darkOnPrimaryContainer = Color(0xFFDCE4EE),
+        darkSecondaryContainer = Color(0xFF3A4451),
+        darkOnSecondaryContainer = Color(0xFFE3E9F0)
     ),
-    AMBER(
-        title = "Янтарный",
-        lightPrimary = Color(0xFF8F6324),
+    TEAL(
+        title = "Мягкий бирюзовый",
+        lightPrimary = Color(0xFF24766E),
         lightOnPrimary = Color(0xFFFFFFFF),
-        lightPrimaryContainer = Color(0xFFF3E6D0),
-        lightOnPrimaryContainer = Color(0xFF362308),
-        lightSecondaryContainer = Color(0xFFF0E8DA),
-        lightOnSecondaryContainer = Color(0xFF302413),
-        darkPrimary = Color(0xFFDEC08A),
-        darkOnPrimary = Color(0xFF47300C),
-        darkPrimaryContainer = Color(0xFF634416),
-        darkOnPrimaryContainer = Color(0xFFF3E6D0),
-        darkSecondaryContainer = Color(0xFF4D4232),
-        darkOnSecondaryContainer = Color(0xFFF0E8DA)
+        lightPrimaryContainer = Color(0xFFD2EFEA),
+        lightOnPrimaryContainer = Color(0xFF092F2B),
+        lightSecondaryContainer = Color(0xFFDCEEEB),
+        lightOnSecondaryContainer = Color(0xFF14302D),
+        darkPrimary = Color(0xFF4DB6AC),
+        darkOnPrimary = Color(0xFF082926),
+        darkPrimaryContainer = Color(0xFF19524C),
+        darkOnPrimaryContainer = Color(0xFFD2EFEA),
+        darkSecondaryContainer = Color(0xFF2B4643),
+        darkOnSecondaryContainer = Color(0xFFDCEEEB)
     ),
-    PLUM(
-        title = "Сливовый",
-        lightPrimary = Color(0xFF6E4B7E),
+    SAGE(
+        title = "Шалфейный",
+        lightPrimary = Color(0xFF476F60),
         lightOnPrimary = Color(0xFFFFFFFF),
-        lightPrimaryContainer = Color(0xFFE9DFEE),
-        lightOnPrimaryContainer = Color(0xFF2B1736),
-        lightSecondaryContainer = Color(0xFFECE4F0),
-        lightOnSecondaryContainer = Color(0xFF291D30),
-        darkPrimary = Color(0xFFC9AEE0),
-        darkOnPrimary = Color(0xFF391F47),
-        darkPrimaryContainer = Color(0xFF4B3157),
-        darkOnPrimaryContainer = Color(0xFFE9DFEE),
-        darkSecondaryContainer = Color(0xFF463B4D),
-        darkOnSecondaryContainer = Color(0xFFECE4F0)
+        lightPrimaryContainer = Color(0xFFDCEBE4),
+        lightOnPrimaryContainer = Color(0xFF132B22),
+        lightSecondaryContainer = Color(0xFFE3EEE9),
+        lightOnSecondaryContainer = Color(0xFF1C2E27),
+        darkPrimary = Color(0xFF7FA998),
+        darkOnPrimary = Color(0xFF112820),
+        darkPrimaryContainer = Color(0xFF304E43),
+        darkOnPrimaryContainer = Color(0xFFDCEBE4),
+        darkSecondaryContainer = Color(0xFF374841),
+        darkOnSecondaryContainer = Color(0xFFE3EEE9)
+    ),
+    EMERALD(
+        title = "Приглушённый зелёный",
+        lightPrimary = Color(0xFF2D7552),
+        lightOnPrimary = Color(0xFFFFFFFF),
+        lightPrimaryContainer = Color(0xFFD4EFE0),
+        lightOnPrimaryContainer = Color(0xFF0C2D1D),
+        lightSecondaryContainer = Color(0xFFDFEFE6),
+        lightOnSecondaryContainer = Color(0xFF162E22),
+        darkPrimary = Color(0xFF5CB88A),
+        darkOnPrimary = Color(0xFF0A2A1A),
+        darkPrimaryContainer = Color(0xFF1E5239),
+        darkOnPrimaryContainer = Color(0xFFD4EFE0),
+        darkSecondaryContainer = Color(0xFF2E473B),
+        darkOnSecondaryContainer = Color(0xFFDFEFE6)
     ),
     OLIVE(
         title = "Оливковый",
-        lightPrimary = Color(0xFF5A6B38),
+        lightPrimary = Color(0xFF5B6D37),
         lightOnPrimary = Color(0xFFFFFFFF),
-        lightPrimaryContainer = Color(0xFFE2E8D5),
-        lightOnPrimaryContainer = Color(0xFF212B0E),
-        lightSecondaryContainer = Color(0xFFE7ECDD),
-        lightOnSecondaryContainer = Color(0xFF232B17),
-        darkPrimary = Color(0xFFB5C496),
-        darkOnPrimary = Color(0xFF2A3614),
-        darkPrimaryContainer = Color(0xFF3D4A25),
-        darkOnPrimaryContainer = Color(0xFFE2E8D5),
-        darkSecondaryContainer = Color(0xFF404736),
-        darkOnSecondaryContainer = Color(0xFFE7ECDD)
+        lightPrimaryContainer = Color(0xFFE3EBD3),
+        lightOnPrimaryContainer = Color(0xFF202B0D),
+        lightSecondaryContainer = Color(0xFFE8EEDC),
+        lightOnSecondaryContainer = Color(0xFF242D16),
+        darkPrimary = Color(0xFF94A86B),
+        darkOnPrimary = Color(0xFF212B0E),
+        darkPrimaryContainer = Color(0xFF3E4D24),
+        darkOnPrimaryContainer = Color(0xFFE3EBD3),
+        darkSecondaryContainer = Color(0xFF404834),
+        darkOnSecondaryContainer = Color(0xFFE8EEDC)
+    ),
+    SAND(
+        title = "Тёплый песочный",
+        lightPrimary = Color(0xFF826733),
+        lightOnPrimary = Color(0xFFFFFFFF),
+        lightPrimaryContainer = Color(0xFFF3E9D6),
+        lightOnPrimaryContainer = Color(0xFF31230B),
+        lightSecondaryContainer = Color(0xFFF1EBDF),
+        lightOnSecondaryContainer = Color(0xFF2E2516),
+        darkPrimary = Color(0xFFC9A96E),
+        darkOnPrimary = Color(0xFF33250B),
+        darkPrimaryContainer = Color(0xFF5A4620),
+        darkOnPrimaryContainer = Color(0xFFF3E9D6),
+        darkSecondaryContainer = Color(0xFF4A4234),
+        darkOnSecondaryContainer = Color(0xFFF1EBDF)
+    ),
+    AMBER(
+        title = "Мягкий янтарь",
+        lightPrimary = Color(0xFF8C6220),
+        lightOnPrimary = Color(0xFFFFFFFF),
+        lightPrimaryContainer = Color(0xFFF5E7CE),
+        lightOnPrimaryContainer = Color(0xFF362207),
+        lightSecondaryContainer = Color(0xFFF2E9DA),
+        lightOnSecondaryContainer = Color(0xFF302412),
+        darkPrimary = Color(0xFFD4A359),
+        darkOnPrimary = Color(0xFF382406),
+        darkPrimaryContainer = Color(0xFF624314),
+        darkOnPrimaryContainer = Color(0xFFF5E7CE),
+        darkSecondaryContainer = Color(0xFF4D4130),
+        darkOnSecondaryContainer = Color(0xFFF2E9DA)
+    ),
+    TERRACOTTA(
+        title = "Терракотовый",
+        lightPrimary = Color(0xFF94503C),
+        lightOnPrimary = Color(0xFFFFFFFF),
+        lightPrimaryContainer = Color(0xFFF4DFD8),
+        lightOnPrimaryContainer = Color(0xFF3B1910),
+        lightSecondaryContainer = Color(0xFFF2E4DF),
+        lightOnSecondaryContainer = Color(0xFF352019),
+        darkPrimary = Color(0xFFCE836D),
+        darkOnPrimary = Color(0xFF3D1A10),
+        darkPrimaryContainer = Color(0xFF663526),
+        darkOnPrimaryContainer = Color(0xFFF4DFD8),
+        darkSecondaryContainer = Color(0xFF4E3B35),
+        darkOnSecondaryContainer = Color(0xFFF2E4DF)
+    ),
+    ROSE(
+        title = "Пыльная роза",
+        lightPrimary = Color(0xFF8F4A58),
+        lightOnPrimary = Color(0xFFFFFFFF),
+        lightPrimaryContainer = Color(0xFFF4DFE3),
+        lightOnPrimaryContainer = Color(0xFF3B141D),
+        lightSecondaryContainer = Color(0xFFF1E3E6),
+        lightOnSecondaryContainer = Color(0xFF341E23),
+        darkPrimary = Color(0xFFC97E8D),
+        darkOnPrimary = Color(0xFF3D151F),
+        darkPrimaryContainer = Color(0xFF63313C),
+        darkOnPrimaryContainer = Color(0xFFF4DFE3),
+        darkSecondaryContainer = Color(0xFF4D393E),
+        darkOnSecondaryContainer = Color(0xFFF1E3E6)
+    ),
+    LAVENDER(
+        title = "Лавандовый",
+        lightPrimary = Color(0xFF62568B),
+        lightOnPrimary = Color(0xFFFFFFFF),
+        lightPrimaryContainer = Color(0xFFE6E2F4),
+        lightOnPrimaryContainer = Color(0xFF221B3A),
+        lightSecondaryContainer = Color(0xFFEAE7F2),
+        lightOnSecondaryContainer = Color(0xFF262136),
+        darkPrimary = Color(0xFF9B8EC4),
+        darkOnPrimary = Color(0xFF241C3D),
+        darkPrimaryContainer = Color(0xFF433A63),
+        darkOnPrimaryContainer = Color(0xFFE6E2F4),
+        darkSecondaryContainer = Color(0xFF403C4F),
+        darkOnSecondaryContainer = Color(0xFFEAE7F2)
+    ),
+    INDIGO(
+        title = "Приглушённый индиго",
+        lightPrimary = Color(0xFF4956A3),
+        lightOnPrimary = Color(0xFFFFFFFF),
+        lightPrimaryContainer = Color(0xFFDFE3F8),
+        lightOnPrimaryContainer = Color(0xFF161E4A),
+        lightSecondaryContainer = Color(0xFFE5E7F5),
+        lightOnSecondaryContainer = Color(0xFF1F243F),
+        darkPrimary = Color(0xFF7E8CE0),
+        darkOnPrimary = Color(0xFF171F4D),
+        darkPrimaryContainer = Color(0xFF313B75),
+        darkOnPrimaryContainer = Color(0xFFDFE3F8),
+        darkSecondaryContainer = Color(0xFF3A3F57),
+        darkOnSecondaryContainer = Color(0xFFE5E7F5)
     )
 }
 
@@ -187,6 +235,156 @@ enum class FontSizePreset(
     LARGE("Крупный", 1.16f, 1.24f)
 }
 
+data class VteScaleHistoryRecord(
+    val timestampMs: Long,
+    val scoreText: String,
+    val riskTitle: String,
+    val selectedIds: List<String>
+)
+
+enum class AppSection(
+    val title: String,
+    val shortLabel: String,
+    val subtitle: String,
+    val badge: String,
+    val overview: String,
+    val features: List<String>,
+    val legalBasis: String
+) {
+    VN_CALC(
+        title = "Калькулятор ВН",
+        shortLabel = "Калькулятор",
+        subtitle = "Расчёт дней ВН, ВКК и МРЭК",
+        badge = "ВН",
+        overview = "Быстрый расчёт длительности временной нетрудоспособности и контроль обязательных сроков направления на ВКК и МРЭК.",
+        features = listOf(
+            "Расчёт одного или нескольких периодов ВН с автоматическим объединением пересекающихся дат.",
+            "Автоматический расчёт контрольных рубежей (10, 30, 60, 90, 105, 120, 150 дней) и остатка дней до них.",
+            "Сверка текущей длительности случая с ориентировочными сроками по Приказу № 1657."
+        ),
+        legalBasis = "Постановление МЗ РБ № 104 от 24.12.2014; Постановление МЗ и Минтруда № 1/1 от 04.01.2018; Приказ МЗ РБ № 1657."
+    ),
+    ORDER_1657(
+        title = "Сроки ВН (№ 1657)",
+        shortLabel = "Сроки ВН",
+        subtitle = "Ориентировочные сроки по МКБ-10",
+        badge = "№ 1657",
+        overview = "Справочник ориентировочных сроков временной нетрудоспособности по кодам МКБ-10 и диагнозам.",
+        features = listOf(
+            "Мгновенный поиск по коду МКБ-10 и названию заболевания.",
+            "Избранные диагнозы для быстрого доступа на приёме.",
+            "Переход в калькулятор ВН с карточкой сверки сроков."
+        ),
+        legalBasis = "Приказ МЗ РБ № 1657 (ориентировочные сроки временной нетрудоспособности)."
+    ),
+    VN_MEMO(
+        title = "Памятка по ВН и ВКК",
+        shortLabel = "Памятка ВН",
+        subtitle = "Оформление ЛН, сроки ВКК и МРЭК",
+        badge = "№ 1/1",
+        overview = "Подробная и структурированная памятка для врача по правилам оформления листков нетрудоспособности, справок и работе с ВКК/МРЭК.",
+        features = listOf(
+            "Сроки единоличного продления, подпись заведующего отделением, пороги ВКК и МРЭК (включая туберкулёз и работающих инвалидов).",
+            "Правила выдачи ЛН за прошедшее время, уход за ребёнком и взрослым, алкогольное опьянение и нарушение режима.",
+            "Когда выдаётся справка вместо ЛН, выписка из стационара, исправления, дубликат и закрытие ЛН.",
+            "Быстрый поиск по ключевым словам с цветовым выделением сроков и формулировок."
+        ),
+        legalBasis = "Постановление МЗ РБ и Минтруда от 04.01.2018 № 1/1; Постановление МЗ РБ от 24.12.2014 № 104."
+    ),
+    ORDER_1201(
+        title = "Наблюдение (№ 1201)",
+        shortLabel = "Наблюдение",
+        subtitle = "Динамическое наблюдение по МКБ-10",
+        badge = "№ 1201",
+        overview = "Справочник динамического медицинского наблюдения взрослого и детского населения по кодам МКБ-10.",
+        features = listOf(
+            "Поиск по МКБ-10 и диагнозу с разделением на взрослых и детей.",
+            "Кратность осмотров специалистов, обязательный минимум обследований и сроки наблюдения.",
+            "Ссылки на номер приказа и пункт на каждой карточке, удобное копирование назначения и переход к срокам ВН № 1657."
+        ),
+        legalBasis = "Приказ МЗ РБ от 12.09.2022 № 1201 (Приложения 1 и 2) и профильные клинические протоколы."
+    ),
+    DISPENSARY_173(
+        title = "Диспансеризация",
+        shortLabel = "Диспансериз.",
+        subtitle = "Обследования по возрасту и полу",
+        badge = "№ 173",
+        overview = "Персональный калькулятор объёма и кратности диспансеризации взрослого населения.",
+        features = listOf(
+            "Автоматический подбор всех положенных обследований, осмотров и скринингов по возрасту и полу.",
+            "Определение группы диспансеризации, периодичности и числа оплачиваемых рабочих дней.",
+            "Памятка по Форме 2/у-ДВ, факторам риска и кнопка копирования готового чек-листа в буфер."
+        ),
+        legalBasis = "Постановление МЗ РБ от 16.12.2024 № 173 (действует с 01.01.2025)."
+    ),
+    ONCO_389(
+        title = "Онконастороженность",
+        shortLabel = "Онкология",
+        subtitle = "Приказ № 389, Постановления № 60, № 35",
+        badge = "№ 389",
+        overview = "Справочник ранней диагностики, скрининговых программ и «красных флагов» при подозрении на злокачественные новообразования.",
+        features = listOf(
+            "Сроки ранней диагностики и дообследования при подозрении на ЗНО.",
+            "Программы скрининга молочной железы, предстательной железы и шейки матки (BI-RADS, ПСА, ПАП/ВПЧ).",
+            "«Красные флаги» и минимум дообследования по 9 локализациям (Форма 1-А).",
+            "Ключевые пункты Постановления № 60, Постановления № 35 (2026) по молочной железе и Приказа № 1018 по онкогенетике."
+        ),
+        legalBasis = "Приказ МЗ РБ от 04.04.2025 № 389; Постановление № 60 от 06.07.2018; Постановление № 35 от 25.04.2026; Приказ № 1018; Постановление № 173 (Форма 1-А)."
+    ),
+    ANTIBIOTICS(
+        title = "Антибиотики",
+        shortLabel = "Антибиотики",
+        subtitle = "Нозологии, профилактика и правила",
+        badge = "№ 522",
+        overview = "Офлайн-справочник рациональной антимикробной терапии, периоперационной профилактики и правил назначения антибиотиков.",
+        features = listOf(
+            "Схемы эмпирической терапии по нозологиям (препараты выбора, альтернативы, дозы и длительность).",
+            "Периоперационная антибиотикопрофилактика перед хирургическими вмешательствами.",
+            "Правила назначения препаратов резерва, ограничения и клиническая памятка."
+        ),
+        legalBasis = "Приказ МЗ РБ № 522 (рациональное применение антимикробных лекарственных препаратов)."
+    ),
+    DOSE_CALC(
+        title = "Калькулятор СКФ и доз",
+        shortLabel = "СКФ и дозы",
+        subtitle = "CKD-EPI 2021, ОПП и подбор доз",
+        badge = "СКФ",
+        overview = "Калькулятор функции почек и автоматической коррекции доз антимикробных препаратов у взрослых и детей.",
+        features = listOf(
+            "Расчёт рСКФ по формуле CKD-EPI 2021 и деиндексированной рСКФ с учётом площади поверхности тела.",
+            "Оценка острого повреждения почек (ОПП) по формуле Джеллиффа и стадирование.",
+            "Автоматический подбор режима дозирования препаратов при снижении СКФ и педиатрический расчёт по массе тела."
+        ),
+        legalBasis = "Клинические рекомендации KDIGO (CKD-EPI 2021, ОПП); Приказ МЗ РБ № 522."
+    ),
+    VTE_SCALES(
+        title = "Шкалы ВТЭО и риски",
+        shortLabel = "Шкалы ВТЭО",
+        subtitle = "Caprini, Wells ТГВ/ТЭЛА, HAS-BLED",
+        badge = "ВТЭО",
+        overview = "Интерактивные клинические шкалы оценки риска тромбозов, вероятности ТГВ/ТЭЛА и риска кровотечений.",
+        features = listOf(
+            "Полная шкала Caprini (39 факторов риска), Wells для ТГВ (Приложение 3 Постановления № 17), Wells для ТЭЛА и HAS-BLED.",
+            "Краткое пояснение назначения каждой шкалы, расчёт баллов и тактические рекомендации.",
+            "Сохранение до 3 последних расчётов по каждой шкале с быстрым восстановлением."
+        ),
+        legalBasis = "Постановление МЗ РБ от 22.03.2022 № 17 (диагностика и лечение ТГВ, Приложение 3)."
+    ),
+    VTE_ANTICOAG(
+        title = "Антикоагулянты и мост",
+        shortLabel = "Антикоагул.",
+        subtitle = "Дозы НМГ/ПОАК и отмена перед операцией",
+        badge = "№ 17",
+        overview = "Подбор профилактических и лечебных доз антикоагулянтов с учётом веса и СКФ, а также правила периоперационной отмены.",
+        features = listOf(
+            "Расчёт доз НМГ, фондапаринукса, НФГ и ПОАК с синхронизацией параметров пациента и рСКФ из «Калькулятора СКФ».",
+            "Сроки отмены и возобновления антикоагулянтов и антиагрегантов при низком и высоком риске кровотечения, мост-терапия и нейроаксиальная анестезия.",
+            "Прямой переход к оценке риска кровотечения по шкале HAS-BLED и правила переключения препаратов."
+        ),
+        legalBasis = "Постановление МЗ РБ № 17 от 22.03.2022 («ТГВ»); Постановление № 55 («ХЗВ»); Постановление № 57 («Анестезия»)."
+    )
+}
+
 object AppSettings {
     private const val PREFS_NAME = "vn_calculator_prefs"
     private const val KEY_THEME = "theme_mode"
@@ -201,8 +399,17 @@ object AppSettings {
     private const val KEY_ENABLE_1657_COMPARISON = "enable_1657_comparison"
     private const val KEY_START_TAB_INDEX = "start_tab_index"
     private const val KEY_ENABLED_TABS = "enabled_tabs"
+    private const val KEY_VTE_TAB_MIGRATED = "vte_tab_migrated_v18"
     private const val KEY_FAVORITES = "favorite_entries"
     private const val KEY_DRUG_LIST_SORT_MODE = "drug_list_sort_mode"
+    private const val KEY_DEFAULT_VN_SUBMODE = "default_vn_submode"
+    private const val KEY_DEFAULT_OBS_SUBMODE = "default_obs_submode"
+    private const val KEY_DEFAULT_ABX_SUBMODE = "default_abx_submode"
+    private const val KEY_DEFAULT_VTE_SUBMODE = "default_vte_submode"
+    private const val KEY_VTE_SCALE_HISTORY_PREFIX = "vte_scale_history_"
+    private const val KEY_PINNED_SECTIONS = "pinned_sections_v18"
+    private const val KEY_START_SECTION = "start_section_v18"
+    private const val KEY_HAS_CHOSEN_WORK_PROFILE = "has_chosen_work_profile_v18"
 
     var themeMode by mutableStateOf(ThemeMode.SYSTEM)
         private set
@@ -210,7 +417,7 @@ object AppSettings {
     var dynamicColor by mutableStateOf(true)
         private set
 
-    var accentColor by mutableStateOf(AccentColor.BLUE)
+    var accentColor by mutableStateOf(AccentColor.SKY)
         private set
 
     var interfaceFontSize by mutableStateOf(FontSizePreset.STANDARD)
@@ -240,17 +447,65 @@ object AppSettings {
     var startTabIndex by mutableIntStateOf(0)
         private set
 
-    val enabledTabs = mutableStateListOf(0, 1, 2, 3)
+    val enabledTabs = mutableStateListOf(0, 1, 2, 3, 4)
 
     val favoriteKeys = mutableStateListOf<String>()
+
+    var defaultVnSubMode by mutableStateOf(VnTabSubMode.ORDER_1657)
+        private set
+
+    var defaultObsSubMode by mutableStateOf(ObsTabSubMode.ORDER_1201)
+        private set
+
+    var defaultAbxSubMode by mutableStateOf(AbxSubMode.NOSOLOGIES)
+        private set
+
+    var defaultVteSubMode by mutableStateOf(VteSubMode.SCALES)
+        private set
+
+    val vteScaleHistory = mutableStateMapOf<VteScaleType, List<VteScaleHistoryRecord>>()
+
+    val polyclinicPreset = listOf(
+        AppSection.VN_CALC,
+        AppSection.ORDER_1657,
+        AppSection.VN_MEMO,
+        AppSection.ORDER_1201
+    )
+
+    val hospitalPreset = listOf(
+        AppSection.VN_CALC,
+        AppSection.ANTIBIOTICS,
+        AppSection.DOSE_CALC,
+        AppSection.VTE_ANTICOAG
+    )
+
+    val defaultPinnedSections = polyclinicPreset
+
+    val pinnedSections = mutableStateListOf(
+        AppSection.VN_CALC,
+        AppSection.ORDER_1657,
+        AppSection.VN_MEMO,
+        AppSection.ORDER_1201
+    )
+
+    var startSection by mutableStateOf(AppSection.VN_CALC)
+        private set
+
+    var hasChosenWorkProfile by mutableStateOf(false)
+        private set
 
     fun init(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val savedTheme = prefs.getString(KEY_THEME, ThemeMode.SYSTEM.name)
         themeMode = runCatching { ThemeMode.valueOf(savedTheme ?: "") }.getOrDefault(ThemeMode.SYSTEM)
         dynamicColor = prefs.getBoolean(KEY_DYNAMIC, true)
-        val savedAccent = prefs.getString(KEY_ACCENT_COLOR, AccentColor.BLUE.name)
-        accentColor = runCatching { AccentColor.valueOf(savedAccent ?: "") }.getOrDefault(AccentColor.BLUE)
+        val savedAccent = prefs.getString(KEY_ACCENT_COLOR, AccentColor.SKY.name)
+        accentColor = when (savedAccent) {
+            "BLUE" -> AccentColor.SKY
+            "BURGUNDY" -> AccentColor.ROSE
+            "PLUM" -> AccentColor.LAVENDER
+            else -> runCatching { AccentColor.valueOf(savedAccent ?: "") }.getOrDefault(AccentColor.SKY)
+        }
 
         val savedInterfaceFont = prefs.getString(KEY_INTERFACE_FONT_PRESET, FontSizePreset.STANDARD.name)
         interfaceFontSize = runCatching { FontSizePreset.valueOf(savedInterfaceFont ?: "") }.getOrDefault(FontSizePreset.STANDARD)
@@ -270,22 +525,67 @@ object AppSettings {
 
         val savedTabs = prefs.getStringSet(KEY_ENABLED_TABS, null)
             ?.mapNotNull { it.toIntOrNull() }
-            ?.filter { it in 0..3 }
+            ?.filter { it in 0..4 }
             ?.distinct()
             ?.sorted()
+            ?.toMutableList()
         enabledTabs.clear()
         if (savedTabs.isNullOrEmpty()) {
-            enabledTabs.addAll(listOf(0, 1, 2, 3))
+            enabledTabs.addAll(listOf(0, 1, 2, 3, 4))
         } else {
-            enabledTabs.addAll(savedTabs)
+            if (!prefs.getBoolean(KEY_VTE_TAB_MIGRATED, false) && 4 !in savedTabs) {
+                savedTabs.add(4)
+                prefs.edit()
+                    .putStringSet(KEY_ENABLED_TABS, savedTabs.map { it.toString() }.toSet())
+                    .putBoolean(KEY_VTE_TAB_MIGRATED, true)
+                    .apply()
+            }
+            enabledTabs.addAll(savedTabs.sorted())
         }
 
-        val savedStart = prefs.getInt(KEY_START_TAB_INDEX, 0).coerceIn(0, 3)
+        val savedStart = prefs.getInt(KEY_START_TAB_INDEX, 0).coerceIn(0, 4)
         startTabIndex = if (enabledTabs.contains(savedStart)) savedStart else enabledTabs.first()
 
         favoriteKeys.clear()
         val savedFavs = prefs.getStringSet(KEY_FAVORITES, emptySet()).orEmpty()
         favoriteKeys.addAll(savedFavs.sorted())
+
+        val savedVnSub = prefs.getString(KEY_DEFAULT_VN_SUBMODE, VnTabSubMode.ORDER_1657.name)
+        defaultVnSubMode = runCatching { VnTabSubMode.valueOf(savedVnSub ?: "") }.getOrDefault(VnTabSubMode.ORDER_1657)
+
+        val savedObsSub = prefs.getString(KEY_DEFAULT_OBS_SUBMODE, ObsTabSubMode.ORDER_1201.name)
+        defaultObsSubMode = runCatching { ObsTabSubMode.valueOf(savedObsSub ?: "") }.getOrDefault(ObsTabSubMode.ORDER_1201)
+
+        val savedAbxSub = prefs.getString(KEY_DEFAULT_ABX_SUBMODE, AbxSubMode.NOSOLOGIES.name)
+        defaultAbxSubMode = runCatching { AbxSubMode.valueOf(savedAbxSub ?: "") }.getOrDefault(AbxSubMode.NOSOLOGIES)
+
+        val savedVteSub = prefs.getString(KEY_DEFAULT_VTE_SUBMODE, VteSubMode.SCALES.name)
+        defaultVteSubMode = runCatching { VteSubMode.valueOf(savedVteSub ?: "") }.getOrDefault(VteSubMode.SCALES)
+
+        vteScaleHistory.clear()
+        VteScaleType.entries.forEach { scale ->
+            val raw = prefs.getString("$KEY_VTE_SCALE_HISTORY_PREFIX${scale.name}", null)
+            vteScaleHistory[scale] = parseScaleHistory(raw)
+        }
+
+        val savedPinnedRaw = prefs.getString(KEY_PINNED_SECTIONS, null)
+        val parsedPinned = savedPinnedRaw
+            ?.split(',')
+            ?.mapNotNull { name -> runCatching { AppSection.valueOf(name.trim()) }.getOrNull() }
+            ?.distinct()
+            ?.take(4)
+            .orEmpty()
+        pinnedSections.clear()
+        if (parsedPinned.isEmpty()) {
+            pinnedSections.addAll(defaultPinnedSections)
+        } else {
+            pinnedSections.addAll(parsedPinned)
+        }
+
+        val savedStartSec = prefs.getString(KEY_START_SECTION, AppSection.VN_CALC.name)
+        startSection = runCatching { AppSection.valueOf(savedStartSec ?: "") }.getOrDefault(AppSection.VN_CALC)
+
+        hasChosenWorkProfile = prefs.getBoolean(KEY_HAS_CHOSEN_WORK_PROFILE, false)
     }
 
     fun updateInterfaceFontSize(context: Context, preset: FontSizePreset) {
@@ -357,14 +657,14 @@ object AppSettings {
 
     fun updateStartTabIndex(context: Context, index: Int) {
         if (!enabledTabs.contains(index)) return
-        startTabIndex = index.coerceIn(0, 3)
+        startTabIndex = index.coerceIn(0, 4)
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putInt(KEY_START_TAB_INDEX, startTabIndex).apply()
     }
 
     fun isTabEnabled(index: Int): Boolean = enabledTabs.contains(index)
 
     fun setTabEnabled(context: Context, index: Int, enabled: Boolean) {
-        if (index !in 0..3) return
+        if (index !in 0..4) return
         if (!enabled && enabledTabs.size <= 1 && enabledTabs.contains(index)) return
         val updated = enabledTabs.toMutableSet()
         if (enabled) updated.add(index) else updated.remove(index)
@@ -394,9 +694,149 @@ object AppSettings {
             .apply()
     }
 
+    fun updateDefaultVnSubMode(context: Context, mode: VnTabSubMode) {
+        defaultVnSubMode = mode
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DEFAULT_VN_SUBMODE, mode.name)
+            .apply()
+    }
+
+    fun updateDefaultObsSubMode(context: Context, mode: ObsTabSubMode) {
+        defaultObsSubMode = mode
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DEFAULT_OBS_SUBMODE, mode.name)
+            .apply()
+    }
+
+    fun updateDefaultAbxSubMode(context: Context, mode: AbxSubMode) {
+        defaultAbxSubMode = mode
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DEFAULT_ABX_SUBMODE, mode.name)
+            .apply()
+    }
+
+    fun updateDefaultVteSubMode(context: Context, mode: VteSubMode) {
+        defaultVteSubMode = mode
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DEFAULT_VTE_SUBMODE, mode.name)
+            .apply()
+    }
+
+    fun getVteScaleHistory(scale: VteScaleType): List<VteScaleHistoryRecord> =
+        vteScaleHistory[scale].orEmpty()
+
+    fun saveVteScaleHistory(
+        context: Context,
+        scale: VteScaleType,
+        scoreText: String,
+        riskTitle: String,
+        selectedIds: List<String>
+    ) {
+        val sortedIds = selectedIds.distinct().sorted()
+        val newRecord = VteScaleHistoryRecord(
+            timestampMs = System.currentTimeMillis(),
+            scoreText = scoreText,
+            riskTitle = riskTitle,
+            selectedIds = sortedIds
+        )
+        val existing = vteScaleHistory[scale].orEmpty()
+        val deduped = existing.filterNot { it.selectedIds.sorted() == sortedIds }
+        val updated = (listOf(newRecord) + deduped).take(3)
+        vteScaleHistory[scale] = updated
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("$KEY_VTE_SCALE_HISTORY_PREFIX${scale.name}", serializeScaleHistory(updated))
+            .apply()
+    }
+
+    private fun serializeScaleHistory(records: List<VteScaleHistoryRecord>): String {
+        val arr = JSONArray()
+        records.forEach { rec ->
+            val obj = JSONObject()
+            obj.put("ts", rec.timestampMs)
+            obj.put("score", rec.scoreText)
+            obj.put("risk", rec.riskTitle)
+            val idsArr = JSONArray()
+            rec.selectedIds.forEach { idsArr.put(it) }
+            obj.put("ids", idsArr)
+            arr.put(obj)
+        }
+        return arr.toString()
+    }
+
+    private fun parseScaleHistory(raw: String?): List<VteScaleHistoryRecord> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { i ->
+                val obj = arr.getJSONObject(i)
+                val idsArr = obj.optJSONArray("ids") ?: JSONArray()
+                val ids = List(idsArr.length()) { j -> idsArr.optString(j, "") }.filter { it.isNotBlank() }
+                VteScaleHistoryRecord(
+                    timestampMs = obj.optLong("ts", 0L),
+                    scoreText = obj.optString("score", "0"),
+                    riskTitle = obj.optString("risk", ""),
+                    selectedIds = ids
+                )
+            }.take(3)
+        }.getOrDefault(emptyList())
+    }
+
+    fun selectWorkProfile(context: Context, isHospital: Boolean) {
+        val preset = if (isHospital) hospitalPreset else polyclinicPreset
+        applyPinnedSections(context, preset)
+        hasChosenWorkProfile = true
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_HAS_CHOSEN_WORK_PROFILE, true)
+            .apply()
+    }
+
+    fun updateStartSection(context: Context, section: AppSection) {
+        startSection = section
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_START_SECTION, section.name)
+            .apply()
+    }
+
+    fun applyPinnedSections(context: Context, sections: List<AppSection>) {
+        val clean = sections.distinct().take(4)
+        if (clean.isEmpty()) return
+        pinnedSections.clear()
+        pinnedSections.addAll(clean)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PINNED_SECTIONS, clean.joinToString(",") { it.name })
+            .apply()
+    }
+
+    fun togglePinnedSection(context: Context, section: AppSection): Boolean {
+        val current = pinnedSections.toMutableList()
+        return if (section in current) {
+            if (current.size <= 1) false
+            else {
+                current.remove(section)
+                applyPinnedSections(context, current)
+                true
+            }
+        } else {
+            if (current.size >= 4) false
+            else {
+                current.add(section)
+                applyPinnedSections(context, current)
+                true
+            }
+        }
+    }
+
     fun resetToDefaults(context: Context) {
         updateThemeMode(context, ThemeMode.SYSTEM)
-        updateAccentColor(context, AccentColor.BLUE)
+        updateAccentColor(context, AccentColor.SKY)
         updateInterfaceFontSize(context, FontSizePreset.STANDARD)
         updateCardFontSize(context, FontSizePreset.STANDARD)
         updateDynamicColor(context, true)
@@ -406,11 +846,18 @@ object AppSettings {
         updateShowMilestoneRemainingDays(context, true)
         updateEnable1657Comparison(context, true)
         updateDrugListSortMode(context, DrugListSortMode.ALPHABETICAL)
+        updateDefaultVnSubMode(context, VnTabSubMode.ORDER_1657)
+        updateDefaultObsSubMode(context, ObsTabSubMode.ORDER_1201)
+        updateDefaultAbxSubMode(context, AbxSubMode.NOSOLOGIES)
+        updateDefaultVteSubMode(context, VteSubMode.SCALES)
+        applyPinnedSections(context, defaultPinnedSections)
+        updateStartSection(context, AppSection.VN_CALC)
         enabledTabs.clear()
-        enabledTabs.addAll(listOf(0, 1, 2, 3))
+        enabledTabs.addAll(listOf(0, 1, 2, 3, 4))
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putStringSet(KEY_ENABLED_TABS, setOf("0", "1", "2", "3"))
+            .putStringSet(KEY_ENABLED_TABS, setOf("0", "1", "2", "3", "4"))
+            .putBoolean(KEY_VTE_TAB_MIGRATED, true)
             .apply()
         updateStartTabIndex(context, 0)
     }

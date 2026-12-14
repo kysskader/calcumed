@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 private fun shareCalcumedApp(context: Context, versionName: String, channelUrl: String) {
@@ -79,7 +80,7 @@ fun SettingsDrawerContent(
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
-    val startTabNames = listOf("Калькулятор", "Сроки ВН", "Наблюдение", "Антибиотики и СКФ")
+    val startTabNames = listOf("Калькулятор", "Сроки ВН", "Наблюдение", "Антибиотики и СКФ", "ВТЭО и АК")
     val enabledTabs = AppSettings.enabledTabs.toList()
     val animMode = AppSettings.animationMode
     var accentExpanded by remember { mutableStateOf(false) }
@@ -459,55 +460,125 @@ fun SettingsDrawerContent(
             }
         }
 
-        // 2. Экраны
+        // 2. Экраны и нижняя панель
+        var startScreenExpanded by remember { mutableStateOf(false) }
+        val pinnedSections = AppSettings.pinnedSections.toList()
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = "Экраны",
+                text = "Экраны и нижняя панель",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
-            Text(
-                text = "Стартовый экран",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(listOf(0, 1), listOf(2, 3)).forEach { rowIndices ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        rowIndices.forEach { idx ->
-                            val isTabActive = idx in enabledTabs
-                            val isSelected = AppSettings.startTabIndex == idx && isTabActive
+
+            // Отдельный пункт: Профиль работы (Поликлиника / Стационар)
+            SettingsCardSurface {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Профиль работы",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "Быстрая настройка 4 разделов нижней панели",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val presets = listOf(
+                            "Поликлиника" to false,
+                            "Стационар" to true
+                        )
+                        presets.forEach { (label, isHospital) ->
+                            val targetPreset = if (isHospital) AppSettings.hospitalPreset else AppSettings.polyclinicPreset
+                            val isCurrentPreset = pinnedSections == targetPreset
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = when {
-                                    isSelected -> MaterialTheme.colorScheme.primary
-                                    isTabActive -> MaterialTheme.colorScheme.surface
-                                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                },
-                                border = if (isSelected) null else BorderStroke(
-                                    1.dp,
-                                    if (isTabActive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isCurrentPreset) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = if (isCurrentPreset) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable(enabled = isTabActive) { AppSettings.updateStartTabIndex(context, idx) }
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { AppSettings.selectWorkProfile(context, isHospital) }
                             ) {
                                 Text(
-                                    text = startTabNames[idx],
-                                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                                    text = label,
+                                    modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = when {
-                                        isSelected -> MaterialTheme.colorScheme.onPrimary
-                                        isTabActive -> MaterialTheme.colorScheme.onSurface
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                                    },
-                                    textAlign = TextAlign.Center
+                                    fontWeight = if (isCurrentPreset) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (isCurrentPreset) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsCardSurface(expanded = startScreenExpanded) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { startScreenExpanded = !startScreenExpanded }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("Стартовый экран", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(
+                                text = AppSettings.startSection.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = if (startScreenExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (startScreenExpanded) "Свернуть" else "Развернуть",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    ExpandableSettingsBlock(visible = startScreenExpanded, animMode = animMode) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
+                            AppSection.entries.forEach { sec ->
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                val isSelected = AppSettings.startSection == sec
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            AppSettings.updateStartSection(context, sec)
+                                            startScreenExpanded = false
+                                        }
+                                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = sec.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                                    )
+                                    RadioButton(
+                                        selected = isSelected,
+                                        onClick = {
+                                            AppSettings.updateStartSection(context, sec)
+                                            startScreenExpanded = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -526,11 +597,13 @@ fun SettingsDrawerContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Отображаемые экраны", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text("Закрепить в нижней панели (до 4)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             Text(
-                                text = "Активно: ${enabledTabs.size} из ${startTabNames.size}",
+                                text = pinnedSections.joinToString(" • ") { it.shortLabel },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Icon(
@@ -540,29 +613,44 @@ fun SettingsDrawerContent(
                         )
                     }
                     ExpandableSettingsBlock(visible = screensExpanded, animMode = animMode) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
-                            startTabNames.forEachIndexed { idx, name ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Выбрано: ${pinnedSections.size} из 4 (остальные разделы доступны свайпом вверх от нижней панели)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            AppSection.entries.forEach { sec ->
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                val isEnabled = idx in enabledTabs
-                                val canDisable = !isEnabled || enabledTabs.size > 1
+                                val isPinned = sec in pinnedSections
+                                val canToggle = if (isPinned) pinnedSections.size > 1 else pinnedSections.size < 4
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable(enabled = canDisable) { AppSettings.setTabEnabled(context, idx, !isEnabled) }
+                                        .clickable(enabled = canToggle) { AppSettings.togglePinnedSection(context, sec) }
                                         .padding(vertical = 4.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = if (canDisable) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Text(
+                                            text = sec.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isPinned) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (canToggle || isPinned) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                        )
+                                        Text(
+                                            text = sec.subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     Switch(
-                                        checked = isEnabled,
-                                        enabled = canDisable,
-                                        onCheckedChange = { AppSettings.setTabEnabled(context, idx, it) }
+                                        checked = isPinned,
+                                        enabled = canToggle,
+                                        onCheckedChange = { AppSettings.togglePinnedSection(context, sec) }
                                     )
                                 }
                             }

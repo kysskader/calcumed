@@ -265,6 +265,15 @@ object VnCalculatorEngine {
     var antibioticsDb: AntibioticsKnowledgeBase? = null
         private set
 
+    var vnRulesDb: VnRulesKnowledgeBase? = null
+        private set
+
+    var dispensary173OncoDb: Dispensary173AndOnco389Db? = null
+        private set
+
+    var vteDb: VteAnticoagulantsDb? = null
+        private set
+
     fun initDirectories(context: Context) {
         AppSettings.init(context)
         if (order1657Directory.isEmpty()) {
@@ -277,6 +286,15 @@ object VnCalculatorEngine {
         }
         if (antibioticsDb == null) {
             antibioticsDb = DirectoryJsonParsers.loadAntibioticsFromJson(context)
+        }
+        if (vnRulesDb == null) {
+            vnRulesDb = NewModulesJsonParsers.loadVnRules(context)
+        }
+        if (dispensary173OncoDb == null) {
+            dispensary173OncoDb = NewModulesJsonParsers.loadDispensary173AndOnco389(context)
+        }
+        if (vteDb == null) {
+            vteDb = NewModulesJsonParsers.loadVteAnticoagulants(context)
         }
     }
 

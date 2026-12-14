@@ -198,10 +198,22 @@ class CalcumedCoreLogicTest {
 
     @Test
     fun appUpdater_versionComparisonWorks() {
+        assertTrue(AppUpdater.isNewerVersion("2.0", "1.7.1"))
         assertTrue(AppUpdater.isNewerVersion("1.8", "1.7"))
         assertTrue(AppUpdater.isNewerVersion("v1.7.1", "1.7"))
         assertFalse(AppUpdater.isNewerVersion("1.7", "1.7"))
         assertFalse(AppUpdater.isNewerVersion("1.6", "1.7"))
+    }
+
+    @Test
+    fun appUpdater_managedForceUpdateTagsWork() {
+        assertTrue(AppUpdater.isMandatoryRelease("[FORCE]\nКритическое обновление приказов", "2.0"))
+        assertTrue(AppUpdater.isMandatoryRelease("MIN_VERSION: 2.1\nВажное обновление", "2.0"))
+        assertFalse(AppUpdater.isMandatoryRelease("MIN_VERSION: 2.0\nВажное обновление", "2.0"))
+        assertFalse(AppUpdater.isMandatoryRelease("Обычное обновление интерфейса", "2.0"))
+
+        val cleaned = AppUpdater.stripControlTags("[FORCE]\nMIN_VERSION: 2.1\n• Обновлена база № 1201")
+        assertEquals("• Обновлена база № 1201", cleaned)
     }
 
     @Test
@@ -220,5 +232,91 @@ class CalcumedCoreLogicTest {
         assertFalse(clip.contains("Приказ МЗ РБ № 1201"))
         assertFalse(clip.contains("Прил. 1, п. 1"))
         assertTrue(clip.contains("Тестовый диагноз"))
+    }
+
+    @Test
+    fun dispensary173_filtersByAgeAndSexAccurately() {
+        val sampleData = Dispensary173Data(
+            title = "Диспансеризация",
+            legalRef = "Пост. № 173",
+            periodicityRules = listOf(
+                Dispensary173PeriodicityRule("age_18_39", "18–39 лет", "1 раз в 3 года", "1 рабочий день"),
+                Dispensary173PeriodicityRule("age_40_pre_pension", "40+", "1 раз в год", "1 рабочий день"),
+                Dispensary173PeriodicityRule("pension_and_5y_before", "Пенсионный", "1 раз в год", "2 рабочих дня")
+            ),
+            physicalAndRiskForm2u = emptyList(),
+            notes = emptyList(),
+            exams = listOf(
+                Dispensary173Exam("oak", "ОАК", 18, 120, "all", "1 раз в 3 года", "1 раз в год", "", ""),
+                Dispensary173Exam("iop", "ВГД", 40, 120, "all", "", "1 раз в год", "", ""),
+                Dispensary173Exam("mammography", "Маммография", 49, 58, "female", "", "1 раз в 3 года", "", ""),
+                Dispensary173Exam("psa", "ПСА", 50, 65, "male", "", "1 раз в 2 года", "", "")
+            )
+        )
+        val woman54 = buildDispensary173Plan(sampleData, ageYears = 54, isFemale = true)
+        assertEquals("2 рабочих дня", woman54.workdays)
+        assertTrue(woman54.exams.any { it.exam.id == "mammography" })
+        assertTrue(woman54.exams.any { it.exam.id == "iop" })
+        assertFalse(woman54.exams.any { it.exam.id == "psa" })
+
+        val man55 = buildDispensary173Plan(sampleData, ageYears = 55, isFemale = false)
+        assertEquals("1 рабочий день", man55.workdays)
+        assertTrue(man55.exams.any { it.exam.id == "psa" })
+        assertFalse(man55.exams.any { it.exam.id == "mammography" })
+    }
+
+    @Test
+    fun vteDrugDose_enforcesRenalContraindicationsAndWeightDosing() {
+        val riva = VteDrugEntry(
+            id = "rivaroxaban", name = "Ривароксабан", group = "ПОАК",
+            prophylactic = "10 мг", therapeutic = "15 мг 2 р/сут",
+            renalCutoffs = "КК < 15 противопоказан", minCrClAvoid = 15, reduceCrCl = 30, legalRef = "Пост. № 17"
+        )
+        val blocked = calculateVteDrugDose(riva, isTherapeutic = true, weightKg = 80.0, ageYears = 65.0, crClMlMin = 12.0)
+        assertTrue(blocked.isContraindicated)
+
+        val enox = VteDrugEntry(
+            id = "enoxaparin", name = "Эноксапарин", group = "НМГ",
+            prophylactic = "40 мг", therapeutic = "1 мг/кг 2 р/сут",
+            renalCutoffs = "КК 15–30: 1 р/сут", minCrClAvoid = 15, reduceCrCl = 30, legalRef = "Пост. № 17"
+        )
+        val renalAdj = calculateVteDrugDose(enox, isTherapeutic = true, weightKg = 80.0, ageYears = 65.0, crClMlMin = 24.0)
+        assertFalse(renalAdj.isContraindicated)
+        assertTrue(renalAdj.headline.contains("80 мг") && renalAdj.headline.contains("1 раз в сутки"))
+        assertNotNull(renalAdj.warning)
+    }
+
+    @Test
+    fun matchesIcd10Query_supportsRangesExactAndCyrillicLookalikes() {
+        assertTrue(matchesIcd10Query(listOf("S00–T88"), "S72"))
+        assertTrue(matchesIcd10Query(listOf("S00–T88"), "S52.5"))
+        assertTrue(matchesIcd10Query(listOf("O00–O99", "Z34–Z39"), "О80")) // Cyrillic О
+        assertTrue(matchesIcd10Query(listOf("A00–R99", "U07.1–U07.2"), "J06.9"))
+        assertTrue(matchesIcd10Query(listOf("T90–T98"), "T91.1"))
+        assertFalse(matchesIcd10Query(listOf("T90–T98"), "S72"))
+        assertFalse(matchesIcd10Query(listOf("Z02.3"), "Z76.3"))
+    }
+
+    @Test
+    fun buildDispensary173ChecklistText_includesPatientExamsAndRecommendations() {
+        val sampleData = Dispensary173Data(
+            title = "Диспансеризация",
+            legalRef = "Пост. № 173",
+            periodicityRules = listOf(
+                Dispensary173PeriodicityRule("age_40_pre_pension", "40 лет и старше", "1 раз в год", "1 рабочий день")
+            ),
+            physicalAndRiskForm2u = listOf("Анкетирование по форме 2/у-ДВ"),
+            notes = listOf("Обязательная оценка факторов риска ХНИЗ"),
+            exams = listOf(
+                Dispensary173Exam("oak", "ОАК", 18, 120, "all", "1 раз в 3 года", "1 раз в год", "Натощак", "Пост. № 173")
+            )
+        )
+        val plan = buildDispensary173Plan(sampleData, ageYears = 45, isFemale = true)
+        val text = buildDispensary173ChecklistText(sampleData, plan, ageYears = 45, isFemale = true)
+        assertTrue(text.contains("45 лет"))
+        assertTrue(text.contains("Женский"))
+        assertTrue(text.contains("1. ОАК — 1 раз в год (Натощак)"))
+        assertTrue(text.contains("Анкетирование по форме 2/у-ДВ"))
+        assertTrue(text.contains("Обязательная оценка факторов риска ХНИЗ"))
     }
 }

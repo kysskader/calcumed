@@ -119,19 +119,6 @@ fun AntibioticsDoseCalculatorSection(
     }
     val effectiveCrClForAki = computedRenalValue ?: gfrVal
 
-    val ckdCockcroftCrCl = remember(state.isChild, state.renalCalcMode, scrVal, ageYears, weightKg, state.isFemale) {
-        if (!state.isChild && state.renalCalcMode == RenalCalcMode.CKD && scrVal != null && ageYears != null) {
-            calculateCockcroftGaultCrCl(
-                scrMicromolPerL = scrVal,
-                ageYears = ageYears,
-                weightKg = weightKg,
-                isFemale = state.isFemale
-            )
-        } else {
-            null
-        }
-    }
-
     val ckdDeindexedGfr = remember(state.isChild, state.renalCalcMode, gfrVal, weightKg, heightCm) {
         if (!state.isChild && state.renalCalcMode == RenalCalcMode.CKD && gfrVal != null) {
             calculateDeindexedGfr(gfrPer173 = gfrVal, weightKg = weightKg, heightCm = heightCm)
@@ -340,14 +327,6 @@ fun AntibioticsDoseCalculatorSection(
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
-                                        if (ckdCockcroftCrCl != null) {
-                                            Text(
-                                                text = "рКК (Кокрофт–Голт): ${formatDoseNumber(ckdCockcroftCrCl)} мл/мин",
-                                                style = bodyStyle,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.secondary
-                                            )
-                                        }
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                         Text(
                                             text = ckdSummary.caveatNote,
