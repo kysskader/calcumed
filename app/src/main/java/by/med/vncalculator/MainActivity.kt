@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -252,6 +253,7 @@ fun VnMainScreen() {
             currentSection == AppSection.VTE_ANTICOAG && vteAnticoagMode == VteSubMode.PERIOP && vteUiState.periopSearch.isNotBlank() -> vteUiState.periopSearch = ""
             currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.openedProtocol != null -> clinicalProtocolsState.openedProtocol = null
             currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.searchQuery.isNotBlank() -> clinicalProtocolsState.searchQuery = ""
+            currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.showFavoritesOnly -> clinicalProtocolsState.showFavoritesOnly = false
             currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.selectedSpecialty != null -> clinicalProtocolsState.selectedSpecialty = null
             currentSection != startSection -> currentSection = startSection
             else -> (context as? ComponentActivity)?.finish()
@@ -267,7 +269,7 @@ fun VnMainScreen() {
             (currentSection == AppSection.ONCO_389 && searchOncoQuery.isNotBlank()) ||
             (currentSection == AppSection.ANTIBIOTICS && searchAbxQuery.isNotBlank()) ||
             (currentSection == AppSection.VTE_ANTICOAG && vteAnticoagMode == VteSubMode.PERIOP && vteUiState.periopSearch.isNotBlank()) ||
-            (currentSection == AppSection.CLINICAL_PROTOCOLS && (clinicalProtocolsState.openedProtocol != null || clinicalProtocolsState.searchQuery.isNotBlank() || clinicalProtocolsState.selectedSpecialty != null))
+            (currentSection == AppSection.CLINICAL_PROTOCOLS && (clinicalProtocolsState.openedProtocol != null || clinicalProtocolsState.searchQuery.isNotBlank() || clinicalProtocolsState.showFavoritesOnly || clinicalProtocolsState.selectedSpecialty != null))
     )
 
     BackHandler(enabled = showAboutPage || isPanelExpanded || drawerState.isOpen || hasSmartBackAction) {
@@ -640,6 +642,51 @@ fun VnMainScreen() {
                             }
                         },
                         actions = {
+                            if (currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.openedProtocol == null) {
+                                val protoFavCount = remember(AppSettings.favoriteKeys.toList()) {
+                                    AppSettings.favoriteKeys.count { it.startsWith("clinical_proto_") }
+                                }
+                                val isFavActive = clinicalProtocolsState.showFavoritesOnly
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isFavActive) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                    },
+                                    border = if (isFavActive) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+                                    modifier = Modifier
+                                        .padding(end = 8.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            clinicalProtocolsState.showFavoritesOnly = !isFavActive
+                                            if (clinicalProtocolsState.showFavoritesOnly) {
+                                                clinicalProtocolsState.selectedSpecialty = null
+                                            }
+                                        }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Star,
+                                            contentDescription = "Избранные протоколы",
+                                            tint = if (isFavActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        if (protoFavCount > 0) {
+                                            Text(
+                                                text = "$protoFavCount",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isFavActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             if (currentSection == AppSection.VN_CALC) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,

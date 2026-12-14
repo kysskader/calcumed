@@ -42,12 +42,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class ProtocolsListTab(val label: String) {
-    BY_SPECIALTY("Специальности"),
-    ALL("Все протоколы"),
-    FAVORITES("Избранное")
-}
-
 private enum class ProtocolAudienceFilter(val label: String) {
     ALL("Все"),
     ADULTS("Взрослые"),
@@ -56,7 +50,7 @@ private enum class ProtocolAudienceFilter(val label: String) {
 
 class ClinicalProtocolsUiState {
     var searchQuery by mutableStateOf("")
-    var activeTab by mutableStateOf(ProtocolsListTab.BY_SPECIALTY)
+    var showFavoritesOnly by mutableStateOf(false)
     var selectedSpecialty by mutableStateOf<String?>(null)
     var openedProtocol by mutableStateOf<ClinicalProtocolSummary?>(null)
     var totalProtocolCount by mutableIntStateOf(412)
@@ -480,10 +474,10 @@ private fun ClinicalProtocolsCatalogView(
 
     val effectiveQuery = state.searchQuery.trim()
     val showSpecialtiesGrid = effectiveQuery.isBlank() &&
-        state.activeTab == ProtocolsListTab.BY_SPECIALTY &&
+        !state.showFavoritesOnly &&
         state.selectedSpecialty == null
 
-    LaunchedEffect(effectiveQuery, state.activeTab, state.selectedSpecialty, favoriteIds) {
+    LaunchedEffect(effectiveQuery, state.showFavoritesOnly, state.selectedSpecialty, favoriteIds) {
         if (showSpecialtiesGrid) {
             protocols = emptyList()
             isSearching = false
@@ -496,10 +490,10 @@ private fun ClinicalProtocolsCatalogView(
         val result = withContext(Dispatchers.IO) {
             when {
                 effectiveQuery.isNotBlank() -> {
-                    val catFilter = if (state.activeTab == ProtocolsListTab.BY_SPECIALTY) state.selectedSpecialty else null
+                    val catFilter = if (!state.showFavoritesOnly) state.selectedSpecialty else null
                     repository.smartSearch(effectiveQuery, categoryFilter = catFilter, limit = 60)
                 }
-                state.activeTab == ProtocolsListTab.FAVORITES -> {
+                state.showFavoritesOnly -> {
                     repository.listByIds(favoriteIds)
                 }
                 state.selectedSpecialty != null -> {
@@ -543,42 +537,45 @@ private fun ClinicalProtocolsCatalogView(
             )
         }
 
-        // Вкладки: Специальности / Все / Избранное
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ModulePillToggle(
-                text = "Специальности",
-                selected = state.activeTab == ProtocolsListTab.BY_SPECIALTY,
-                onClick = { state.activeTab = ProtocolsListTab.BY_SPECIALTY },
-                cardScale = cardScale,
-                modifier = Modifier.weight(1.15f)
-            )
-            ModulePillToggle(
-                text = "Все (${state.totalProtocolCount})",
-                selected = state.activeTab == ProtocolsListTab.ALL,
-                onClick = {
-                    state.activeTab = ProtocolsListTab.ALL
-                    state.selectedSpecialty = null
-                },
-                cardScale = cardScale,
-                modifier = Modifier.weight(1f)
-            )
-            ModulePillToggle(
-                text = "Избранное" + if (favoriteIds.isNotEmpty()) " (${favoriteIds.size})" else "",
-                selected = state.activeTab == ProtocolsListTab.FAVORITES,
-                onClick = {
-                    state.activeTab = ProtocolsListTab.FAVORITES
-                    state.selectedSpecialty = null
-                },
-                cardScale = cardScale,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        // Хлебная крошка выбранной специальности
-        if (state.activeTab == ProtocolsListTab.BY_SPECIALTY && state.selectedSpecialty != null) {
+        // Хлебная крошка для «Избранное» или выбранной специальности
+        if (state.showFavoritesOnly) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .noRippleClickable { state.showFavoritesOnly = false }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Ко всем специальностям",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Избранные протоколы (${favoriteIds.size})",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontSize = 14.sp * cardScale,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = "Нажмите, чтобы вернуться к списку специальностей",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                        )
+                    }
+                }
+            }
+        } else if (state.selectedSpecialty != null) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
@@ -781,7 +778,7 @@ private fun ClinicalProtocolsCatalogView(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = if (state.activeTab == ProtocolsListTab.FAVORITES && effectiveQuery.isBlank()) {
+                        text = if (state.showFavoritesOnly && effectiveQuery.isBlank()) {
                             "В избранном пока нет протоколов"
                         } else {
                             "По запросу ничего не найдено"
@@ -790,7 +787,7 @@ private fun ClinicalProtocolsCatalogView(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = if (state.activeTab == ProtocolsListTab.FAVORITES && effectiveQuery.isBlank()) {
+                        text = if (state.showFavoritesOnly && effectiveQuery.isBlank()) {
                             "Нажмите на звёздочку рядом с нужным протоколом для быстрого доступа."
                         } else {
                             "Попробуйте ввести код МКБ-10 (например, I21, J18, E11) или название заболевания."
@@ -1364,24 +1361,31 @@ private fun ClinicalProtocolReaderView(
                                                 .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
                                             verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            sections.forEachIndexed { idx, sec ->
+                                            var topChapterNum = 0
+                                            sections.forEach { sec ->
+                                                val isSub = sec.level > 1
+                                                if (!isSub) topChapterNum++
                                                 Surface(
                                                     shape = RoundedCornerShape(10.dp),
-                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                                    color = if (isSub) {
+                                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                                    },
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .padding(start = if (sec.level > 1) 14.dp else 0.dp)
+                                                        .padding(start = if (isSub) 18.dp else 0.dp)
                                                         .noRippleClickable { jumpToSection(sec.id) }
                                                 ) {
                                                     Row(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
-                                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                            .padding(horizontal = 10.dp, vertical = if (isSub) 6.dp else 8.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                     ) {
                                                         Text(
-                                                            text = "${idx + 1}.",
+                                                            text = if (isSub) "└" else "$topChapterNum.",
                                                             style = MaterialTheme.typography.labelMedium.copy(
                                                                 fontWeight = FontWeight.Bold,
                                                                 color = MaterialTheme.colorScheme.primary
@@ -1390,11 +1394,11 @@ private fun ClinicalProtocolReaderView(
                                                         Text(
                                                             text = sec.title,
                                                             style = MaterialTheme.typography.bodySmall.copy(
-                                                                fontSize = 13.sp * cardScale,
+                                                                fontSize = (if (isSub) 12.5f else 13.sp.value).sp * cardScale,
                                                                 lineHeight = 17.5.sp * cardScale,
-                                                                fontWeight = FontWeight.Medium
+                                                                fontWeight = if (isSub) FontWeight.Normal else FontWeight.SemiBold
                                                             ),
-                                                            color = MaterialTheme.colorScheme.primary,
+                                                            color = if (isSub) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
                                                             modifier = Modifier.weight(1f)
                                                         )
                                                         Icon(
@@ -1416,56 +1420,59 @@ private fun ClinicalProtocolReaderView(
                         items(readerRows, key = { it.key }) { row ->
                             when (row) {
                                 is ReaderRowItem.SectionHeader -> {
+                                    val isSub = row.section.level > 1
                                     val isHighlighted = highlightedSectionId == row.section.id
                                     val bgColor by animateColorAsState(
-                                        targetValue = if (isHighlighted) {
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                                        targetValue = when {
+                                            isHighlighted -> MaterialTheme.colorScheme.primaryContainer
+                                            isSub -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                            else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
                                         },
                                         label = "section_highlight"
                                     )
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(if (isSub) 10.dp else 12.dp),
                                         color = bgColor,
                                         border = BorderStroke(
                                             width = if (isHighlighted) 1.5.dp else 1.dp,
-                                            color = if (isHighlighted) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                            color = when {
+                                                isHighlighted -> MaterialTheme.colorScheme.primary
+                                                isSub -> MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                                                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                                             }
                                         ),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(top = 6.dp)
+                                            .padding(top = if (isSub) 4.dp else 8.dp, start = if (isSub) 6.dp else 0.dp)
                                     ) {
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                                .padding(start = 12.dp, end = 6.dp, top = if (isSub) 6.dp else 8.dp, bottom = if (isSub) 6.dp else 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text(
-                                                text = row.section.title,
+                                                text = if (isSub) "▸ ${row.section.title}" else row.section.title,
                                                 style = MaterialTheme.typography.titleSmall.copy(
-                                                    fontSize = 14.5.sp * cardScale,
-                                                    lineHeight = 20.sp * cardScale,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontSize = (if (isSub) 13.5f else 14.5f).sp * cardScale,
+                                                    lineHeight = (if (isSub) 19f else 20f).sp * cardScale,
+                                                    fontWeight = if (isSub) FontWeight.SemiBold else FontWeight.Bold
                                                 ),
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                color = if (isSub) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer,
                                                 modifier = Modifier.weight(1f)
                                             )
-                                            TextButton(
-                                                onClick = {
-                                                    val copyPayload = "${protocol.title}\n${row.section.title}\n\n${row.section.content}"
-                                                    copyTextWithToast(context, row.section.title, copyPayload, "Раздел скопирован в буфер")
-                                                },
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                                modifier = Modifier.height(30.dp)
-                                            ) {
-                                                Text("Копировать", fontSize = 11.sp)
+                                            if (row.section.content.isNotBlank()) {
+                                                TextButton(
+                                                    onClick = {
+                                                        val copyPayload = "${protocol.title}\n${row.section.title}\n\n${row.section.content}"
+                                                        copyTextWithToast(context, row.section.title, copyPayload, "Раздел скопирован в буфер")
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                    modifier = Modifier.height(30.dp)
+                                                ) {
+                                                    Text("Копировать", fontSize = 11.sp)
+                                                }
                                             }
                                         }
                                     }
@@ -1688,27 +1695,28 @@ private fun ClinicalProtocolReaderView(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     itemsIndexed(sections, key = { _, sec -> "sheet_${sec.id}" }) { idx, sec ->
+                        val isSub = sec.level > 1
                         val isCurrent = sec.id == currentSectionId
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (isCurrent) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                            color = when {
+                                isCurrent -> MaterialTheme.colorScheme.primaryContainer
+                                isSub -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f)
+                                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                             },
                             border = if (isCurrent) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = if (sec.level > 1) 14.dp else 0.dp)
+                                .padding(start = if (isSub) 18.dp else 0.dp)
                                 .noRippleClickable { jumpToSection(sec.id) }
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (isSub) 8.dp else 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "${idx + 1}.",
+                                    text = if (isSub) "└" else "${sections.take(idx + 1).count { it.level <= 1 }}.",
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
@@ -1717,8 +1725,8 @@ private fun ClinicalProtocolReaderView(
                                 Text(
                                     text = sec.title,
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = 13.5.sp * cardScale,
-                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium
+                                        fontSize = (if (isSub) 12.5f else 13.5f).sp * cardScale,
+                                        fontWeight = if (isCurrent) FontWeight.Bold else if (isSub) FontWeight.Normal else FontWeight.SemiBold
                                     ),
                                     color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f)

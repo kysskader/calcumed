@@ -68,11 +68,64 @@ PUA_REPLACEMENTS = {
     "\ufffd": "",
 }
 _PUA_TRANS = str.maketrans(PUA_REPLACEMENTS)
-_RE_CTRL_AND_RESIDUAL_PUA = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ue000-\uf8ff]")
+_RE_CTRL_AND_RESIDUAL_PUA = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\u00ad\ue000-\uf8ff]")
 _RE_UUID_LINE = re.compile(r"^\s*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*$", re.I)
 _RE_PAGE_NUM_LINE = re.compile(r"^\s*[-–—]?\s*\d{1,3}\s*[-–—]?\s*$")
+_RE_TABLE_COL_NUMS = re.compile(r"^\s*1\s+2\s+3(?:\s+4)?(?:\s+5)?(?:\s+6)?(?:\s+7)?(?:\s+8)?(?:\s+9)?\s*$")
+_RE_PRAVO_FOOTER = re.compile(r"^\s*Национальный правовой Интернет-портал Республики Беларусь.*$", re.I)
 _RE_LONG_UNDERSCORES = re.compile(r"_{10,}")
 _RE_ICD_EXTRACT = re.compile(r"\b([A-Z]\d{2}(?:\.\d{1,2})?)\b")
+_RE_DUP_WORD = re.compile(r"\b([А-Яа-яЁё]{3,})\s+\1\b", re.I)
+
+# Compound Russian word prefixes where hyphen MUST be kept when rejoining line breaks
+_COMPOUND_HYPHEN_PREFIXES = (
+    "врач", "акушер", "медсестр", "личностно", "клинико", "лечебно", "санитарно",
+    "инфекционно", "сердечно", "нервно", "опорно", "желудочно", "моче", "костно",
+    "мягко", "верхне", "нижне", "средне", "остро", "хронически", "иммуно", "нейро",
+    "кардио", "гастро", "бронхо", "уро", "нефро", "онко", "гемато", "эндо", "микро",
+    "макро", "мини", "поли", "моно", "анти", "противо", "пост", "пре", "суб", "транс",
+    "ультра", "рентгено", "электро", "эхо", "допплеро", "физио", "психо", "социально",
+    "медико", "организационно", "информационно", "лабораторно", "инструментально",
+    "дифференциально", "этио", "пато", "анатомо", "морфо", "био", "химио", "лучево",
+    "радио", "видео", "теле", "альфа", "бета", "гамма", "дельта", "экспресс", "тест",
+    "онлайн", "офлайн", "интернет", "нормативно", "функционально", "челюстно",
+    "материально", "ауто", "алло", "ксено", "гомо", "гетеро", "эпи", "пери", "пара",
+    "интра", "экстра", "ретро", "анте", "инфра", "супра", "гипо", "гипер", "нормо",
+    "диз", "дис", "ре", "де", "вице", "экс", "кое", "пол", "по", "из", "под",
+    "воспалительно", "дегенеративно", "дистрофически", "некротическ", "язвенно",
+    "гнойно", "септико", "токсико", "аллергическ", "лимфо", "ангио", "тромбо",
+    "геморрагическ", "ишемическ", "атеро", "артерио", "вено", "капилляро",
+    "респираторно", "вентиляционно", "перфузионно", "метаболически", "эндокринно",
+)
+
+def _should_keep_hyphen(left: str, right: str) -> bool:
+    l = left.lower()
+    r = right.lower()
+    if any(ch.isdigit() or ch.isupper() for ch in left):
+        return True
+    if l.endswith(("о", "е")) and len(l) >= 5 and len(r) >= 5:
+        for p in _COMPOUND_HYPHEN_PREFIXES:
+            if l.startswith(p):
+                return True
+    for p in ("врач", "акушер", "альфа", "бета", "гамма", "дельта", "экспресс", "тест", "онлайн", "офлайн", "интернет", "вице", "экс", "кое"):
+        if l.startswith(p):
+            return True
+    if r in ("то", "либо", "нибудь", "таки", "ка", "де"):
+        return True
+    return False
+
+def _fix_hyphenations(text: str) -> str:
+    # 1. Fix hyphen at end of line: "меди-\nцинской" -> "медицинской", "врача-\nспециалиста" -> "врача-специалиста"
+    def repl_nl(m):
+        left, right = m.group(1), m.group(2)
+        return f"{left}-{right}" if _should_keep_hyphen(left, right) else f"{left}{right}"
+    text = re.sub(r"([А-Яа-яЁёA-Za-z0-9]{2,})-[ \t]*\n[ \t]*([а-яёa-z]{2,})", repl_nl, text)
+    # 2. Fix inline broken hyphen with stray space: "диагно- стика" -> "диагностика" (but keep " — " dashes!)
+    def repl_sp(m):
+        left, right = m.group(1), m.group(2)
+        return f"{left}-{right}" if _should_keep_hyphen(left, right) else f"{left}{right}"
+    text = re.sub(r"([а-яё]{2,})-[ \t]+([а-яё]{2,})", repl_sp, text)
+    return text
 
 def clean_protocol_text(text: str) -> str:
     if not text:
@@ -80,11 +133,18 @@ def clean_protocol_text(text: str) -> str:
     text = text.translate(_PUA_TRANS)
     text = _RE_CTRL_AND_RESIDUAL_PUA.sub("", text)
     text = _RE_LONG_UNDERSCORES.sub("_____", text)
+    text = _fix_hyphenations(text)
+
     lines = text.splitlines()
     out_lines = []
     n = len(lines)
+    prev_norm_line = ""
     for idx, line in enumerate(lines):
         if _RE_UUID_LINE.match(line):
+            continue
+        if _RE_TABLE_COL_NUMS.match(line):
+            continue
+        if _RE_PRAVO_FOOTER.match(line):
             continue
         # Remove isolated standalone page numbers (surrounded by blank lines or at boundaries)
         if _RE_PAGE_NUM_LINE.match(line):
@@ -92,11 +152,198 @@ def clean_protocol_text(text: str) -> str:
             next_blank = (idx == n - 1) or (lines[idx + 1].strip() == "")
             if prev_blank and next_blank:
                 continue
-        out_lines.append(line.rstrip())
-    # Collapse 3+ consecutive blank lines into 2
+        # Clean extra horizontal spaces and consecutive duplicate words
+        cleaned_line = re.sub(r"[ \t]{2,}", " ", line.rstrip())
+        cleaned_line = _RE_DUP_WORD.sub(r"\1", cleaned_line)
+        # Skip consecutive verbatim duplicate non-empty lines (repeated PDF page headers)
+        norm_l = cleaned_line.strip().lower()
+        if norm_l and len(norm_l) >= 12 and norm_l == prev_norm_line:
+            continue
+        if norm_l:
+            prev_norm_line = norm_l
+        out_lines.append(cleaned_line)
+
     cleaned = "\n".join(out_lines)
+    # Remove inline table column numbering sequences like " 1 2 3 4 5 6 " at line ends
+    cleaned = re.sub(r"(?m)\s+1\s+2\s+3\s+4(?:\s+5)?(?:\s+6)?(?:\s+7)?\s*$", "", cleaned)
+    # Collapse 3+ consecutive blank lines into 2
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
     return cleaned
+
+# Known medical acronyms to keep uppercase when converting ALL-CAPS chapter headings to readable sentence case
+_KEEP_UPPER_WORDS = {
+    "МКБ", "МКБ-10", "МЗ", "РБ", "ВИЧ", "СПИД", "ХБП", "ОПП", "ОКС", "ОИМ", "ИБС", "АГ", "ХСН",
+    "ОСН", "ТЭЛА", "ТГВ", "ВТЭО", "ХОБЛ", "БА", "ОРВИ", "ОРЗ", "ОРДС", "ЗНО", "СД", "СДС", "НИФ",
+    "ЧКВ", "АКШ", "УЗИ", "КТ", "МРТ", "ЭКГ", "ЭЭГ", "ЭХОКГ", "ПЦР", "ИФА", "ОАК", "ОАМ", "БАК",
+    "ДНК", "РНК", "ВРТ", "ИППП", "БСК", "ЦНС", "ЖКТ", "ЧМТ", "ОНМК", "ТИА", "ДЦП", "ВПС", "ФП",
+    "НМГ", "НФГ", "ПОАК", "НПВП", "ГКС", "АБ", "ЛС", "МНН", "ПСА", "ВПЧ", "ПАП", "ГЭРБ", "НЯК",
+    "СРК", "ВЗК", "СКВ", "АФС", "РА", "ДГПЖ", "ИМП", "ТБ", "МЛУ", "ШЛУ", "КП", "ВН", "ВКК", "МРЭК",
+    "РНПЦ", "ГУ", "УЗ", "ГУО", "БГМУ", "КРБС", "АКМП", "ГКМП", "ДКМП", "ЛАГ", "ИБЛ", "ИЛФ",
+    "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "COVID-19", "SARS-CoV-2", "BI-RADS", "TNM",
+}
+
+def format_readable_title(title: str) -> str:
+    """Convert shouting ALL-CAPS headings like 'ГЛАВА 2 ДИАГНОСТИКА И ЛЕЧЕНИЕ ПСОРИАЗА' into clean readable titles."""
+    t = re.sub(r"\s+", " ", (title or "").strip())
+    if not t:
+        return "Раздел"
+    # Insert dot after 'ГЛАВА N ' if missing
+    t = re.sub(r"^(ГЛАВА\s+\d+)\s+(?=[А-ЯЁA-Z«\"(])", r"\1. ", t, flags=re.I)
+    letters = [c for c in t if c.isalpha()]
+    if letters and sum(1 for c in letters if c.isupper()) / len(letters) > 0.78 and len(letters) > 8:
+        words = t.split(" ")
+        res = []
+        for idx, w in enumerate(words):
+            core = re.sub(r"^[^А-ЯЁA-Z0-9-]+|[^А-ЯЁA-Z0-9-]+$", "", w)
+            if core in _KEEP_UPPER_WORDS or re.fullmatch(r"[A-Z]\d{2}(?:\.\d+)?(?:-[A-Z]?\d{2}(?:\.\d+)?)?", core):
+                res.append(w)
+            elif idx == 0:
+                res.append(w.capitalize())
+            elif idx > 0 and res[-1].endswith("."):
+                res.append(w.capitalize())
+            else:
+                res.append(w.lower())
+        t = " ".join(res)
+    return t
+
+# Specificity & title-based primary specialty classifier (ensures urology, ENT, orthopedics, oncology etc. are never buried in Surgery)
+_SPECIALTY_SPECIFICITY = {
+    "Паллиативная помощь": 100,
+    "Трансплантация органов и тканей": 95,
+    "Урология": 92,
+    "Офтальмология": 92,
+    "Оториноларингология": 92,
+    "Стоматология": 92,
+    "Травматология и ортопедия": 90,
+    "Новообразования (онкология)": 90,
+    "Акушерство и гинекология": 88,
+    "Заболевания перинатального периода": 88,
+    "Дерматовенерология": 86,
+    "Психиатрия и наркология": 86,
+    "Эндокринология и нарушения обмена веществ": 85,
+    "Нефрология": 85,
+    "Гематология": 84,
+    "Аллергология и иммунология": 84,
+    "Ревматология": 84,
+    "Гастроэнтерология": 82,
+    "Пульмонология и фтизиатрия": 82,
+    "Неврология и нейрохирургия": 82,
+    "Болезни системы кровообращения": 82,
+    "Анестезиология и реаниматология": 80,
+    "Инфекционные заболевания": 60,
+    "Хирургия": 40,
+}
+
+_SPECIALTY_TITLE_RULES = [
+    (r"паллиативн", "Паллиативная помощь"),
+    (r"трансплантац|аллогенн\w+\s+аорт", "Трансплантация органов и тканей"),
+    (r"злокачественн|онкологич|новообразовани[яей]|предраков|меланом|лимфом|лейкоз|миелом", "Новообразования (онкология)"),
+    (r"эректильн|уретры|простат|предстательн|урологич|мочеполовой|мочекамен|недержани\w+\s+мочи|гипоспади|крипторхизм|варикоцел|гидроцел|мочевыделительн\w+\s+систем|мочевого\s+пузыря", "Урология"),
+    (r"оториноларинголог|риносинусит|синусит|отит|тонзиллит|фарингит|ларингит|гортан|носоглотк|тугоухост|аденоид", "Оториноларингология"),
+    (r"офтальмолог|катаракт|глауком|сетчатк|роговиц|глазн", "Офтальмология"),
+    (r"стоматолог|зубн|кариес|пульпит|периодонт|пародонт|челюст|полости\s+рта|прикус", "Стоматология"),
+    (r"эндопротез|перелом|ортопедич|деформаци\w+\s+позвоноч|сколиоз|остеогенез|травм\w+\s+костей|костей\s+скелета|опорно-двигательн", "Травматология и ортопедия"),
+    (r"акушер|гинеколог|беременн|родоразрешен|родов|бесплоди|резус-иммунизац|прерыван\w+\s+беременн|рубцом\s+матки|пренатальн", "Акушерство и гинекология"),
+    (r"дерматовенерол|дерматит|псориаз|экзем|сифилис|передаваемыми\s+половым\s+путем|лишай|витилиг|акне|розацеа", "Дерматовенерология"),
+    (r"психич|психиатр|нарколог|шизофрен|депрес|биполярн|деменц|зависимост|аутизм", "Психиатрия и наркология"),
+    (r"анестез|реанимац|интенсивн\w+\s+терап|дистресс-синдром|сепсис", "Анестезиология и реаниматология"),
+    (r"почек|почечн|нефролог|гломерулонефрит|пиелонефрит|гемолитико-уремич", "Нефрология"),
+    (r"эндокринолог|сахарн\w+\s+диабет|щитовидн|гипофиз|надпочечник|ожирен", "Эндокринология и нарушения обмена веществ"),
+    (r"аллерголог|иммунодефицит|анафилакс|крапивниц|иммунолог", "Аллергология и иммунология"),
+    (r"гематолог|анеми|гемофил|тромбоцитопен|коагулопат", "Гематология"),
+    (r"ревматолог|артрит|артроз|волчанк|склеродерм|васкулит|спондилит|подагр|остеопороз|антифосфолипидн", "Ревматология"),
+    (r"кардиолог|ишемическ\w+\s+болезн|инфаркт|гипертенз|аритм|фибрилляц|кардиомиопат|аневризм|хроническ\w+\s+заболеваниями\s+вен|тромбоэмбол|тромбоз\w*\s+глубоких|транспозиц\w+\s+магистральн", "Болезни системы кровообращения"),
+    (r"невролог|инсульт|эпилепс|мигрен|паркинсон|рассеянн\w+\s+склероз|черепно-мозгов|спинного\s+мозга|менингит", "Неврология и нейрохирургия"),
+    (r"пульмонолог|фтизиатр|астм|хобл|пневмон|туберкулез|микобактериоз|муковисцидоз|легких|плевр", "Пульмонология и фтизиатрия"),
+    (r"гастроэнтеролог|гастрит|язвенн\w+\s+болезн|панкреатит|холецистит|гепатит|цирроз|пищевод|кишечник|колит|болезн\w+\s+крона|рефлюксн", "Гастроэнтерология"),
+    (r"вич-инфекц|инфекционн|гепатит\s+[bc]|маляр|корь|коклюш|грипп|коронавирус|covid", "Инфекционные заболевания"),
+]
+
+def resolve_primary_category(doc) -> str:
+    title = (doc.get("title") or "").lower().replace("ё", "е")
+    cats = list(doc.get("categories") or [])
+
+    if any(k in title for k in [
+        "диабетической стопы", "хирургической инфекцией кожи", "термической травмой",
+        "общехирургич", "эндовенозной лазерной", "атрезией пищевода", "огнестрельными ранами",
+    ]):
+        return "Хирургия"
+
+    for pat, target in _SPECIALTY_TITLE_RULES:
+        if re.search(pat, title):
+            return target
+
+    valid_cats = [c for c in cats if "NotebookLM" not in c]
+    if valid_cats:
+        valid_cats.sort(key=lambda c: _SPECIALTY_SPECIFICITY.get(c, 50), reverse=True)
+        return valid_cats[0]
+    return "Клинические протоколы"
+
+# Logical sub-chapter detection inside chapters (Диагноз level=1 -> Общие данные / Диагностика / Лечение / Наблюдение level=2)
+_SUBCHAPTER_PATTERNS = [
+    (re.compile(r"^(?:\d{1,3}\.\s+)?(Классификаци[яи]|Этиологи[яи]|Общая характеристика|Клиническая картина)\b", re.I), "Общие данные и классификация"),
+    (re.compile(r"^(?:\d{1,3}\.\s+)?(Обязательные\s+диагностические\s+мероприятия|Диагностика|Диагностические\s+мероприятия|Критерии\s+диагност\w*|Лабораторная\s+и\s+инструментальная\s+диагностика)\b", re.I), "Диагностика"),
+    (re.compile(r"^(?:\d{1,3}\.\s+)?(Дополнительные\s+диагностические\s+мероприятия)\b", re.I), "Дополнительная диагностика"),
+    (re.compile(r"^(?:\d{1,3}\.\s+)?(Дифференциальная\s+диагностика)\b", re.I), "Дифференциальная диагностика"),
+    (re.compile(r"^(?:\d{1,3}\.\s+)?(Лечение|Медицинская\s+помощь|Обязательные\s+лечебные\s+мероприятия|Фармакотерапия|Медикаментозное\s+лечение|Хирургическое\s+лечение|Тактика\s+лечения|Принципы\s+лечения)\b", re.I), "Лечение"),
+    (re.compile(r"^(?:\d{1,3}\.\s+)?(Показания\s+к\s+госпитализации|Показания\s+для\s+госпитализации|Критерии\s+выписки)\b", re.I), "Госпитализация и ведение"),
+    (re.compile(r"^(?:\d{1,3}\.\s+)?(Медицинская\s+профилактика|Диспансерное\s+наблюдение|Медицинское\s+наблюдение|Медицинская\s+реабилитация)\b", re.I), "Наблюдение и профилактика"),
+]
+
+def build_hierarchical_sections(cleaned_sections):
+    """Build logical 2-level TOC: level=1 (Глава / Диагноз / Приложение) -> level=2 (Общие данные, Диагностика, Лечение, Наблюдение)."""
+    result = []
+    for sec in cleaned_sections:
+        title = format_readable_title(sec["title"])
+        content = sec["content"]
+        level = sec.get("level", 1)
+
+        # Don't subdivide short sections or preamble/appendix tables
+        if level != 1 or len(content) < 1200 or title.lower().startswith(("общие сведения", "приложение", "таблица")):
+            result.append({"order": len(result), "level": level, "title": title, "content": content})
+            continue
+
+        lines = content.splitlines()
+        hits = []
+        used_labels = set()
+        for idx, raw_line in enumerate(lines):
+            s = raw_line.strip()
+            if not s or len(s) > 150:
+                continue
+            for pat, std_label in _SUBCHAPTER_PATTERNS:
+                if pat.match(s):
+                    # Avoid duplicate sub-headings right next to each other
+                    if std_label not in used_labels:
+                        # Prefer concise clean sub-label
+                        hits.append((idx, std_label))
+                        used_labels.add(std_label)
+                    break
+
+        # Require at least 2 distinct clinical sub-blocks (e.g. Диагностика + Лечение) to split into sub-chapters
+        if len(hits) < 2:
+            result.append({"order": len(result), "level": 1, "title": title, "content": content})
+            continue
+
+        first_idx = hits[0][0]
+        intro_text = "\n".join(lines[:first_idx]).strip()
+        # Parent chapter entry (level 1) holds intro / general info (or empty wrapper if starts immediately with Диагностика)
+        result.append({
+            "order": len(result),
+            "level": 1,
+            "title": title,
+            "content": intro_text,
+        })
+        for h_i, (start_idx, sub_lbl) in enumerate(hits):
+            end_idx = hits[h_i + 1][0] if h_i + 1 < len(hits) else len(lines)
+            chunk = "\n".join(lines[start_idx:end_idx]).strip()
+            if chunk:
+                result.append({
+                    "order": len(result),
+                    "level": 2,
+                    "title": sub_lbl,
+                    "content": chunk,
+                })
+    return result
 
 def _norm_heading(s: str) -> str:
     s = s.lower().replace("ё", "е")
@@ -538,10 +785,10 @@ def build_database():
                     "title": clean_title or "Раздел",
                     "content": clean_content,
                 })
-        doc["sections"] = cleaned_sections
+        doc["sections"] = build_hierarchical_sections(cleaned_sections)
 
-        cats = doc.get("categories") or ["Клинические протоколы"]
-        main_cat = cats[0]
+        main_cat = resolve_primary_category(doc)
+        cats = list(dict.fromkeys([main_cat] + [c for c in (doc.get("categories") or []) if "NotebookLM" not in c]))
         primary_icds = extract_primary_icds(doc)
         keywords = build_keywords_for_doc(doc, primary_icds)
 
@@ -630,7 +877,7 @@ def build_database():
     """)
 
     meta = {
-        "schema_version": "2",
+        "schema_version": "3",
         "built_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "protocol_count": str(len(docs)),
         "section_count": str(total_sections),
