@@ -1,6 +1,7 @@
 package by.med.vncalculator
 
 import android.content.Context
+import android.graphics.Typeface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -23,9 +24,13 @@ enum class AppFontFamily(
     val previewSample: String,
     val fontFamily: FontFamily
 ) {
-    SYSTEM("Стандартный (без засечек)", "Клинический протокол • 120/80 мм рт. ст.", FontFamily.Default),
     TIMES_NEW_ROMAN("Times New Roman", "Клинический протокол • 120/80 мм рт. ст.", FontFamily.Serif),
-    MONOSPACE("Моноширинный", "Клинический протокол • 120/80 мм рт. ст.", FontFamily.Monospace)
+    SYSTEM("Стандартный (Roboto)", "Клинический протокол • 120/80 мм рт. ст.", FontFamily.SansSerif),
+    CONDENSED(
+        "Компактный (Roboto Condensed)",
+        "Клинический протокол • 120/80 мм рт. ст.",
+        FontFamily(Typeface.create("sans-serif-condensed", Typeface.NORMAL))
+    )
 }
 
 enum class DrugListSortMode(val title: String) {
@@ -542,7 +547,10 @@ object AppSettings {
         cardFontSize = runCatching { FontSizePreset.valueOf(savedCardFont ?: "") }.getOrDefault(FontSizePreset.STANDARD)
 
         val savedFontFamily = prefs.getString(KEY_APP_FONT_FAMILY, AppFontFamily.TIMES_NEW_ROMAN.name)
-        appFontFamily = runCatching { AppFontFamily.valueOf(savedFontFamily ?: "") }.getOrDefault(AppFontFamily.TIMES_NEW_ROMAN)
+        appFontFamily = when (savedFontFamily) {
+            "MONOSPACE" -> AppFontFamily.CONDENSED
+            else -> runCatching { AppFontFamily.valueOf(savedFontFamily ?: "") }.getOrDefault(AppFontFamily.TIMES_NEW_ROMAN)
+        }
 
         val savedAnim = prefs.getString(KEY_ANIM, AnimationMode.LIGHT.name)
         animationMode = runCatching { AnimationMode.valueOf(savedAnim ?: "") }.getOrDefault(AnimationMode.LIGHT)
