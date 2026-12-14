@@ -214,6 +214,81 @@ def _fix_hyphenations(text: str) -> str:
     text = re.sub(r"([а-яё]{2,})-[ \t]+([а-яё]{2,})", repl_sp, text)
     return text
 
+def _is_md_table_line(line: str) -> bool:
+    s = line.strip()
+    return len(s) >= 5 and s.startswith("|") and s.endswith("|") and s.count("|") >= 3
+
+def _is_md_sep_line(line: str) -> bool:
+    s = line.strip()
+    if not _is_md_table_line(s):
+        return False
+    cells = [c.strip() for c in s[1:-1].split("|")]
+    return all(not c or re.fullmatch(r":?-{2,}:?", c) for c in cells)
+
+def _merge_split_markdown_tables(text: str) -> str:
+    """Seamlessly merge consecutive multi-page Markdown tables separated only by blank lines or 'Продолжение/Окончание таблицы'."""
+    if "| --- |" not in text:
+        return text
+    lines = text.splitlines()
+    # Parse into alternating non-table and table segments
+    segments = []
+    i = 0
+    while i < len(lines):
+        if _is_md_table_line(lines[i]):
+            t_lines = []
+            while i < len(lines) and _is_md_table_line(lines[i]):
+                t_lines.append(lines[i].strip())
+                i += 1
+            ncols = t_lines[0].count("|") - 1
+            segments.append(["table", t_lines, ncols])
+        else:
+            o_lines = []
+            while i < len(lines) and not _is_md_table_line(lines[i]):
+                o_lines.append(lines[i])
+                i += 1
+            segments.append(["other", o_lines, 0])
+
+    merged = []
+    idx = 0
+    while idx < len(segments):
+        seg = segments[idx]
+        if seg[0] == "table" and len(merged) >= 2 and merged[-1][0] == "other" and merged[-2][0] == "table":
+            between = [l.strip() for l in merged[-1][1] if l.strip()]
+            prev_tbl = merged[-2]
+            is_page_break_bridge = (
+                not between or (
+                    len(between) <= 2 and all(
+                        re.match(r"^(?:Продолжение|Окончание)\s+таблиц|\d{1,3}$", b, re.I) for b in between
+                    )
+                )
+            )
+            if prev_tbl[2] == seg[2] and is_page_break_bridge:
+                # Merge seg's rows into prev_tbl, dropping duplicate separator and repeated header row
+                prev_header = prev_tbl[1][0].lower()
+                add_lines = seg[1]
+                start_k = 0
+                # Drop repeated header + separator if present
+                if len(add_lines) >= 2 and _is_md_sep_line(add_lines[1]):
+                    if add_lines[0].lower() == prev_header:
+                        start_k = 2
+                    else:
+                        # Different first row on continuation page (data row treated as header by PDF splitter): keep row 0, skip separator row 1!
+                        prev_tbl[1].append(add_lines[0])
+                        start_k = 2
+                for ln in add_lines[start_k:]:
+                    if not _is_md_sep_line(ln):
+                        prev_tbl[1].append(ln)
+                merged.pop()  # remove the empty/bridge "other" segment
+                idx += 1
+                continue
+        merged.append(seg)
+        idx += 1
+
+    out_lines = []
+    for kind, seg_lines, _ in merged:
+        out_lines.extend(seg_lines)
+    return "\n".join(out_lines)
+
 def clean_protocol_text(text: str) -> str:
     if not text:
         return ""
@@ -266,6 +341,8 @@ def clean_protocol_text(text: str) -> str:
     cleaned = "\n".join(out_lines)
     # Remove inline table column numbering sequences like " 1 2 3 4 5 6 " at line ends
     cleaned = re.sub(r"(?m)\s+1\s+2\s+3\s+4(?:\s+5)?(?:\s+6)?(?:\s+7)?\s*$", "", cleaned)
+    # Merge multi-page tables that were split across PDF page breaks
+    cleaned = _merge_split_markdown_tables(cleaned)
     # Collapse 3+ consecutive blank lines into 2
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
     return cleaned
@@ -370,7 +447,7 @@ def resolve_primary_category(doc) -> str:
             r"эндовенозной лазерной|атрезией пищевода|огнестрельными ранами|пиоторакс|абсцесса легкого|"
             r"остр\w+\s+аппендицит|остр\w+\s+кишечн\w+\s+непроходимост|инвагинаци\w+|"
             r"ущемленн\w+\s+грыж|перфоративн\w+\s+язв|остр\w+\s+холецистит|остр\w+\s+панкреатит|"
-            r"желудочно-кишечн\w+\s+кровотечен|травм\w+\s+органов\s+брюшной|инородн\w+\s+тел|"
+            r"желудочно-кишечн\w+\s+кровотечен|травм\w+\s+органов\s+брюшной|травм\w+\s+живот|травм\w+\s+грудн\w+\s+клетк|инородн\w+\s+тел|"
             r"прямой кишки|парапроктит|геморро|анальн\w+\s+трещин",
             title,
         ):
@@ -1106,7 +1183,7 @@ def build_database():
     """)
 
     meta = {
-        "schema_version": "8",
+        "schema_version": "9",
         "built_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "protocol_count": str(len(docs)),
         "section_count": str(total_sections),
