@@ -360,13 +360,14 @@ def _sanitize_markdown_tables(text: str) -> str:
             continue
 
         one_cell_rows = sum(1 for r in data_rows if sum(1 for c in r if c) <= 1)
-        total_cells = len(compacted) * ncols
-        filled_cells = sum(1 for r in compacted for c in r if c)
-        fill_ratio = filled_cells / max(1, total_cells)
+        avg_words_per_row = sum(len(" ".join(r).split()) for r in data_rows) / max(1, len(data_rows))
 
+        # Only flatten genuinely broken 1-line-per-row prose artifacts (like 'Дополнительно (при' / 'наличии PiCCO)'),
+        # NEVER flatten real multi-column clinical tables!
         is_broken_sparse = (
-            (len(compacted) >= 4 and (one_cell_rows / len(data_rows)) >= 0.60)
-            or (ncols >= 3 and len(compacted) >= 5 and fill_ratio < 0.34)
+            len(compacted) >= 5
+            and (one_cell_rows / len(data_rows)) >= 0.75
+            and avg_words_per_row <= 6.5
         )
         if is_broken_sparse:
             # Flatten broken fake table into clean flowing prose
@@ -1116,9 +1117,10 @@ def build_database():
 
         doc["sections"] = build_hierarchical_sections(cleaned_sections)
 
-        # Embed rendered diagram images ([IMG] filename) for Order 1030 algorithms & 36 graphic-only appendices
+        # Embed rendered diagram images ([IMG] filename) for Order 1030 algorithms, graphic appendices & embedded chapter diagrams
         o1030_map = diagrams_manifest.get("order_1030_algorithms", {})
         app_img_map = diagrams_manifest.get("graphic_appendices", {})
+        sec_img_map = diagrams_manifest.get("section_diagrams", {})
         for sec in doc["sections"]:
             if pid == "mz_ea9d49df2285":
                 m_alg = re.match(r"^Алгоритм\s+(\d+)\b", sec["title"])
@@ -1131,9 +1133,12 @@ def build_database():
                 if g_key in app_img_map:
                     imgs = app_img_map[g_key]
                     img_lines = "\n".join(f"[IMG] {fn}" for fn in imgs)
-                    # Replace placeholder note with actual embedded diagram image(s)
                     base_ct = re.sub(r"\n*Примечание:\s*графическая схема-алгоритм[^\n]*", "", sec["content"]).strip()
                     sec["content"] = (base_ct + "\n\n" + img_lines).strip() if base_ct else img_lines
+                elif g_key in sec_img_map:
+                    imgs = sec_img_map[g_key]
+                    img_lines = "\n".join(f"[IMG] {fn}" for fn in imgs)
+                    sec["content"] = (sec["content"].rstrip() + "\n\n" + img_lines).strip() if sec["content"].strip() else img_lines
 
         main_cat = resolve_primary_category(doc)
         cats = list(dict.fromkeys([main_cat] + [c for c in (doc.get("categories") or []) if "NotebookLM" not in c]))
@@ -1225,7 +1230,7 @@ def build_database():
     """)
 
     meta = {
-        "schema_version": "11",
+        "schema_version": "12",
         "built_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "protocol_count": str(len(docs)),
         "section_count": str(total_sections),

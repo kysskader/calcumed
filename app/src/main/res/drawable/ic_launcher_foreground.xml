@@ -4,47 +4,46 @@
     android:height="108dp"
     android:viewportWidth="1024"
     android:viewportHeight="1024">
-    <!-- Adaptive-icon safe zone transform (centered, ~82% scale so nothing clips in circle/squircle masks) -->
+    <!-- Adaptive-icon safe zone transform (centered, ~84% scale so nothing clips in circle/squircle masks) -->
     <group
         android:pivotX="512"
         android:pivotY="512"
-        android:scaleX="0.82"
-        android:scaleY="0.82">
-        <!-- Stethoscope binaural U-tube (earpieces to junction) -->
+        android:scaleX="0.84"
+        android:scaleY="0.84">
+        <!-- Back folder tab -->
+        <path
+            android:fillColor="#FF155E63"
+            android:pathData="M226,300 C226,250 266,210 316,210 L446,210 C478,210 502,228 520,256 L540,286 L708,286 C758,286 798,326 798,376 L798,730 C798,780 758,820 708,820 L316,820 C266,820 226,780 226,730 Z"/>
+        <!-- White clinical protocol sheet peeking cleanly out of the folder -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M322,294 h380 a44,44 0 0 1 44,44 v132 a44,44 0 0 1 -44,44 h-380 a44,44 0 0 1 -44,-44 v-132 a44,44 0 0 1 44,-44 z"/>
+        <!-- Crisp ECG pulse wave on the peeking sheet -->
         <path
             android:fillColor="#00000000"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="44"
+            android:strokeColor="#FF14B8A6"
+            android:strokeWidth="22"
             android:strokeLineCap="round"
             android:strokeLineJoin="round"
-            android:pathData="M312,232 C240,232 224,296 228,368 C236,488 286,568 378,568 C470,568 520,488 528,368 C532,296 516,232 444,232"/>
-        <!-- Earpiece tips (subtle rounded caps) -->
+            android:pathData="M326,380 L412,380 L444,342 L476,418 L512,318 L548,410 L580,362 L612,380 L698,380"/>
+        <!-- Front emerald-teal folder pocket -->
+        <path
+            android:fillColor="#FF1E7A74"
+            android:pathData="M302,456 h420 a76,76 0 0 1 76,76 v212 a76,76 0 0 1 -76,76 h-420 a76,76 0 0 1 -76,-76 v-212 a76,76 0 0 1 76,-76 z"/>
+        <!-- Crisp white medical cross (vertical bar) -->
         <path
             android:fillColor="#FFFFFFFF"
-            android:pathData="M316,204 h22 a28,28 0 0 1 0,56 h-22 a28,28 0 0 1 0,-56 z"/>
+            android:pathData="M416,544 h12 a22,22 0 0 1 22,22 v140 a22,22 0 0 1 -22,22 h-12 a22,22 0 0 1 -22,-22 v-140 a22,22 0 0 1 22,-22 z"/>
+        <!-- Crisp white medical cross (horizontal bar) -->
         <path
             android:fillColor="#FFFFFFFF"
-            android:pathData="M418,204 h22 a28,28 0 0 1 0,56 h-22 a28,28 0 0 1 0,-56 z"/>
-        <!-- Lower tubing loop curving to the chestpiece bell -->
+            android:pathData="M352,608 h140 a22,22 0 0 1 22,22 v12 a22,22 0 0 1 -22,22 h-140 a22,22 0 0 1 -22,-22 v-12 a22,22 0 0 1 22,-22 z"/>
+        <!-- Mint equals bar on right side of pocket -->
         <path
-            android:fillColor="#00000000"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="44"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:pathData="M378,568 v72 C378,748 450,800 546,800 C642,800 704,740 704,644 v-44"/>
-        <!-- Chestpiece circular bell ring -->
+            android:fillColor="#FF81E6D9"
+            android:pathData="M584,600 h96 a14,14 0 0 1 0,28 h-96 a14,14 0 0 1 0,-28 z"/>
         <path
-            android:fillColor="#00000000"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="42"
-            android:pathData="M704,412 A94,94 0 1,0 704,600 A94,94 0 1,0 704,412 Z"/>
-        <!-- Rounded medical plus inside the bell -->
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M694,458 h20 a10,10 0 0 1 10,10 v76 a10,10 0 0 1 -10,10 h-20 a10,10 0 0 1 -10,-10 v-76 a10,10 0 0 1 10,-10 z"/>
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M666,486 h76 a10,10 0 0 1 10,10 v20 a10,10 0 0 1 -10,10 h-76 a10,10 0 0 1 -10,-10 v-20 a10,10 0 0 1 10,-10 z"/>
+            android:fillColor="#FF81E6D9"
+            android:pathData="M584,648 h96 a14,14 0 0 1 0,28 h-96 a14,14 0 0 1 0,-28 z"/>
     </group>
 </vector>
