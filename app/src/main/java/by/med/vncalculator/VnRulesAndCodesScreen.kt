@@ -261,15 +261,12 @@ fun VnCentralCodesScreen(
 @Composable
 fun VnMemoVkkScreen(
     searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
-    searchCodesQuery: String = "",
-    onSearchCodesQueryChange: (String) -> Unit = {}
+    onSearchQueryChange: (String) -> Unit
 ) {
     val db = VnCalculatorEngine.vnRulesDb
     val compact = AppSettings.compactCards
     val cardScale = AppSettings.cardFontSize.cardTextScaleFactor
     val animMode = AppSettings.animationMode
-    var showCentralCodes by remember { mutableStateOf(false) }
 
     if (db == null) {
         Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -299,34 +296,6 @@ fun VnMemoVkkScreen(
         modifier = Modifier.fillMaxSize().padding(vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ModulePillToggle(
-                text = "Памятка ВН и ВКК",
-                selected = !showCentralCodes,
-                onClick = { showCentralCodes = false },
-                cardScale = cardScale,
-                modifier = Modifier.weight(1f)
-            )
-            ModulePillToggle(
-                text = "Центральные коды ЛН",
-                selected = showCentralCodes,
-                onClick = { showCentralCodes = true },
-                cardScale = cardScale,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        if (showCentralCodes) {
-            VnCentralCodesScreen(
-                searchQuery = searchCodesQuery,
-                onSearchQueryChange = onSearchCodesQueryChange
-            )
-            return
-        }
-
         Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             ModuleSearchBar(
                 value = searchQuery,

@@ -19,7 +19,8 @@ sealed class UpdateCheckResult {
         val latestVersion: String,
         val releaseName: String,
         val releaseNotes: String,
-        val telegramUrl: String
+        val telegramUrl: String,
+        val isMandatory: Boolean = false
     ) : UpdateCheckResult()
 
     data class UpToDate(val currentVersion: String) : UpdateCheckResult()
@@ -27,6 +28,72 @@ sealed class UpdateCheckResult {
 }
 
 object AppUpdater {
+    private const val PREFS_NAME = "vn_calculator_prefs"
+    private const val KEY_FORCED_VERSION = "forced_update_latest_version"
+    private const val KEY_FORCED_NAME = "forced_update_release_name"
+    private const val KEY_FORCED_NOTES = "forced_update_release_notes"
+
+    private val forceTagRegex = Regex("""\[FORCE\]""", RegexOption.IGNORE_CASE)
+    private val minVersionRegex = Regex("""MIN_VERSION\s*[:=]\s*v?(\d+(?:\.\d+)*)""", RegexOption.IGNORE_CASE)
+
+    fun isMandatoryRelease(releaseNotes: String, currentVersion: String): Boolean {
+        if (forceTagRegex.containsMatchIn(releaseNotes)) return true
+        val minMatch = minVersionRegex.find(releaseNotes) ?: return false
+        val minVer = minMatch.groupValues[1]
+        return isNewerVersion(minVer, currentVersion)
+    }
+
+    fun stripControlTags(releaseNotes: String): String {
+        return releaseNotes
+            .replace(forceTagRegex, "")
+            .replace(minVersionRegex, "")
+            .lines()
+            .map { it.trimEnd() }
+            .dropWhile { it.isBlank() }
+            .dropLastWhile { it.isBlank() }
+            .joinToString("\n")
+            .trim()
+    }
+
+    fun saveMandatoryUpdate(context: Context, update: UpdateCheckResult.UpdateAvailable) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_FORCED_VERSION, update.latestVersion)
+            .putString(KEY_FORCED_NAME, update.releaseName)
+            .putString(KEY_FORCED_NOTES, update.releaseNotes)
+            .apply()
+    }
+
+    fun clearMandatoryUpdate(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_FORCED_VERSION)
+            .remove(KEY_FORCED_NAME)
+            .remove(KEY_FORCED_NOTES)
+            .apply()
+    }
+
+    fun getCachedMandatoryUpdate(
+        context: Context,
+        currentVersion: String,
+        telegramUrl: String = DEFAULT_APP_TELEGRAM_URL
+    ): UpdateCheckResult.UpdateAvailable? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val savedVer = prefs.getString(KEY_FORCED_VERSION, null)?.trim().orEmpty()
+        if (savedVer.isBlank()) return null
+        if (!isNewerVersion(savedVer, currentVersion)) {
+            clearMandatoryUpdate(context)
+            return null
+        }
+        return UpdateCheckResult.UpdateAvailable(
+            currentVersion = currentVersion,
+            latestVersion = savedVer,
+            releaseName = prefs.getString(KEY_FORCED_NAME, savedVer).orEmpty(),
+            releaseNotes = prefs.getString(KEY_FORCED_NOTES, "").orEmpty(),
+            telegramUrl = telegramUrl,
+            isMandatory = true
+        )
+    }
 
     fun parseVersionParts(version: String): List<Int> {
         val cleaned = version.trim()
@@ -88,12 +155,14 @@ object AppUpdater {
                 }
 
                 if (isNewerVersion(tagName, currentVersion)) {
+                    val mandatory = isMandatoryRelease(releaseNotes, currentVersion)
                     UpdateCheckResult.UpdateAvailable(
                         currentVersion = currentVersion,
                         latestVersion = tagName.removePrefix("v").removePrefix("V"),
                         releaseName = releaseName,
-                        releaseNotes = releaseNotes,
-                        telegramUrl = telegramUrl
+                        releaseNotes = stripControlTags(releaseNotes),
+                        telegramUrl = telegramUrl,
+                        isMandatory = mandatory
                     )
                 } else {
                     UpdateCheckResult.UpToDate(currentVersion = currentVersion)

@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -19,20 +20,26 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
@@ -44,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -51,7 +59,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -61,13 +73,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private const val APP_CHANNEL_URL = DEFAULT_APP_TELEGRAM_URL
-private const val APP_VERSION_NAME = "1.8-test"
+private const val APP_VERSION_NAME = "2.0"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -153,18 +168,26 @@ fun VnMainScreen() {
     val context = LocalContext.current
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    val enabledTabs = AppSettings.enabledTabs.toList()
-    var selectedTab by remember { mutableIntStateOf(AppSettings.startTabIndex.coerceIn(0, 4)) }
-    var vnSubMode by remember { mutableStateOf(AppSettings.defaultVnSubMode) }
-    var obsSubMode by remember { mutableStateOf(AppSettings.defaultObsSubMode) }
-    var abxSubMode by remember { mutableStateOf(AppSettings.defaultAbxSubMode) }
-    var vteSubMode by remember { mutableStateOf(AppSettings.defaultVteSubMode) }
-    var activeSubMenuTab by remember { mutableStateOf<Int?>(null) }
-    var tabInfoDialogTab by remember { mutableStateOf<Int?>(null) }
+    val pinnedSections = AppSettings.pinnedSections.toList()
+    var currentSection by remember { mutableStateOf(AppSettings.startSection) }
+    val panelProgress = remember { Animatable(0f) }
+    val isPanelExpanded = panelProgress.value > 0.1f
+    val animDuration = if (AppSettings.animationMode == AnimationMode.OFF) 0 else 240
+    val animatePanelTo: (Float) -> Unit = { target ->
+        scope.launch {
+            if (animDuration == 0) {
+                panelProgress.snapTo(target)
+            } else {
+                panelProgress.animateTo(target, tween(animDuration, easing = FastOutSlowInEasing))
+            }
+        }
+    }
+    var showSwipeHint by remember { mutableStateOf(true) }
+    var abxSubMode by remember { mutableStateOf(AbxSubMode.NOSOLOGIES) }
+    var vteAnticoagMode by remember { mutableStateOf(VteSubMode.DOSES) }
     var isMultiPeriodMode by remember { mutableStateOf(false) }
     var active1657Ref by remember { mutableStateOf<Order1657Reference?>(null) }
     var search1657Query by remember { mutableStateOf("") }
-    var searchVnCodesQuery by remember { mutableStateOf("") }
     var searchVnMemoQuery by remember { mutableStateOf("") }
     var search1201Query by remember { mutableStateOf("") }
     var searchOncoQuery by remember { mutableStateOf("") }
@@ -178,55 +201,168 @@ fun VnMainScreen() {
     val dispensary173State = remember { Dispensary173UiState() }
     val vteUiState = remember { VteUiState() }
 
-    var startupUpdateAvailable by remember { mutableStateOf<UpdateCheckResult.UpdateAvailable?>(null) }
+    var startupUpdateAvailable by remember {
+        mutableStateOf(AppUpdater.getCachedMandatoryUpdate(context, APP_VERSION_NAME, APP_CHANNEL_URL))
+    }
+    var isRecheckingMandatoryUpdate by remember { mutableStateOf(false) }
+
+    val runUpdateCheck: suspend () -> Unit = {
+        when (val check = AppUpdater.checkForUpdates(currentVersion = APP_VERSION_NAME, telegramUrl = APP_CHANNEL_URL)) {
+            is UpdateCheckResult.UpdateAvailable -> {
+                if (check.isMandatory) {
+                    AppUpdater.saveMandatoryUpdate(context, check)
+                } else {
+                    AppUpdater.clearMandatoryUpdate(context)
+                }
+                startupUpdateAvailable = check
+            }
+            is UpdateCheckResult.UpToDate -> {
+                AppUpdater.clearMandatoryUpdate(context)
+                startupUpdateAvailable = null
+            }
+            is UpdateCheckResult.Error -> Unit
+        }
+    }
+
+    LaunchedEffect(AppSettings.hasChosenWorkProfile) {
+        if (AppSettings.hasChosenWorkProfile) {
+            delay(4500L)
+            showSwipeHint = false
+        }
+    }
 
     LaunchedEffect(Unit) {
-        when (val check = AppUpdater.checkForUpdates(currentVersion = APP_VERSION_NAME, telegramUrl = APP_CHANNEL_URL)) {
-            is UpdateCheckResult.UpdateAvailable -> startupUpdateAvailable = check
-            else -> Unit
-        }
+        runUpdateCheck()
     }
 
-    LaunchedEffect(enabledTabs) {
-        if (enabledTabs.isNotEmpty() && selectedTab !in enabledTabs) {
-            selectedTab = enabledTabs.first()
-            activeSubMenuTab = null
-        }
-    }
-
-    val defaultTab = enabledTabs.firstOrNull() ?: 0
+    val startSection = AppSettings.startSection
 
     val handleSmartBack: () -> Unit = {
         when {
             showAboutPage -> showAboutPage = false
-            activeSubMenuTab != null -> activeSubMenuTab = null
+            isPanelExpanded -> animatePanelTo(0f)
             drawerState.isOpen -> scope.launch { drawerState.close() }
-            selectedTab == 2 && obsSubMode == ObsTabSubMode.ORDER_1201 && expanded1201Key != null -> expanded1201Key = null
-            selectedTab == 1 && vnSubMode == VnTabSubMode.ORDER_1657 && search1657Query.isNotBlank() -> search1657Query = ""
-            selectedTab == 1 && vnSubMode == VnTabSubMode.MEMO_VKK && searchVnCodesQuery.isNotBlank() -> searchVnCodesQuery = ""
-            selectedTab == 1 && vnSubMode == VnTabSubMode.MEMO_VKK && searchVnMemoQuery.isNotBlank() -> searchVnMemoQuery = ""
-            selectedTab == 2 && obsSubMode == ObsTabSubMode.ORDER_1201 && search1201Query.isNotBlank() -> search1201Query = ""
-            selectedTab == 2 && obsSubMode == ObsTabSubMode.ONCO_389 && searchOncoQuery.isNotBlank() -> searchOncoQuery = ""
-            selectedTab == 3 && searchAbxQuery.isNotBlank() -> searchAbxQuery = ""
-            selectedTab == 4 && vteSubMode == VteSubMode.PERIOP && vteUiState.periopSearch.isNotBlank() -> vteUiState.periopSearch = ""
-            selectedTab != defaultTab -> selectedTab = defaultTab
+            currentSection == AppSection.ORDER_1201 && expanded1201Key != null -> expanded1201Key = null
+            currentSection == AppSection.ORDER_1657 && search1657Query.isNotBlank() -> search1657Query = ""
+            currentSection == AppSection.VN_MEMO && searchVnMemoQuery.isNotBlank() -> searchVnMemoQuery = ""
+            currentSection == AppSection.ORDER_1201 && search1201Query.isNotBlank() -> search1201Query = ""
+            currentSection == AppSection.ONCO_389 && searchOncoQuery.isNotBlank() -> searchOncoQuery = ""
+            currentSection == AppSection.ANTIBIOTICS && searchAbxQuery.isNotBlank() -> searchAbxQuery = ""
+            currentSection == AppSection.VTE_ANTICOAG && vteAnticoagMode == VteSubMode.PERIOP && vteUiState.periopSearch.isNotBlank() -> vteUiState.periopSearch = ""
+            currentSection != startSection -> currentSection = startSection
             else -> (context as? ComponentActivity)?.finish()
         }
     }
 
     val hasSmartBackAction = AppSettings.smartBackNavigation && (
-        selectedTab != defaultTab ||
-            (selectedTab == 2 && obsSubMode == ObsTabSubMode.ORDER_1201 && expanded1201Key != null) ||
-            (selectedTab == 1 && vnSubMode == VnTabSubMode.ORDER_1657 && search1657Query.isNotBlank()) ||
-            (selectedTab == 1 && vnSubMode == VnTabSubMode.MEMO_VKK && (searchVnMemoQuery.isNotBlank() || searchVnCodesQuery.isNotBlank())) ||
-            (selectedTab == 2 && obsSubMode == ObsTabSubMode.ORDER_1201 && search1201Query.isNotBlank()) ||
-            (selectedTab == 2 && obsSubMode == ObsTabSubMode.ONCO_389 && searchOncoQuery.isNotBlank()) ||
-            (selectedTab == 3 && searchAbxQuery.isNotBlank()) ||
-            (selectedTab == 4 && vteSubMode == VteSubMode.PERIOP && vteUiState.periopSearch.isNotBlank())
+        currentSection != startSection ||
+            (currentSection == AppSection.ORDER_1201 && expanded1201Key != null) ||
+            (currentSection == AppSection.ORDER_1657 && search1657Query.isNotBlank()) ||
+            (currentSection == AppSection.VN_MEMO && searchVnMemoQuery.isNotBlank()) ||
+            (currentSection == AppSection.ORDER_1201 && search1201Query.isNotBlank()) ||
+            (currentSection == AppSection.ONCO_389 && searchOncoQuery.isNotBlank()) ||
+            (currentSection == AppSection.ANTIBIOTICS && searchAbxQuery.isNotBlank()) ||
+            (currentSection == AppSection.VTE_ANTICOAG && vteAnticoagMode == VteSubMode.PERIOP && vteUiState.periopSearch.isNotBlank())
     )
 
-    BackHandler(enabled = showAboutPage || activeSubMenuTab != null || drawerState.isOpen || hasSmartBackAction) {
+    BackHandler(enabled = showAboutPage || isPanelExpanded || drawerState.isOpen || hasSmartBackAction) {
         handleSmartBack()
+    }
+
+    if (startupUpdateAvailable?.isMandatory == true) {
+        val updateInfo = startupUpdateAvailable!!
+        BackHandler(enabled = true) { }
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding()
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                    shadowElevation = 4.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(26.dp)
+                            )
+                            Text(
+                                text = "Требуется обновление",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Text(
+                            text = "Доступна обязательная версия КалькуМед ${updateInfo.latestVersion} (у вас установлена ${updateInfo.currentVersion}). Для продолжения работы установите актуальную версию.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (updateInfo.releaseNotes.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = updateInfo.releaseNotes,
+                                    modifier = Modifier
+                                        .padding(12.dp)
+                                        .heightIn(max = 220.dp)
+                                        .verticalScroll(rememberScrollState()),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = { AppUpdater.openTelegramChannel(context, updateInfo.telegramUrl) },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Скачать обновление в Telegram", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            enabled = !isRecheckingMandatoryUpdate,
+                            onClick = {
+                                scope.launch {
+                                    isRecheckingMandatoryUpdate = true
+                                    runUpdateCheck()
+                                    isRecheckingMandatoryUpdate = false
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (isRecheckingMandatoryUpdate) "Проверка..." else "Проверить снова")
+                        }
+                    }
+                }
+            }
+        }
+        return
     }
 
     if (startupUpdateAvailable != null) {
@@ -323,57 +459,78 @@ fun VnMainScreen() {
         )
     }
 
-    if (tabInfoDialogTab != null) {
-        val infoTab = tabInfoDialogTab!!
-        val (dialogTitle, dialogItems) = when (infoTab) {
-            0 -> "Калькулятор ВН" to listOf(
-                "Расчёт суммарной длительности временной нетрудоспособности (один или несколько периодов с автоматическим объединением пересечений).",
-                "Автоматический контроль порогов ВКК и МРЭК (30, 60, 90, 105, 120, 150 дней) и сравнение с ориентировочными сроками по Приказу № 1657."
-            )
-            1 -> "Раздел «Сроки ВН»" to listOf(
-                "• Сроки ВН (Приказ № 1657) — ориентировочные сроки ВН по МКБ-10 и нозологиям.",
-                "• Памятка по ВН и ВКК (Постановления № 1/1, № 104) — правила продления, выдача задним числом, уход, опьянение, дубликат, МРЭК и центральные коды ЛН (01–20) с поиском по МКБ-10."
-            )
-            2 -> "Раздел «Наблюдение»" to listOf(
-                "• Динамическое наблюдение (Приказ № 1201) — кратность осмотров и обследований по МКБ-10 со ссылками на пункты.",
-                "• Диспансеризация (Постановление № 173) — расчёт объёма обследований и кратности по возрасту и полу + копирование чек-листа.",
-                "• Онконастороженность (Приказ № 389, Постановления № 60, № 35) — скрининговые программы, «красные флаги» по 9 локализациям и требования клинических протоколов."
-            )
-            3 -> "Раздел «АБ и СКФ»" to listOf(
-                "• Справочник по нозологиям (Приказ № 522) — схемы эмпирической антибиотикотерапии.",
-                "• Периоперационная АБ-профилактика (ПАП) — режимы дозирования до и во время вмешательств.",
-                "• Калькулятор доз и СКФ — CKD-EPI 2021, педиатрические расчёты и коррекция доз при ХБП.",
-                "• Правила и препараты резерва — ограничения и регламент назначения."
-            )
-            else -> "Раздел «ВТЭО и антикоагулянты»" to listOf(
-                "• Шкалы ВТЭО и кровотечений — полная шкала Caprini (39 пунктов), Wells ТГВ (Постановление № 17, Приложение 3), Wells ТЭЛА, HAS-BLED с памятью на 3 расчёта.",
-                "• Дозы НМГ / ПОАК — расчёт профилактических и лечебных доз с автоучётом веса и рСКФ.",
-                "• Периоперационная отмена и мост-терапия — сроки отмены, возобновления и нейроаксиальная анестезия (Постановления № 17, № 55, № 57)."
-            )
-        }
+    if (!AppSettings.hasChosenWorkProfile) {
         AlertDialog(
-            onDismissRequest = { tabInfoDialogTab = null },
-            title = { Text(dialogTitle, fontWeight = FontWeight.Bold) },
+            onDismissRequest = { },
+            title = {
+                Text(
+                    text = "Выберите профиль работы",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    dialogItems.forEach { line ->
-                        Text(line, style = MaterialTheme.typography.bodyMedium)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Подберём 4 главных раздела в нижней панели. Профиль и набор кнопок всегда можно изменить в настройках.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { AppSettings.selectWorkProfile(context, isHospital = false) }
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Поликлиника",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "Калькулятор ВН • Сроки ВН • Памятка ВН • Наблюдение",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
-                    if (infoTab in 1..4) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        Text(
-                            text = "Подсказка: 1-е нажатие на вкладку открывает подраздел по умолчанию, 2-е нажатие раскрывает список. Удерживайте пункт в списке, чтобы сделать его разделом по умолчанию.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { AppSettings.selectWorkProfile(context, isHospital = true) }
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Стационар",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                            Text(
+                                text = "Калькулятор ВН • Антибиотики • СКФ и дозы • Антикоагулянты",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { tabInfoDialogTab = null }) {
-                    Text("Понятно")
-                }
-            }
+            confirmButton = {}
         )
     }
 
@@ -404,421 +561,219 @@ fun VnMainScreen() {
             }
         }
     ) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    navigationIcon = {
-                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(Icons.Default.Menu, contentDescription = "Настройки")
-                        }
-                    },
-                    title = {
-                        Column {
-                            Text(
-                                text = when (selectedTab) {
-                                    0 -> "Калькумед"
-                                    1 -> when (vnSubMode) {
-                                        VnTabSubMode.ORDER_1657 -> "Сроки ВН"
-                                        VnTabSubMode.MEMO_VKK -> "Памятка ВН и ВКК"
-                                    }
-                                    2 -> when (obsSubMode) {
-                                        ObsTabSubMode.ORDER_1201 -> "Динамическое наблюдение"
-                                        ObsTabSubMode.DISPENSARY_173 -> "Диспансеризация"
-                                        ObsTabSubMode.ONCO_389 -> "Онконастороженность"
-                                    }
-                                    3 -> "Антибиотики и СКФ"
-                                    else -> "ВТЭО и антикоагулянты"
-                                },
-                                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
-                            )
-                            val subtitleText = when (selectedTab) {
-                                1 -> when (vnSubMode) {
-                                    VnTabSubMode.ORDER_1657 -> "Приказ МЗ РБ № 1657 • суммарно • $count1657"
-                                    VnTabSubMode.MEMO_VKK -> "Постановления № 1/1 и № 104 • правила и коды ЛН"
-                                }
-                                2 -> when (obsSubMode) {
-                                    ObsTabSubMode.ORDER_1201 -> "Приказ МЗ РБ № 1201 от 12.09.2022 • $count1201"
-                                    ObsTabSubMode.DISPENSARY_173 -> "Постановление МЗ РБ от 16.12.2024 № 173"
-                                    ObsTabSubMode.ONCO_389 -> "Приказ № 389 • Постановления № 60 и № 35"
-                                }
-                                3 -> {
-                                    val abxVer = VnCalculatorEngine.antibioticsDb?.version.orEmpty()
-                                    val verPart = if (abxVer.isNotBlank()) " • v$abxVer" else ""
-                                    "${abxSubMode.title}$verPart"
-                                }
-                                4 -> "${vteSubMode.title} • Пост. № 17, № 55, № 57"
-                                else -> ""
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val collapsedHeight = 78.dp + navBarInset
+            val expandedHeight = (maxHeight * 0.86f).coerceAtLeast(collapsedHeight + 260.dp)
+
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                Icon(Icons.Default.Menu, contentDescription = "Настройки")
                             }
-                            if (subtitleText.isNotBlank()) {
+                        },
+                        title = {
+                            Column {
                                 Text(
-                                    text = subtitleText,
-                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    text = when (currentSection) {
+                                        AppSection.VN_CALC -> "Калькумед"
+                                        AppSection.ORDER_1657 -> "Сроки ВН"
+                                        AppSection.VN_MEMO -> "Памятка ВН и ВКК"
+                                        AppSection.ORDER_1201 -> "Динамическое наблюдение"
+                                        AppSection.DISPENSARY_173 -> "Диспансеризация"
+                                        AppSection.ONCO_389 -> "Онконастороженность"
+                                        AppSection.ANTIBIOTICS -> "Антибиотики"
+                                        AppSection.DOSE_CALC -> "Калькулятор СКФ и доз"
+                                        AppSection.VTE_SCALES -> "Шкалы ВТЭО и риски"
+                                        AppSection.VTE_ANTICOAG -> "Антикоагулянты и мост"
+                                    },
+                                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
-                            }
-                        }
-                    },
-                    actions = {
-                        if (selectedTab == 0) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .padding(end = 6.dp)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) { isMultiPeriodMode = !isMultiPeriodMode }
-                                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                            ) {
-                                Text("Несколько\nпериодов", style = MaterialTheme.typography.labelSmall.copy(lineHeight = 12.sp), fontWeight = FontWeight.Medium, textAlign = TextAlign.End, maxLines = 2)
-                                Spacer(Modifier.width(6.dp))
-                                Switch(checked = isMultiPeriodMode, onCheckedChange = { isMultiPeriodMode = it }, modifier = Modifier.scale(0.82f))
-                            }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer, titleContentColor = MaterialTheme.colorScheme.onSurface)
-                )
-            },
-            bottomBar = {
-                val animDuration = if (AppSettings.animationMode == AnimationMode.OFF) 0 else 220
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    val subMenuVisible = activeSubMenuTab != null && activeSubMenuTab == selectedTab
-                    AnimatedVisibility(
-                        visible = subMenuVisible,
-                        enter = slideInVertically(
-                            initialOffsetY = { fullHeight -> fullHeight },
-                            animationSpec = tween(animDuration, easing = FastOutSlowInEasing)
-                        ) + expandVertically(
-                            expandFrom = Alignment.Bottom,
-                            animationSpec = tween(animDuration, easing = FastOutSlowInEasing)
-                        ) + fadeIn(tween(animDuration)),
-                        exit = slideOutVertically(
-                            targetOffsetY = { fullHeight -> fullHeight },
-                            animationSpec = tween((animDuration * 0.85f).toInt(), easing = FastOutSlowInEasing)
-                        ) + shrinkVertically(
-                            shrinkTowards = Alignment.Bottom,
-                            animationSpec = tween((animDuration * 0.85f).toInt(), easing = FastOutSlowInEasing)
-                        ) + fadeOut(tween((animDuration * 0.85f).toInt()))
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            tonalElevation = 6.dp,
-                            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                                when (activeSubMenuTab) {
-                                    1 -> {
-                                        VnTabSubMode.entries.forEachIndexed { idx, mode ->
-                                            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                            val isCurrent = vnSubMode == mode
-                                            val isDefault = AppSettings.defaultVnSubMode == mode
-                                            val iconTint = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                            SubModeMenuRow(
-                                                title = mode.title,
-                                                isCurrent = isCurrent,
-                                                isDefault = isDefault,
-                                                icon = {
-                                                    Icon(
-                                                        imageVector = if (mode == VnTabSubMode.ORDER_1657) Icons.Filled.DateRange else Icons.Rounded.Info,
-                                                        contentDescription = null,
-                                                        tint = iconTint,
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                },
-                                                onClick = {
-                                                    vnSubMode = mode
-                                                    activeSubMenuTab = null
-                                                },
-                                                onLongClick = {
-                                                    AppSettings.updateDefaultVnSubMode(context, mode)
-                                                    vnSubMode = mode
-                                                    Toast.makeText(context, "По умолчанию: ${mode.title}", Toast.LENGTH_SHORT).show()
-                                                }
-                                            )
+                                val subtitleText = when (currentSection) {
+                                    AppSection.VN_CALC -> ""
+                                    AppSection.ORDER_1657 -> "Приказ МЗ РБ № 1657 • суммарно • $count1657"
+                                    AppSection.VN_MEMO -> "Постановления № 1/1 и № 104 • оформление ВН и ВКК"
+                                    AppSection.ORDER_1201 -> "Приказ МЗ РБ № 1201 от 12.09.2022 • $count1201"
+                                    AppSection.DISPENSARY_173 -> "Постановление МЗ РБ от 16.12.2024 № 173"
+                                    AppSection.ONCO_389 -> "Приказ № 389 • Постановления № 60 и № 35"
+                                    AppSection.ANTIBIOTICS -> {
+                                        val abxVer = VnCalculatorEngine.antibioticsDb?.version.orEmpty()
+                                        val verPart = if (abxVer.isNotBlank()) " • v$abxVer" else ""
+                                        val subTitle = when (abxSubMode) {
+                                            AbxSubMode.PAP -> "Периоперационная антибиотикопрофилактика"
+                                            AbxSubMode.RULES -> "Правила назначения и препараты резерва"
+                                            else -> "Эмпирическая терапия по нозологиям"
                                         }
+                                        "$subTitle • № 522$verPart"
                                     }
-                                    2 -> {
-                                        ObsTabSubMode.entries.forEachIndexed { idx, mode ->
-                                            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                            val isCurrent = obsSubMode == mode
-                                            val isDefault = AppSettings.defaultObsSubMode == mode
-                                            val iconTint = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                            SubModeMenuRow(
-                                                title = mode.title,
-                                                isCurrent = isCurrent,
-                                                isDefault = isDefault,
-                                                icon = {
-                                                    Icon(
-                                                        imageVector = if (mode == ObsTabSubMode.ORDER_1201) Icons.Filled.Favorite else Icons.Rounded.Info,
-                                                        contentDescription = null,
-                                                        tint = iconTint,
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                },
-                                                onClick = {
-                                                    obsSubMode = mode
-                                                    activeSubMenuTab = null
-                                                },
-                                                onLongClick = {
-                                                    AppSettings.updateDefaultObsSubMode(context, mode)
-                                                    obsSubMode = mode
-                                                    Toast.makeText(context, "По умолчанию: ${mode.title}", Toast.LENGTH_SHORT).show()
-                                                }
-                                            )
-                                        }
-                                    }
-                                    3 -> {
-                                        AbxSubMode.entries.forEachIndexed { idx, mode ->
-                                            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                            val isCurrent = abxSubMode == mode
-                                            val isDefault = AppSettings.defaultAbxSubMode == mode
-                                            val iconTint = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                            SubModeMenuRow(
-                                                title = mode.title,
-                                                isCurrent = isCurrent,
-                                                isDefault = isDefault,
-                                                icon = {
-                                                    when (mode) {
-                                                        AbxSubMode.NOSOLOGIES -> Icon(
-                                                            painter = painterResource(id = R.drawable.ic_medical_services),
-                                                            contentDescription = null,
-                                                            tint = iconTint,
-                                                            modifier = Modifier.size(20.dp)
-                                                        )
-                                                        AbxSubMode.PAP -> ScalpelMenuIcon(tint = iconTint)
-                                                        AbxSubMode.DOSES -> DoseCalculatorMenuIcon(tint = iconTint)
-                                                        AbxSubMode.RULES -> Icon(
-                                                            imageVector = Icons.Rounded.Info,
-                                                            contentDescription = null,
-                                                            tint = iconTint,
-                                                            modifier = Modifier.size(20.dp)
-                                                        )
-                                                    }
-                                                },
-                                                onClick = {
-                                                    abxSubMode = mode
-                                                    activeSubMenuTab = null
-                                                },
-                                                onLongClick = {
-                                                    AppSettings.updateDefaultAbxSubMode(context, mode)
-                                                    abxSubMode = mode
-                                                    Toast.makeText(context, "По умолчанию: ${mode.title}", Toast.LENGTH_SHORT).show()
-                                                }
-                                            )
-                                        }
-                                    }
-                                    4 -> {
-                                        VteSubMode.entries.forEachIndexed { idx, mode ->
-                                            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                            val isCurrent = vteSubMode == mode
-                                            val isDefault = AppSettings.defaultVteSubMode == mode
-                                            val iconTint = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                            SubModeMenuRow(
-                                                title = mode.title,
-                                                isCurrent = isCurrent,
-                                                isDefault = isDefault,
-                                                icon = {
-                                                    when (mode) {
-                                                        VteSubMode.SCALES -> Icon(Icons.Rounded.Info, null, tint = iconTint, modifier = Modifier.size(20.dp))
-                                                        VteSubMode.DOSES -> DoseCalculatorMenuIcon(tint = iconTint)
-                                                        VteSubMode.PERIOP -> ScalpelMenuIcon(tint = iconTint)
-                                                    }
-                                                },
-                                                onClick = {
-                                                    vteSubMode = mode
-                                                    activeSubMenuTab = null
-                                                },
-                                                onLongClick = {
-                                                    AppSettings.updateDefaultVteSubMode(context, mode)
-                                                    vteSubMode = mode
-                                                    Toast.makeText(context, "По умолчанию: ${mode.title}", Toast.LENGTH_SHORT).show()
-                                                }
-                                            )
-                                        }
+                                    AppSection.DOSE_CALC -> "CKD-EPI 2021, ОПП и подбор доз препаратов"
+                                    AppSection.VTE_SCALES -> "Caprini, Wells ТГВ/ТЭЛА, HAS-BLED • Постановление № 17"
+                                    AppSection.VTE_ANTICOAG -> when (vteAnticoagMode) {
+                                        VteSubMode.PERIOP -> "Периоперационная отмена и мост-терапия • № 17, № 55, № 57"
+                                        else -> "Расчёт доз НМГ и ПОАК с учётом СКФ • Постановление № 17"
                                     }
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                                Text(
-                                    text = "Удерживайте пункт для открытия по умолчанию",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                    }
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 3.dp) {
-                        if (0 in enabledTabs) {
-                            CalcumedNavBarItem(
-                                selected = selectedTab == 0,
-                                onClick = {
-                                    activeSubMenuTab = null
-                                    selectedTab = 0
-                                },
-                                onLongClick = {
-                                    activeSubMenuTab = null
-                                    tabInfoDialogTab = 0
-                                },
-                                icon = { KeypadCirclesIcon(selectedTab == 0) },
-                                label = "Кальк."
-                            )
-                        }
-                        if (1 in enabledTabs) {
-                            CalcumedNavBarItem(
-                                selected = selectedTab == 1,
-                                onClick = {
-                                    if (selectedTab == 1) {
-                                        activeSubMenuTab = if (activeSubMenuTab == 1) null else 1
-                                    } else {
-                                        vnSubMode = AppSettings.defaultVnSubMode
-                                        selectedTab = 1
-                                        activeSubMenuTab = null
-                                    }
-                                },
-                                onLongClick = {
-                                    activeSubMenuTab = null
-                                    tabInfoDialogTab = 1
-                                },
-                                icon = { Icon(if (selectedTab == 1) Icons.Filled.DateRange else Icons.Outlined.DateRange, null) },
-                                label = "Сроки ВН"
-                            )
-                        }
-                        if (2 in enabledTabs) {
-                            CalcumedNavBarItem(
-                                selected = selectedTab == 2,
-                                onClick = {
-                                    if (selectedTab == 2) {
-                                        activeSubMenuTab = if (activeSubMenuTab == 2) null else 2
-                                    } else {
-                                        obsSubMode = AppSettings.defaultObsSubMode
-                                        selectedTab = 2
-                                        activeSubMenuTab = null
-                                    }
-                                },
-                                onLongClick = {
-                                    activeSubMenuTab = null
-                                    tabInfoDialogTab = 2
-                                },
-                                icon = { Icon(if (selectedTab == 2) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, null) },
-                                label = "Наблюд."
-                            )
-                        }
-                        if (3 in enabledTabs) {
-                            CalcumedNavBarItem(
-                                selected = selectedTab == 3,
-                                onClick = {
-                                    if (selectedTab == 3) {
-                                        activeSubMenuTab = if (activeSubMenuTab == 3) null else 3
-                                    } else {
-                                        abxSubMode = AppSettings.defaultAbxSubMode
-                                        selectedTab = 3
-                                        activeSubMenuTab = null
-                                    }
-                                },
-                                onLongClick = {
-                                    activeSubMenuTab = null
-                                    tabInfoDialogTab = 3
-                                },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_medical_services),
-                                        contentDescription = null
+                                if (subtitleText.isNotBlank()) {
+                                    Text(
+                                        text = subtitleText,
+                                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
                                     )
-                                },
-                                label = "АБ и СКФ"
-                            )
-                        }
-                        if (4 in enabledTabs) {
-                            CalcumedNavBarItem(
-                                selected = selectedTab == 4,
-                                onClick = {
-                                    if (selectedTab == 4) {
-                                        activeSubMenuTab = if (activeSubMenuTab == 4) null else 4
-                                    } else {
-                                        vteSubMode = AppSettings.defaultVteSubMode
-                                        selectedTab = 4
-                                        activeSubMenuTab = null
-                                    }
-                                },
-                                onLongClick = {
-                                    activeSubMenuTab = null
-                                    tabInfoDialogTab = 4
-                                },
-                                icon = { VteDropIcon(selectedTab == 4) },
-                                label = "ВТЭО"
-                            )
-                        }
-                    }
-                }
-            }
-        ) { paddingValues ->
-            val animMode = AppSettings.animationMode
-            Box(modifier = Modifier.padding(paddingValues)) {
-                val renderTab: @Composable (Int) -> Unit = { tab ->
-                    TabContent(
-                        tab = tab,
-                        isMultiPeriodMode = isMultiPeriodMode,
-                        vnCalcState = vnCalcState,
-                        doseCalcState = doseCalcState,
-                        dispensary173State = dispensary173State,
-                        vteUiState = vteUiState,
-                        vnSubMode = vnSubMode,
-                        obsSubMode = obsSubMode,
-                        abxSubMode = abxSubMode,
-                        vteSubMode = vteSubMode,
-                        active1657Ref = active1657Ref,
-                        onDismiss1657Ref = { active1657Ref = null },
-                        onCompare1657InCalc = { ref ->
-                            if (0 in enabledTabs) {
-                                active1657Ref = ref
-                                selectedTab = 0
-                                activeSubMenuTab = null
+                                }
                             }
                         },
-                        search1657Query = search1657Query,
-                        onSearch1657QueryChange = { search1657Query = it },
-                        searchVnCodesQuery = searchVnCodesQuery,
-                        onSearchVnCodesQueryChange = { searchVnCodesQuery = it },
-                        searchVnMemoQuery = searchVnMemoQuery,
-                        onSearchVnMemoQueryChange = { searchVnMemoQuery = it },
-                        search1201Query = search1201Query,
-                        onSearch1201QueryChange = { search1201Query = it },
-                        searchOncoQuery = searchOncoQuery,
-                        onSearchOncoQueryChange = { searchOncoQuery = it },
-                        searchAbxQuery = searchAbxQuery,
-                        onSearchAbxQueryChange = { searchAbxQuery = it },
-                        onOpenRulesWithQuery = { q ->
-                            searchAbxQuery = q
-                            abxSubMode = AbxSubMode.RULES
-                            activeSubMenuTab = null
-                        },
-                        expanded1201Key = expanded1201Key,
-                        onExpanded1201KeyChange = { expanded1201Key = it },
-                        onCount1657Change = { count1657 = it },
-                        onCount1201Change = { count1201 = it },
-                        onNavigateTo1657 = {
-                            if (1 in enabledTabs) {
-                                search1657Query = it
-                                vnSubMode = VnTabSubMode.ORDER_1657
-                                selectedTab = 1
-                                activeSubMenuTab = null
+                        actions = {
+                            if (currentSection == AppSection.VN_CALC) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .padding(end = 6.dp)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) { isMultiPeriodMode = !isMultiPeriodMode }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Несколько\nпериодов", style = MaterialTheme.typography.labelSmall.copy(lineHeight = 12.sp), fontWeight = FontWeight.Medium, textAlign = TextAlign.End, maxLines = 2)
+                                    Spacer(Modifier.width(6.dp))
+                                    Switch(checked = isMultiPeriodMode, onCheckedChange = { isMultiPeriodMode = it }, modifier = Modifier.scale(0.82f))
+                                }
                             }
                         },
-                        onOpenHasBled = {
-                            vteUiState.selectedScale = VteScaleType.HAS_BLED
-                            vteSubMode = VteSubMode.SCALES
-                            activeSubMenuTab = null
-                        }
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer, titleContentColor = MaterialTheme.colorScheme.onSurface)
                     )
                 }
-                if (animMode == AnimationMode.SMOOTH) {
-                    Crossfade(targetState = selectedTab, animationSpec = tween(durationMillis = 220), label = "tab_crossfade") { tab ->
-                        renderTab(tab)
+            ) { paddingValues ->
+                val animMode = AppSettings.animationMode
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = paddingValues.calculateTopPadding(), bottom = collapsedHeight)
+                ) {
+                    val renderSection: @Composable (AppSection) -> Unit = { sec ->
+                        SectionContent(
+                            section = sec,
+                            isMultiPeriodMode = isMultiPeriodMode,
+                            vnCalcState = vnCalcState,
+                            doseCalcState = doseCalcState,
+                            dispensary173State = dispensary173State,
+                            vteUiState = vteUiState,
+                            abxSubMode = abxSubMode,
+                            onAbxSubModeChange = { abxSubMode = it },
+                            vteAnticoagMode = vteAnticoagMode,
+                            onVteAnticoagModeChange = { vteAnticoagMode = it },
+                            active1657Ref = active1657Ref,
+                            onDismiss1657Ref = { active1657Ref = null },
+                            onCompare1657InCalc = { ref ->
+                                active1657Ref = ref
+                                currentSection = AppSection.VN_CALC
+                            },
+                            search1657Query = search1657Query,
+                            onSearch1657QueryChange = { search1657Query = it },
+                            searchVnMemoQuery = searchVnMemoQuery,
+                            onSearchVnMemoQueryChange = { searchVnMemoQuery = it },
+                            search1201Query = search1201Query,
+                            onSearch1201QueryChange = { search1201Query = it },
+                            searchOncoQuery = searchOncoQuery,
+                            onSearchOncoQueryChange = { searchOncoQuery = it },
+                            searchAbxQuery = searchAbxQuery,
+                            onSearchAbxQueryChange = { searchAbxQuery = it },
+                            onOpenRulesWithQuery = { q ->
+                                searchAbxQuery = q
+                                abxSubMode = AbxSubMode.RULES
+                                currentSection = AppSection.ANTIBIOTICS
+                            },
+                            expanded1201Key = expanded1201Key,
+                            onExpanded1201KeyChange = { expanded1201Key = it },
+                            onCount1657Change = { count1657 = it },
+                            onCount1201Change = { count1201 = it },
+                            onNavigateTo1657 = {
+                                search1657Query = it
+                                currentSection = AppSection.ORDER_1657
+                            },
+                            onOpenHasBled = {
+                                vteUiState.selectedScale = VteScaleType.HAS_BLED
+                                currentSection = AppSection.VTE_SCALES
+                            }
+                        )
                     }
-                } else {
-                    renderTab(selectedTab)
+                    if (animMode == AnimationMode.SMOOTH) {
+                        Crossfade(targetState = currentSection, animationSpec = tween(durationMillis = 220), label = "section_crossfade") { sec ->
+                            renderSection(sec)
+                        }
+                    } else {
+                        renderSection(currentSection)
+                    }
+
+                    // Подсказка о свайпе вверх при запуске
+                    AnimatedVisibility(
+                        visible = showSwipeHint && AppSettings.hasChosenWorkProfile && panelProgress.value < 0.05f,
+                        enter = fadeIn(tween(260)) + slideInVertically(tween(260)) { it / 2 },
+                        exit = fadeOut(tween(220)) + slideOutVertically(tween(220)) { it / 2 },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 10.dp, start = 16.dp, end = 16.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shadowElevation = 5.dp,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable {
+                                    showSwipeHint = false
+                                    animatePanelTo(1f)
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowUp,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Потяните нижнюю панель вверх — все разделы",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
                 }
             }
+
+            // Единая вытягиваемая нижняя панель: поднимается сама, вслед за ней тянутся все разделы
+            UnifiedSwipeableBottomPanel(
+                panelProgress = panelProgress,
+                collapsedHeight = collapsedHeight,
+                expandedHeight = expandedHeight,
+                currentSection = currentSection,
+                pinnedSections = pinnedSections,
+                onAnimateTo = { target ->
+                    if (target > 0f) showSwipeHint = false
+                    animatePanelTo(target)
+                },
+                onSelectSection = { sec ->
+                    currentSection = sec
+                    showSwipeHint = false
+                    if (panelProgress.value > 0f) animatePanelTo(0f)
+                },
+                onUpdatePinnedSections = { updated ->
+                    AppSettings.applyPinnedSections(context, updated)
+                },
+                onOpenSettings = {
+                    animatePanelTo(0f)
+                    scope.launch { drawerState.open() }
+                }
+            )
         }
     }
 }
@@ -885,151 +840,642 @@ private fun DoseCalculatorMenuIcon(tint: Color) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RowScope.CalcumedNavBarItem(
-    selected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    icon: @Composable () -> Unit,
-    label: String
+private fun UnifiedSwipeableBottomPanel(
+    panelProgress: Animatable<Float, *>,
+    collapsedHeight: androidx.compose.ui.unit.Dp,
+    expandedHeight: androidx.compose.ui.unit.Dp,
+    currentSection: AppSection,
+    pinnedSections: List<AppSection>,
+    onAnimateTo: (Float) -> Unit,
+    onSelectSection: (AppSection) -> Unit,
+    onUpdatePinnedSections: (List<AppSection>) -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
-    val iconColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-    val labelColor = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val progress = panelProgress.value
+    val isExpanded = progress > 0.35f
+    val maxTravelPx = with(density) { (expandedHeight - collapsedHeight).toPx() }.coerceAtLeast(1f)
 
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .heightIn(min = 68.dp)
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-                onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onLongClick()
-                }
-            )
-            .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .width(64.dp)
-                .height(32.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),
-            contentAlignment = Alignment.Center
-        ) {
-            CompositionLocalProvider(LocalContentColor provides iconColor) {
-                icon()
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = labelColor,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
+    // Drag-and-drop состояние для перемещения кнопок в/из нижней панели
+    var draggedSection by remember { mutableStateOf<AppSection?>(null) }
+    var dragFromPinnedIndex by remember { mutableStateOf<Int?>(null) }
+    var dragPointerRoot by remember { mutableStateOf(Offset.Zero) }
+    var overlayRootOffset by remember { mutableStateOf(Offset.Zero) }
+    val slotBounds = remember { mutableStateMapOf<Int, Rect>() }
+    var gridBounds by remember { mutableStateOf<Rect?>(null) }
+    var hoveredSlotIndex by remember { mutableStateOf<Int?>(null) }
+    var dragStartProgress by remember { mutableFloatStateOf(0f) }
+    var infoDialogSection by remember { mutableStateOf<AppSection?>(null) }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun SubModeMenuRow(
-    title: String,
-    isCurrent: Boolean,
-    isDefault: Boolean,
-    icon: @Composable () -> Unit,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit
-) {
-    val haptic = LocalHapticFeedback.current
-    val contentTint = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-                onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onLongClick()
+    if (infoDialogSection != null) {
+        val info = infoDialogSection!!
+        AlertDialog(
+            onDismissRequest = { infoDialogSection = null },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+                                SectionIcon(section = info, selected = true)
+                            }
+                        }
+                    }
+                    Text(info.title, fontWeight = FontWeight.Bold)
                 }
-            )
-            .padding(horizontal = 16.dp, vertical = 11.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.weight(1f).padding(end = 8.dp)
-        ) {
-            icon()
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                color = contentTint
-            )
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            if (isDefault) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(6.dp)
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "По умолч.",
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        text = info.overview,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "Возможности:",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        info.features.forEach { feat ->
+                            Row(verticalAlignment = Alignment.Top) {
+                                Text("• ", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text(feat, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "Нормативная база:",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                            Text(
+                                text = info.legalBasis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        infoDialogSection = null
+                        onSelectSection(info)
+                    }
+                ) {
+                    Text("Открыть раздел")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { infoDialogSection = null }) {
+                    Text("Закрыть")
+                }
+            }
+        )
+    }
+
+    LaunchedEffect(isExpanded) {
+        if (!isExpanded) {
+            draggedSection = null
+            dragFromPinnedIndex = null
+            hoveredSlotIndex = null
+        }
+    }
+
+    val finishDrag: () -> Unit = {
+        val dragged = draggedSection
+        if (dragged != null) {
+            val dropPos = dragPointerRoot
+            val targetSlot = slotBounds.entries.firstOrNull { (_, rect) -> rect.contains(dropPos) }?.key
+            val fromIdx = dragFromPinnedIndex
+            val updated = pinnedSections.toMutableList()
+            when {
+                targetSlot != null -> {
+                    if (fromIdx != null) {
+                        val safeTarget = targetSlot.coerceIn(0, updated.lastIndex)
+                        if (fromIdx in updated.indices && safeTarget != fromIdx) {
+                            val item = updated.removeAt(fromIdx)
+                            updated.add(safeTarget, item)
+                            onUpdatePinnedSections(updated)
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                    } else {
+                        val existingIdx = updated.indexOf(dragged)
+                        if (existingIdx >= 0) {
+                            val safeTarget = targetSlot.coerceIn(0, updated.lastIndex)
+                            updated.removeAt(existingIdx)
+                            updated.add(safeTarget, dragged)
+                        } else if (targetSlot < updated.size) {
+                            updated[targetSlot] = dragged
+                        } else if (updated.size < 4) {
+                            updated.add(dragged)
+                        }
+                        onUpdatePinnedSections(updated)
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                }
+                fromIdx != null && gridBounds?.contains(dropPos) == true -> {
+                    if (updated.size > 1 && fromIdx in updated.indices) {
+                        updated.removeAt(fromIdx)
+                        onUpdatePinnedSections(updated)
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                }
+            }
+        }
+        draggedSection = null
+        dragFromPinnedIndex = null
+        hoveredSlotIndex = null
+    }
+
+    val verticalSwipeModifier = Modifier.pointerInput(maxTravelPx) {
+        detectVerticalDragGestures(
+            onDragStart = {
+                dragStartProgress = panelProgress.value
+            },
+            onDragEnd = {
+                val cur = panelProgress.value
+                val delta = cur - dragStartProgress
+                val target = when {
+                    delta > 0.12f -> 1f
+                    delta < -0.12f -> 0f
+                    cur >= 0.5f -> 1f
+                    else -> 0f
+                }
+                onAnimateTo(target)
+            },
+            onDragCancel = {
+                onAnimateTo(if (panelProgress.value >= 0.5f) 1f else 0f)
+            },
+            onVerticalDrag = { _, dragAmount ->
+                scope.launch {
+                    val next = (panelProgress.value - dragAmount / maxTravelPx).coerceIn(0f, 1f)
+                    panelProgress.snapTo(next)
+                }
+            }
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { overlayRootOffset = it.boundsInRoot().topLeft }
+    ) {
+        // Плавное затемнение фона пропорционально вытягиванию панели
+        if (progress > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f * progress))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { onAnimateTo(0f) }
+                    )
+            )
+        }
+
+        // Единая физическая нижняя панель, которая сама поднимается вверх, а вслед за ней тянутся разделы
+        val topCorner = (22f * progress).dp
+        Surface(
+            shape = RoundedCornerShape(topStart = topCorner, topEnd = topCorner),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            tonalElevation = (3f + 4f * progress).dp,
+            shadowElevation = (4f + 10f * progress).dp,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(expandedHeight)
+                .offset { IntOffset(0, ((1f - progress) * maxTravelPx).roundToInt()) }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+            ) {
+                // Верхняя часть: ручка + сама нижняя панель с закреплёнными кнопками (всегда видна)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(verticalSwipeModifier)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { onAnimateTo(if (isExpanded) 0f else 1f) }
+                            .padding(top = 8.dp, bottom = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(40.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f))
+                        )
+                    }
+
+                    // Сами кнопки нижней панели (в раскрытом виде также принимают перетаскивание)
+                    val slotCount = if (isExpanded) 4 else pinnedSections.size.coerceAtLeast(1)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .padding(horizontal = if (isExpanded) 12.dp else 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (isExpanded) 6.dp else 0.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        (0 until slotCount).forEach { slotIdx ->
+                            val slotSec = pinnedSections.getOrNull(slotIdx)
+                            val isSelected = slotSec != null && currentSection == slotSec
+                            val isHovered = hoveredSlotIndex == slotIdx
+                            val isBeingDragged = slotSec != null && draggedSection == slotSec && dragFromPinnedIndex == slotIdx
+                            var slotRect by remember(slotIdx) { mutableStateOf(Rect.Zero) }
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .graphicsLayer { alpha = if (isBeingDragged) 0.3f else 1f }
+                                    .onGloballyPositioned { coords ->
+                                        slotRect = coords.boundsInRoot()
+                                        slotBounds[slotIdx] = slotRect
+                                    }
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        when {
+                                            isHovered -> MaterialTheme.colorScheme.primaryContainer
+                                            isExpanded && slotSec == null -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+                                            else -> Color.Transparent
+                                        }
+                                    )
+                                    .then(
+                                        if (slotSec != null) {
+                                            Modifier
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null
+                                                ) { onSelectSection(slotSec) }
+                                                .then(
+                                                    if (isExpanded) {
+                                                        Modifier.pointerInput(slotSec, slotIdx) {
+                                                            detectDragGesturesAfterLongPress(
+                                                                onDragStart = { localOffset ->
+                                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                    draggedSection = slotSec
+                                                                    dragFromPinnedIndex = slotIdx
+                                                                    dragPointerRoot = slotRect.topLeft + localOffset
+                                                                },
+                                                                onDrag = { change, dragAmount ->
+                                                                    change.consume()
+                                                                    dragPointerRoot += dragAmount
+                                                                    hoveredSlotIndex = slotBounds.entries.firstOrNull { (_, r) -> r.contains(dragPointerRoot) }?.key
+                                                                },
+                                                                onDragEnd = { finishDrag() },
+                                                                onDragCancel = { finishDrag() }
+                                                            )
+                                                        }
+                                                    } else Modifier
+                                                )
+                                        } else Modifier
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (slotSec != null) {
+                                    val iconTint = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(56.dp)
+                                                .height(30.dp)
+                                                .clip(RoundedCornerShape(15.dp))
+                                                .background(if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            CompositionLocalProvider(LocalContentColor provides iconTint) {
+                                                SectionIcon(section = slotSec, selected = isSelected)
+                                            }
+                                        }
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            text = slotSec.shortLabel,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = "+ Слот",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Содержимое, которое плавно тянется вслед за нижней панелью
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .graphicsLayer { alpha = (progress * 1.4f).coerceIn(0f, 1f) }
+                ) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(verticalSwipeModifier)
+                            .padding(start = 16.dp, end = 10.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = "Все разделы",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Нажмите — открыть • Удерживайте и перетащите наверх — в нижнюю панель",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "Настройки",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    // Сетка всех 10 разделов
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .onGloballyPositioned { gridBounds = it.boundsInRoot() }
+                            .verticalScroll(rememberScrollState())
+                            .padding(start = 14.dp, end = 14.dp, bottom = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AppSection.entries.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                pair.forEach { sec ->
+                                    val isCurrent = currentSection == sec
+                                    val isPinned = sec in pinnedSections
+                                    val isBeingDragged = draggedSection == sec && dragFromPinnedIndex == null
+                                    var cardRect by remember(sec) { mutableStateOf(Rect.Zero) }
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surface,
+                                        tonalElevation = if (isCurrent) 2.dp else 1.dp,
+                                        border = BorderStroke(
+                                            if (isCurrent) 1.5.dp else 1.dp,
+                                            if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .graphicsLayer { alpha = if (isBeingDragged) 0.35f else 1f }
+                                            .onGloballyPositioned { cardRect = it.boundsInRoot() }
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .clickable { onSelectSection(sec) }
+                                            .pointerInput(sec) {
+                                                detectDragGesturesAfterLongPress(
+                                                    onDragStart = { localOffset ->
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        draggedSection = sec
+                                                        dragFromPinnedIndex = null
+                                                        dragPointerRoot = cardRect.topLeft + localOffset
+                                                    },
+                                                    onDrag = { change, dragAmount ->
+                                                        change.consume()
+                                                        dragPointerRoot += dragAmount
+                                                        hoveredSlotIndex = slotBounds.entries.firstOrNull { (_, r) -> r.contains(dragPointerRoot) }?.key
+                                                    },
+                                                    onDragEnd = { finishDrag() },
+                                                    onDragCancel = { finishDrag() }
+                                                )
+                                            }
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                                    modifier = Modifier.size(38.dp)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        CompositionLocalProvider(
+                                                            LocalContentColor provides if (isCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+                                                        ) {
+                                                            SectionIcon(section = sec, selected = isCurrent)
+                                                        }
+                                                    }
+                                                }
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    if (isPinned) {
+                                                        Surface(
+                                                            color = MaterialTheme.colorScheme.secondaryContainer,
+                                                            shape = RoundedCornerShape(6.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = "В панели",
+                                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                                            )
+                                                        }
+                                                    }
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                        modifier = Modifier
+                                                            .size(26.dp)
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .clickable { infoDialogSection = sec }
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Icon(
+                                                                imageVector = Icons.Rounded.Info,
+                                                                contentDescription = "О разделе ${sec.title}",
+                                                                tint = MaterialTheme.colorScheme.primary,
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(
+                                                    text = sec.title,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = sec.subtitle,
+                                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Плавающий превью-блок при перетаскивании карточки пальцем
+        val activeDragged = draggedSection
+        if (isExpanded && activeDragged != null) {
+            val localPos = dragPointerRoot - overlayRootOffset
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primary,
+                shadowElevation = 14.dp,
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            (localPos.x - 160f).roundToInt(),
+                            (localPos.y - 60f).roundToInt()
+                        )
+                    }
+                    .graphicsLayer {
+                        scaleX = 1.06f
+                        scaleY = 1.06f
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onPrimary) {
+                        SectionIcon(section = activeDragged, selected = true)
+                    }
+                    Text(
+                        text = activeDragged.title,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary
                     )
                 }
             }
-            if (isCurrent) {
-                Text(
-                    text = "Выбрано",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
         }
     }
 }
 
 @Composable
-private fun TabContent(
-    tab: Int,
+private fun SectionIcon(section: AppSection, selected: Boolean) {
+    val iconRes = when (section) {
+        AppSection.VN_CALC -> R.drawable.ic_sec_vn_calc
+        AppSection.ORDER_1657 -> R.drawable.ic_sec_order_1657
+        AppSection.VN_MEMO -> R.drawable.ic_sec_vn_memo
+        AppSection.ORDER_1201 -> R.drawable.ic_sec_order_1201
+        AppSection.DISPENSARY_173 -> R.drawable.ic_sec_dispensary_173
+        AppSection.ONCO_389 -> R.drawable.ic_sec_onco_389
+        AppSection.ANTIBIOTICS -> R.drawable.ic_sec_antibiotics
+        AppSection.DOSE_CALC -> R.drawable.ic_sec_dose_calc
+        AppSection.VTE_SCALES -> R.drawable.ic_sec_vte_scales
+        AppSection.VTE_ANTICOAG -> R.drawable.ic_sec_vte_anticoag
+    }
+    Icon(
+        painter = painterResource(id = iconRes),
+        contentDescription = null,
+        modifier = Modifier.size(if (selected) 23.dp else 22.dp)
+    )
+}
+
+@Composable
+private fun SectionContent(
+    section: AppSection,
     isMultiPeriodMode: Boolean,
     vnCalcState: VnCalculatorUiState,
     doseCalcState: DoseCalculatorUiState,
     dispensary173State: Dispensary173UiState,
     vteUiState: VteUiState,
-    vnSubMode: VnTabSubMode,
-    obsSubMode: ObsTabSubMode,
     abxSubMode: AbxSubMode,
-    vteSubMode: VteSubMode,
+    onAbxSubModeChange: (AbxSubMode) -> Unit,
+    vteAnticoagMode: VteSubMode,
+    onVteAnticoagModeChange: (VteSubMode) -> Unit,
     active1657Ref: Order1657Reference?,
     onDismiss1657Ref: () -> Unit,
     onCompare1657InCalc: (Order1657Reference) -> Unit,
     search1657Query: String,
     onSearch1657QueryChange: (String) -> Unit,
-    searchVnCodesQuery: String,
-    onSearchVnCodesQueryChange: (String) -> Unit,
     searchVnMemoQuery: String,
     onSearchVnMemoQueryChange: (String) -> Unit,
     search1201Query: String,
@@ -1046,55 +1492,118 @@ private fun TabContent(
     onNavigateTo1657: (String) -> Unit,
     onOpenHasBled: () -> Unit
 ) {
-    when (tab) {
-        0 -> CombinedCalculatorAndVkkTab(
+    val cardScale = AppSettings.cardFontSize.cardTextScaleFactor
+    when (section) {
+        AppSection.VN_CALC -> CombinedCalculatorAndVkkTab(
             isMultiPeriodMode = isMultiPeriodMode,
             order1657Ref = active1657Ref,
             onDismiss1657Ref = onDismiss1657Ref,
             state = vnCalcState
         )
-        1 -> when (vnSubMode) {
-            VnTabSubMode.ORDER_1657 -> Directory1657Tab(
-                searchQuery = search1657Query,
-                onSearchQueryChange = onSearch1657QueryChange,
-                onFilteredCountChange = onCount1657Change,
-                onCompareInCalculator = onCompare1657InCalc
-            )
-            VnTabSubMode.MEMO_VKK -> VnMemoVkkScreen(
-                searchQuery = searchVnMemoQuery,
-                onSearchQueryChange = onSearchVnMemoQueryChange,
-                searchCodesQuery = searchVnCodesQuery,
-                onSearchCodesQueryChange = onSearchVnCodesQueryChange
-            )
+        AppSection.ORDER_1657 -> Directory1657Tab(
+            searchQuery = search1657Query,
+            onSearchQueryChange = onSearch1657QueryChange,
+            onFilteredCountChange = onCount1657Change,
+            onCompareInCalculator = onCompare1657InCalc
+        )
+        AppSection.VN_MEMO -> VnMemoVkkScreen(
+            searchQuery = searchVnMemoQuery,
+            onSearchQueryChange = onSearchVnMemoQueryChange
+        )
+        AppSection.ORDER_1201 -> Dispensary1201Tab(
+            searchQuery = search1201Query,
+            onSearchQueryChange = onSearch1201QueryChange,
+            expandedKey = expanded1201Key,
+            onExpandedKeyChange = onExpanded1201KeyChange,
+            onFilteredCountChange = onCount1201Change,
+            onNavigateTo1657 = onNavigateTo1657
+        )
+        AppSection.DISPENSARY_173 -> Dispensary173Screen(state = dispensary173State)
+        AppSection.ONCO_389 -> Onco389Screen(
+            searchQuery = searchOncoQuery,
+            onSearchQueryChange = onSearchOncoQueryChange
+        )
+        AppSection.ANTIBIOTICS -> {
+            val activeMode = if (abxSubMode == AbxSubMode.DOSES) AbxSubMode.NOSOLOGIES else abxSubMode
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ModulePillToggle(
+                        text = "Нозологии",
+                        selected = activeMode == AbxSubMode.NOSOLOGIES,
+                        onClick = { onAbxSubModeChange(AbxSubMode.NOSOLOGIES) },
+                        cardScale = cardScale,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ModulePillToggle(
+                        text = "Профилактика",
+                        selected = activeMode == AbxSubMode.PAP,
+                        onClick = { onAbxSubModeChange(AbxSubMode.PAP) },
+                        cardScale = cardScale,
+                        modifier = Modifier.weight(1.1f)
+                    )
+                    ModulePillToggle(
+                        text = "Правила",
+                        selected = activeMode == AbxSubMode.RULES,
+                        onClick = { onAbxSubModeChange(AbxSubMode.RULES) },
+                        cardScale = cardScale,
+                        modifier = Modifier.weight(0.85f)
+                    )
+                }
+                AntibioticsTab(
+                    searchQuery = searchAbxQuery,
+                    onSearchQueryChange = onSearchAbxQueryChange,
+                    subMode = activeMode,
+                    onOpenRulesWithQuery = onOpenRulesWithQuery,
+                    doseCalcState = doseCalcState
+                )
+            }
         }
-        2 -> when (obsSubMode) {
-            ObsTabSubMode.ORDER_1201 -> Dispensary1201Tab(
-                searchQuery = search1201Query,
-                onSearchQueryChange = onSearch1201QueryChange,
-                expandedKey = expanded1201Key,
-                onExpandedKeyChange = onExpanded1201KeyChange,
-                onFilteredCountChange = onCount1201Change,
-                onNavigateTo1657 = onNavigateTo1657
-            )
-            ObsTabSubMode.DISPENSARY_173 -> Dispensary173Screen(state = dispensary173State)
-            ObsTabSubMode.ONCO_389 -> Onco389Screen(
-                searchQuery = searchOncoQuery,
-                onSearchQueryChange = onSearchOncoQueryChange
-            )
-        }
-        3 -> AntibioticsTab(
+        AppSection.DOSE_CALC -> AntibioticsTab(
             searchQuery = searchAbxQuery,
             onSearchQueryChange = onSearchAbxQueryChange,
-            subMode = abxSubMode,
+            subMode = AbxSubMode.DOSES,
             onOpenRulesWithQuery = onOpenRulesWithQuery,
             doseCalcState = doseCalcState
         )
-        else -> VteAnticoagulantsTab(
-            subMode = vteSubMode,
+        AppSection.VTE_SCALES -> VteAnticoagulantsTab(
+            subMode = VteSubMode.SCALES,
             vteState = vteUiState,
             doseCalcState = doseCalcState,
             onOpenHasBled = onOpenHasBled
         )
+        AppSection.VTE_ANTICOAG -> {
+            val activeMode = if (vteAnticoagMode == VteSubMode.SCALES) VteSubMode.DOSES else vteAnticoagMode
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ModulePillToggle(
+                        text = "Дозы НМГ / ПОАК",
+                        selected = activeMode == VteSubMode.DOSES,
+                        onClick = { onVteAnticoagModeChange(VteSubMode.DOSES) },
+                        cardScale = cardScale,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ModulePillToggle(
+                        text = "Отмена и мост",
+                        selected = activeMode == VteSubMode.PERIOP,
+                        onClick = { onVteAnticoagModeChange(VteSubMode.PERIOP) },
+                        cardScale = cardScale,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                VteAnticoagulantsTab(
+                    subMode = activeMode,
+                    vteState = vteUiState,
+                    doseCalcState = doseCalcState,
+                    onOpenHasBled = onOpenHasBled
+                )
+            }
+        }
     }
 }
 

@@ -198,10 +198,22 @@ class CalcumedCoreLogicTest {
 
     @Test
     fun appUpdater_versionComparisonWorks() {
+        assertTrue(AppUpdater.isNewerVersion("2.0", "1.7.1"))
         assertTrue(AppUpdater.isNewerVersion("1.8", "1.7"))
         assertTrue(AppUpdater.isNewerVersion("v1.7.1", "1.7"))
         assertFalse(AppUpdater.isNewerVersion("1.7", "1.7"))
         assertFalse(AppUpdater.isNewerVersion("1.6", "1.7"))
+    }
+
+    @Test
+    fun appUpdater_managedForceUpdateTagsWork() {
+        assertTrue(AppUpdater.isMandatoryRelease("[FORCE]\nКритическое обновление приказов", "2.0"))
+        assertTrue(AppUpdater.isMandatoryRelease("MIN_VERSION: 2.1\nВажное обновление", "2.0"))
+        assertFalse(AppUpdater.isMandatoryRelease("MIN_VERSION: 2.0\nВажное обновление", "2.0"))
+        assertFalse(AppUpdater.isMandatoryRelease("Обычное обновление интерфейса", "2.0"))
+
+        val cleaned = AppUpdater.stripControlTags("[FORCE]\nMIN_VERSION: 2.1\n• Обновлена база № 1201")
+        assertEquals("• Обновлена база № 1201", cleaned)
     }
 
     @Test
