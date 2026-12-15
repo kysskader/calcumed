@@ -454,7 +454,164 @@ def clean_protocol_text(text: str) -> str:
     cleaned = _sanitize_markdown_tables(cleaned)
     # Collapse 3+ consecutive blank lines into 2
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+    cleaned = _format_protocol_prose(cleaned)
     return cleaned
+
+
+_RE_NUM_POINT_START = re.compile(r"^\d{1,3}\.(?:\d{1,2}\.)?\s+")
+_RE_BULLET_START = re.compile(r"^(?:[•▪●–—\-*]|[а-яa-z]\))\s+")
+_RE_HEADING_LINE = re.compile(
+    r"^(?:ГЛАВА\s+\d+|Глава\s+\d+|РАЗДЕЛ\s+\d+|Раздел\s+\d+|Приложение(?:\s+\d+)?|Таблица\s+\d+|Алгоритм\s+\d+|Примечани[ея]\b|УТВЕРЖДЕНО\b|ПОСТАНОВЛЕНИЕ\b|ПРИКАЗ\b)",
+    re.I,
+)
+
+
+def _format_protocol_prose(text: str) -> str:
+    """Reflow artificial PDF line wraps, separate numbered points with blank lines,
+    and format colon-introduced semicolon lists as clean bullet items — while
+    strictly preserving Markdown tables, [IMG]/[STEP]/[ARROW] directives, and headings.
+    """
+    if not text:
+        return text
+    lines = text.splitlines()
+    out = []
+    i = 0
+    n = len(lines)
+
+    while i < n:
+        ln = lines[i]
+        s = ln.strip()
+
+        # Pass through blank lines, Markdown tables, diagrams, flowchart steps, and dividers untouched
+        if not s:
+            if out and out[-1] != "":
+                out.append("")
+            i += 1
+            continue
+
+        if _is_md_table_line(s) or s.startswith(("[IMG]", "[STEP]", "[ARROW]", "___")):
+            out.append(s)
+            i += 1
+            continue
+
+        # Collect a contiguous prose block (until blank line, table, or special directive)
+        block = []
+        while i < n:
+            cur = lines[i].strip()
+            if not cur or _is_md_table_line(cur) or cur.startswith(("[IMG]", "[STEP]", "[ARROW]", "___")):
+                break
+            block.append(cur)
+            i += 1
+
+        # Step 1: Join artificial PDF line wraps inside this prose block
+        merged_lines = []
+        in_colon_list = False
+        for b_ln in block:
+            is_new_struct = (
+                bool(_RE_NUM_POINT_START.match(b_ln))
+                or bool(_RE_BULLET_START.match(b_ln))
+                or bool(_RE_HEADING_LINE.match(b_ln))
+            )
+            if not merged_lines:
+                merged_lines.append(b_ln)
+                in_colon_list = b_ln.endswith(":")
+                continue
+
+            prev = merged_lines[-1]
+            prev_is_heading = bool(_RE_HEADING_LINE.match(prev)) and len(prev) < 120
+            prev_ends_colon = prev.endswith(":")
+            prev_ends_semi = prev.endswith(";")
+            prev_ends_period = prev.endswith((".", "!", "?")) and not re.search(
+                r"(?:^|\s)(?:г|гг|др|т\.д|т\.п|см|им|ст|мл|мг|мкг|кг|сут|мин|ч|табл|капс|п|пп|рис|утв|ред|доп|в/в|в/м)\.$",
+                prev,
+                re.I,
+            )
+
+            if is_new_struct or prev_is_heading or prev_ends_colon or prev_ends_semi:
+                merged_lines.append(b_ln)
+                if prev_ends_colon:
+                    in_colon_list = True
+                elif is_new_struct and _RE_NUM_POINT_START.match(b_ln):
+                    in_colon_list = b_ln.endswith(":")
+                elif prev_ends_period and not prev_ends_semi:
+                    in_colon_list = False
+            elif prev_ends_period and b_ln[0].isupper() and len(prev) > 95:
+                # Likely a new paragraph starting after a full sentence
+                merged_lines.append(b_ln)
+                if b_ln.endswith(":"):
+                    in_colon_list = True
+            else:
+                # Reflow artificial PDF line break
+                if prev.endswith("-") and not prev.endswith(" -"):
+                    merged_lines[-1] = prev + b_ln
+                else:
+                    merged_lines[-1] = prev + " " + b_ln
+                if merged_lines[-1].endswith(":"):
+                    in_colon_list = True
+
+        # Step 2: Expand inline semicolon lists after ':' and add clean bullets & spacing around numbered points
+        in_list = False
+        for m_ln in merged_lines:
+            # Handle inline list: "Показания включают: пункт 1; пункт 2; пункт 3."
+            if ":" in m_ln and m_ln.count(";") >= 2 and not _RE_HEADING_LINE.match(m_ln):
+                c_pos = m_ln.find(":")
+                head = m_ln[:c_pos + 1].strip()
+                tail = m_ln[c_pos + 1:].strip()
+                items = [it.strip() for it in tail.split(";") if it.strip()]
+                if len(items) >= 2 and len(head) <= 220:
+                    if _RE_NUM_POINT_START.match(head) and out and out[-1] != "":
+                        out.append("")
+                    out.append(head)
+                    for idx_it, it in enumerate(items):
+                        suffix = ";" if idx_it < len(items) - 1 else ""
+                        if not _RE_BULLET_START.match(it) and not _RE_NUM_POINT_START.match(it):
+                            out.append(f"• {it}{suffix}")
+                        else:
+                            out.append(f"{it}{suffix}")
+                    in_list = False
+                    continue
+
+            if _RE_NUM_POINT_START.match(m_ln):
+                if out and out[-1] != "":
+                    out.append("")
+                out.append(m_ln)
+                in_list = m_ln.endswith(":")
+            elif _RE_HEADING_LINE.match(m_ln):
+                if out and out[-1] != "":
+                    out.append("")
+                out.append(m_ln)
+                in_list = False
+            elif m_ln.endswith(":"):
+                if out and out[-1] != "":
+                    out.append("")
+                out.append(m_ln)
+                in_list = True
+            elif in_list:
+                if _RE_BULLET_START.match(m_ln):
+                    out.append(m_ln)
+                elif m_ln.endswith(";") or (m_ln[0].islower() and len(m_ln) <= 320):
+                    out.append(f"• {m_ln}")
+                else:
+                    # Closing item of list (ends with '.') or new sentence
+                    if m_ln[0].islower():
+                        out.append(f"• {m_ln}")
+                        in_list = False
+                    else:
+                        if out and out[-1] != "":
+                            out.append("")
+                        out.append(m_ln)
+                        in_list = False
+                if m_ln.endswith(".") and not m_ln.endswith(";"):
+                    in_list = False
+            else:
+                out.append(m_ln)
+
+        if out and out[-1] != "":
+            out.append("")
+
+    res = "\n".join(out)
+    res = re.sub(r"\n{3,}", "\n\n", res).strip()
+    return res
 
 # Known medical acronyms to keep uppercase when converting ALL-CAPS chapter headings to readable sentence case
 _KEEP_UPPER_WORDS = {
@@ -462,9 +619,13 @@ _KEEP_UPPER_WORDS = {
     "ОСН", "ТЭЛА", "ТГВ", "ВТЭО", "ХОБЛ", "БА", "ОРВИ", "ОРЗ", "ОРДС", "ЗНО", "СД", "СДС", "НИФ",
     "ЧКВ", "АКШ", "УЗИ", "КТ", "МРТ", "ЭКГ", "ЭЭГ", "ЭХОКГ", "ПЦР", "ИФА", "ОАК", "ОАМ", "БАК",
     "ДНК", "РНК", "ВРТ", "ИППП", "БСК", "ЦНС", "ЖКТ", "ЧМТ", "ОНМК", "ТИА", "ДЦП", "ВПС", "ФП",
-    "НМГ", "НФГ", "ПОАК", "НПВП", "ГКС", "АБ", "ЛС", "МНН", "ПСА", "ВПЧ", "ПАП", "ГЭРБ", "НЯК",
+    "НМГ", "НФГ", "ПОАК", "НПВП", "ГКС", "АБ", "ЛС", "ЛП", "МНН", "ПСА", "ВПЧ", "ПАП", "ГЭРБ", "НЯК",
     "СРК", "ВЗК", "СКВ", "АФС", "РА", "ДГПЖ", "ИМП", "ТБ", "МЛУ", "ШЛУ", "КП", "ВН", "ВКК", "МРЭК",
     "РНПЦ", "ГУ", "УЗ", "ГУО", "БГМУ", "КРБС", "АКМП", "ГКМП", "ДКМП", "ЛАГ", "ИБЛ", "ИЛФ",
+    "ПРК", "ПР", "ЭКО", "ИКСИ", "АД", "ГБП", "ГБН", "ГРБН", "НСГ", "СМП", "ИВЛ", "ОЗ", "КОС",
+    "ЧСС", "ЧДД", "ОЦК", "ДВС", "КТГ", "ПИТ", "ОРИТ", "ИМТ", "СКФ", "СОЭ", "СРБ", "АЛТ", "АСТ",
+    "МНО", "АЧТВ", "ФНО", "РФ", "АНЦА", "ЖТ", "ФЖ", "СВТ", "СССУ", "ХВН", "ПТФС", "ЗПА", "ОКИ",
+    "ВБИ", "ВАП", "ДКА", "ТТГ", "ХГЧ", "ФСГ", "ЛГ", "АФП", "ПМСП", "ЦРБ", "ИТТ", "СЗП", "ОАЭ", "КСВП",
     "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "COVID-19", "SARS-CoV-2", "BI-RADS", "TNM",
 }
 
@@ -488,8 +649,17 @@ def format_readable_title(title: str) -> str:
             elif idx > 0 and res[-1].endswith("."):
                 res.append(w.capitalize())
             else:
-                res.append(w.lower())
+                # Preserve parenthesized single-letter antigen/group codes like РЕЗУС(D) -> резус(D)
+                w_low = re.sub(r"\(([A-Za-zА-Яа-я])\)", lambda m: f"({m.group(1).upper()})", w.lower())
+                res.append(w_low)
         t = " ".join(res)
+    else:
+        # Even for mixed-case titles, restore uppercase on known medical acronyms
+        def _fix_acr(m):
+            w = m.group(0)
+            return w.upper() if w.upper() in _KEEP_UPPER_WORDS else w
+        t = re.sub(r"\b[а-яёa-z]{2,6}\b", _fix_acr, t)
+        t = re.sub(r"резус\(([a-z])\)", lambda m: f"резус({m.group(1).upper()})", t, flags=re.I)
     return t
 
 # Specificity & title-based primary specialty classifier (ensures urology, ENT, orthopedics, oncology etc. are never buried in Surgery)
@@ -545,7 +715,16 @@ _SPECIALTY_TITLE_RULES = [
     (r"вич-инфекц|инфекционн|гепатит\s+[bc]|маляр|корь|коклюш|грипп|коронавирус|covid", "Инфекционные заболевания"),
 ]
 
+_PEDIATRIC_RECLASSIFY_IDS = {
+    "mz_febfe40579f3",  # Лучевая диагностика заболеваний головного мозга у детей
+    "mz_a5151d37a700",  # Фенилкетонурия
+    "mz_799fb4a046cf",  # Профилактика геморрагической болезни у новорожденных детей
+    "mz_a9d5f82ef14c",  # Оказание медицинской помощи в неонатологии
+}
+
 def resolve_primary_category(doc) -> str:
+    if doc.get("id") in _PEDIATRIC_RECLASSIFY_IDS:
+        return "Педиатрия"
     title = (doc.get("title") or "").lower().replace("ё", "е")
     cats = list(doc.get("categories") or [])
 
@@ -583,8 +762,124 @@ _SUBCHAPTER_PATTERNS = [
     (re.compile(r"^(?:\d{1,3}\.\s+)?(Медицинск\w+\s+профилактик\w+|Диспансерн\w+\s+наблюдени\w+|Медицинск\w+\s+наблюдени\w+|Медицинск\w+\s+реабилитац\w+)\b", re.I), "Наблюдение и профилактика", 6),
 ]
 
+def _extract_appendix_subtitle(content: str) -> str:
+    """Extract clean human-readable title of an Appendix after boilerplate 'к клиническому протоколу «...»'."""
+    if not content:
+        return ""
+    lines = [l.strip() for l in content.splitlines()]
+    # Skip boilerplate header lines: 'к клиническому протоколу «...»', 'к Постановлению...', 'УТВЕРЖДЕНО'
+    i = 0
+    n = len(lines)
+    in_boilerplate = False
+    while i < n and i < 18:
+        s = lines[i]
+        if not s:
+            if in_boilerplate:
+                in_boilerplate = False
+            i += 1
+            continue
+        low = s.lower()
+        if low.startswith(("к клиническому протоколу", "к постановлению", "к приказу", "приложение", "утверждено", "форма")):
+            in_boilerplate = True
+            i += 1
+            continue
+        if in_boilerplate:
+            # Continue skipping quoted protocol title lines belonging to 'к клиническому протоколу «...»'
+            i += 1
+            if "»" in s or '"' in s:
+                in_boilerplate = False
+            continue
+        break
+
+    # Now look at the first meaningful title line(s)
+    title_parts = []
+    while i < n and len(title_parts) < 2:
+        s = lines[i]
+        if not s:
+            if title_parts:
+                break
+            i += 1
+            continue
+        if _is_md_table_line(s) or s.startswith(("[IMG]", "[STEP]", "___", "•")):
+            break
+        if _RE_NUM_POINT_START.match(s):
+            break
+        if re.fullmatch(r"Таблица\s+\d+\.?", s, re.I):
+            # If the appendix immediately starts with 'Таблица 1', peek at the table's caption right below it
+            i += 1
+            continue
+        if len(s) > 165 or s.endswith(";"):
+            break
+        title_parts.append(s)
+        i += 1
+        if len(" ".join(title_parts)) >= 45:
+            break
+
+    sub = re.sub(r"\s+", " ", " ".join(title_parts)).strip(" .:—–-")
+    if len(sub) < 6 or sub.lower().startswith(("примечан", "1.", "№")):
+        return ""
+    if len(sub) > 105:
+        sub = sub[:102].rsplit(" ", 1)[0].rstrip(" ,;:-") + "…"
+    return format_readable_title(sub)
+
+
+def _resplit_hidden_chapters(sections):
+    """Fix any broken bare 'глава' section titles and split unsplit 'ГЛАВА N ...' headers left inside section bodies."""
+    repaired = []
+    re_ch_line = re.compile(r"^((?:ГЛАВА|Глава)\s+\d+\b[^\n]{0,210})$")
+    for sec in sections:
+        title = (sec.get("title") or "").strip()
+        content = (sec.get("content") or "").strip()
+        # If a broken bare 'глава' section exists, merge it back into previous section so re-split recovers it cleanly
+        if re.fullmatch(r"глава\.?", title, re.I) and repaired:
+            repaired[-1]["content"] = (repaired[-1]["content"] + "\n\n" + content).strip()
+            continue
+        repaired.append({"order": len(repaired), "level": sec.get("level", 1), "title": title, "content": content})
+
+    final_secs = []
+    for sec in repaired:
+        lines = sec["content"].splitlines()
+        hits = []
+        for idx, ln in enumerate(lines):
+            s = ln.strip()
+            if not s or _is_md_table_line(s):
+                continue
+            if re_ch_line.match(s) and not s.endswith((",", ";")):
+                # Grab optional continuation title line if ALL-CAPS or short heading
+                t_parts = [s]
+                skip_until = idx + 1
+                is_bare = bool(re.fullmatch(r"ГЛАВА\s+\d+\.?", s, re.I))
+                for k in range(idx + 1, min(idx + 4, len(lines))):
+                    nxt = lines[k].strip()
+                    if not nxt:
+                        continue
+                    if _is_md_table_line(nxt) or _RE_NUM_POINT_START.match(nxt) or len(nxt) > 160:
+                        break
+                    if (nxt == nxt.upper() and any(ch.isalpha() for ch in nxt)) or (is_bare and len(t_parts) == 1):
+                        t_parts.append(nxt)
+                        skip_until = k + 1
+                    else:
+                        break
+                hits.append((idx, skip_until, " ".join(t_parts)))
+
+        if not hits:
+            final_secs.append(sec)
+            continue
+
+        pre = "\n".join(lines[:hits[0][0]]).strip()
+        if pre:
+            final_secs.append({"order": len(final_secs), "level": 1, "title": sec["title"], "content": pre})
+        for h_i, (s_i, body_i, lbl) in enumerate(hits):
+            e_i = hits[h_i + 1][0] if h_i + 1 < len(hits) else len(lines)
+            chunk = "\n".join(lines[body_i:e_i]).strip()
+            if chunk:
+                final_secs.append({"order": len(final_secs), "level": 1, "title": lbl, "content": chunk})
+    return final_secs
+
+
 def build_hierarchical_sections(cleaned_sections):
-    """Build clean flat TOC (level=1 chapters & appendices only — no auto-generated sub-chapters)."""
+    """Build clean flat TOC (level=1 chapters & appendices with descriptive titles — no auto-generated sub-chapters)."""
+    cleaned_sections = _resplit_hidden_chapters(cleaned_sections)
     # Merge tiny dangling L1 stub sections (<120 chars) into the prev section so TOC has no broken links
     merged_l1 = []
     i = 0
@@ -601,9 +896,24 @@ def build_hierarchical_sections(cleaned_sections):
 
     result = []
     for sec in merged_l1:
-        title = format_readable_title(sec["title"])
+        raw_title = format_readable_title(sec["title"])
+        base_title = raw_title
+        title = raw_title
         content = sec["content"]
         t_low = title.lower()
+
+        # Enrich bare 'Приложение' / 'Приложение N' (or noisy 'Приложение N к клиническому протоколу...') with actual title
+        m_app = re.match(r"^(Приложение(?:\s+\d+)?)\b(.*)$", title, re.I)
+        if m_app:
+            app_prefix = m_app.group(1).strip()
+            app_rest = m_app.group(2).strip()
+            base_title = app_prefix
+            if not app_rest or app_rest.lower().startswith(("к клиническому", "к постановлению", "к приказу")):
+                sub = _extract_appendix_subtitle(content)
+                if sub:
+                    title = f"{app_prefix}. {sub}"
+                else:
+                    title = app_prefix
 
         # Add helpful note for graphic-only diagram/algorithm appendices that had no text layer in the PDF
         if t_low.startswith("приложение") and 20 <= len(content) <= 260 and re.search(r"алгоритм|схем[аы]|рисунок|график", content, re.I):
@@ -620,15 +930,15 @@ def build_hierarchical_sections(cleaned_sections):
             if len(alg_hits) >= 3:
                 intro = "\n".join(alg_lines[:alg_hits[0][0]]).strip()
                 if intro:
-                    result.append({"order": len(result), "level": 1, "title": title, "content": intro})
+                    result.append({"order": len(result), "level": 1, "title": title, "_base_title": base_title, "content": intro})
                 for h_i, (s_idx, a_lbl) in enumerate(alg_hits):
                     e_idx = alg_hits[h_i + 1][0] if h_i + 1 < len(alg_hits) else len(alg_lines)
                     chunk = "\n".join(alg_lines[s_idx + 1:e_idx]).strip()
                     if chunk:
-                        result.append({"order": len(result), "level": 1, "title": a_lbl, "content": chunk})
+                        result.append({"order": len(result), "level": 1, "title": a_lbl, "_base_title": a_lbl, "content": chunk})
                 continue
 
-        result.append({"order": len(result), "level": 1, "title": title, "content": content})
+        result.append({"order": len(result), "level": 1, "title": title, "_base_title": base_title, "content": content})
     return result
 
 def _norm_heading(s: str) -> str:
@@ -694,7 +1004,7 @@ def split_ocr_text_into_sections(raw_text: str):
         s = line.strip()
         if s.startswith("|"):
             continue
-        if re.match(r"^(ГЛАВА(?:\s+\d+)?|ПРИЛОЖЕНИЕ(?:\s+\d+)?)\b", s, re.I) and len(s) <= 95:
+        if re.match(r"^(?:(?:ГЛАВА|Глава)\s+\d+|(?:ПРИЛОЖЕНИЕ|Приложение)(?:\s+\d+)?)\b", s) and len(s) <= 220 and not s.endswith((",", ";")):
             # Build chapter title from this line + up to 2 heading lines (uppercase OR short title lines before numbered point)
             title_parts = [s]
             is_bare_chapter = bool(re.fullmatch(r"ГЛАВА\s+\d+\.?", s, re.I))
@@ -702,7 +1012,7 @@ def split_ocr_text_into_sections(raw_text: str):
                 nxt = lines[k].strip()
                 if not nxt:
                     continue
-                if nxt.startswith("|") or re.match(r"^\d+[\.\)]\s", nxt) or len(nxt) > 110:
+                if nxt.startswith("|") or re.match(r"^\d+[\.\)]\s", nxt) or len(nxt) > 160:
                     break
                 if nxt == nxt.upper() and any(ch.isalpha() for ch in nxt):
                     title_parts.append(nxt)
@@ -1130,13 +1440,16 @@ def build_database():
                     sec["content"] = img_lines
             else:
                 g_key = f"{pid}::{sec['title'].lower()}"
-                if g_key in app_img_map:
-                    imgs = app_img_map[g_key]
+                g_key_base = f"{pid}::{sec.get('_base_title', sec['title']).lower()}"
+                matched_app = app_img_map.get(g_key) or app_img_map.get(g_key_base)
+                matched_sec = sec_img_map.get(g_key) or sec_img_map.get(g_key_base)
+                if matched_app:
+                    imgs = matched_app
                     img_lines = "\n".join(f"[IMG] {fn}" for fn in imgs)
                     base_ct = re.sub(r"\n*Примечание:\s*графическая схема-алгоритм[^\n]*", "", sec["content"]).strip()
                     sec["content"] = (base_ct + "\n\n" + img_lines).strip() if base_ct else img_lines
-                elif g_key in sec_img_map:
-                    imgs = sec_img_map[g_key]
+                elif matched_sec:
+                    imgs = matched_sec
                     img_lines = "\n".join(f"[IMG] {fn}" for fn in imgs)
                     sec["content"] = (sec["content"].rstrip() + "\n\n" + img_lines).strip() if sec["content"].strip() else img_lines
 
@@ -1230,7 +1543,7 @@ def build_database():
     """)
 
     meta = {
-        "schema_version": "13",
+        "schema_version": "14",
         "built_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "protocol_count": str(len(docs)),
         "section_count": str(total_sections),
