@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -170,7 +171,7 @@ fun VnMainScreen() {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val pinnedSections = AppSettings.pinnedSections.toList()
-    var currentSection by remember { mutableStateOf(AppSettings.startSection) }
+    var currentSection by rememberSaveable { mutableStateOf(AppSettings.startSection) }
     val panelProgress = remember { Animatable(0f) }
     val isPanelExpanded = panelProgress.value > 0.1f
     val animDuration = if (AppSettings.animationMode == AnimationMode.OFF) 0 else 240
@@ -203,12 +204,16 @@ fun VnMainScreen() {
     val vteUiState = remember { VteUiState() }
     val clinicalProtocolsState = remember { ClinicalProtocolsUiState() }
 
+    var remoteBlockState by remember {
+        mutableStateOf(AppUpdater.getCachedRemoteBlock(context, APP_VERSION_NAME))
+    }
     var startupUpdateAvailable by remember {
         mutableStateOf(AppUpdater.getCachedMandatoryUpdate(context, APP_VERSION_NAME, APP_CHANNEL_URL))
     }
     var isRecheckingMandatoryUpdate by remember { mutableStateOf(false) }
 
     val runUpdateCheck: suspend () -> Unit = {
+        remoteBlockState = AppUpdater.checkAppControl(context = context, currentVersion = APP_VERSION_NAME)
         when (val check = AppUpdater.checkForUpdates(currentVersion = APP_VERSION_NAME, telegramUrl = APP_CHANNEL_URL)) {
             is UpdateCheckResult.UpdateAvailable -> {
                 if (check.isMandatory) {
@@ -224,6 +229,10 @@ fun VnMainScreen() {
             }
             is UpdateCheckResult.Error -> Unit
         }
+    }
+
+    LaunchedEffect(currentSection) {
+        AppAnalytics.logSectionOpened(currentSection, APP_VERSION_NAME)
     }
 
     LaunchedEffect(AppSettings.hasChosenWorkProfile) {
@@ -274,6 +283,90 @@ fun VnMainScreen() {
 
     BackHandler(enabled = showAboutPage || isPanelExpanded || drawerState.isOpen || hasSmartBackAction) {
         handleSmartBack()
+    }
+
+    if (remoteBlockState != null) {
+        val blockInfo = remoteBlockState!!
+        BackHandler(enabled = true) { }
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding()
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                    shadowElevation = 4.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(26.dp)
+                            )
+                            Text(
+                                text = blockInfo.title,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Text(
+                            text = blockInfo.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Установленная версия: $APP_VERSION_NAME",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(
+                            onClick = { AppUpdater.openTelegramChannel(context, blockInfo.actionUrl) },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(blockInfo.actionLabel, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            enabled = !isRecheckingMandatoryUpdate,
+                            onClick = {
+                                scope.launch {
+                                    isRecheckingMandatoryUpdate = true
+                                    runUpdateCheck()
+                                    isRecheckingMandatoryUpdate = false
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (isRecheckingMandatoryUpdate) "Проверка..." else "Проверить снова")
+                        }
+                    }
+                }
+            }
+        }
+        return
     }
 
     if (startupUpdateAvailable?.isMandatory == true) {

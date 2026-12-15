@@ -1,0 +1,8 @@
+{
+  "blocked": false,
+  "min_supported_version": "1.0",
+  "block_title": "Доступ к этой версии приостановлен",
+  "block_message": "Вышла новая версия КалькуМед. Пожалуйста, обновите приложение, чтобы продолжить работу.",
+  "action_url": "https://t.me/+NG-bxFoIJYA2MjVi",
+  "action_label": "Перейти в Telegram"
+}

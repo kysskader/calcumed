@@ -12,6 +12,15 @@ import java.net.URL
 
 const val DEFAULT_APP_TELEGRAM_URL = "https://t.me/+NG-bxFoIJYA2MjVi"
 const val GITHUB_LATEST_RELEASE_API_URL = "https://api.github.com/repos/kysskader/calcumed/releases/latest"
+const val GITHUB_APP_CONTROL_URL = "https://raw.githubusercontent.com/kysskader/calcumed/main/app-control.json"
+
+data class RemoteBlockState(
+    val title: String,
+    val message: String,
+    val actionUrl: String,
+    val actionLabel: String,
+    val minSupportedVersion: String = ""
+)
 
 sealed class UpdateCheckResult {
     data class UpdateAvailable(
@@ -32,6 +41,13 @@ object AppUpdater {
     private const val KEY_FORCED_VERSION = "forced_update_latest_version"
     private const val KEY_FORCED_NAME = "forced_update_release_name"
     private const val KEY_FORCED_NOTES = "forced_update_release_notes"
+
+    private const val KEY_BLOCK_ACTIVE = "remote_block_active"
+    private const val KEY_BLOCK_TITLE = "remote_block_title"
+    private const val KEY_BLOCK_MESSAGE = "remote_block_message"
+    private const val KEY_BLOCK_URL = "remote_block_url"
+    private const val KEY_BLOCK_LABEL = "remote_block_label"
+    private const val KEY_BLOCK_MIN_VER = "remote_block_min_ver"
 
     private val forceTagRegex = Regex("""\[FORCE\]""", RegexOption.IGNORE_CASE)
     private val minVersionRegex = Regex("""MIN_VERSION\s*[:=]\s*v?(\d+(?:\.\d+)*)""", RegexOption.IGNORE_CASE)
@@ -180,7 +196,99 @@ object AppUpdater {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { context.startActivity(intent) }.onFailure {
-            Toast.makeText(context, "Не удалось открыть Telegram", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Не удалось открыть ссылку", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun saveRemoteBlock(context: Context, block: RemoteBlockState) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_BLOCK_ACTIVE, true)
+            .putString(KEY_BLOCK_TITLE, block.title)
+            .putString(KEY_BLOCK_MESSAGE, block.message)
+            .putString(KEY_BLOCK_URL, block.actionUrl)
+            .putString(KEY_BLOCK_LABEL, block.actionLabel)
+            .putString(KEY_BLOCK_MIN_VER, block.minSupportedVersion)
+            .apply()
+    }
+
+    fun clearRemoteBlock(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_BLOCK_ACTIVE)
+            .remove(KEY_BLOCK_TITLE)
+            .remove(KEY_BLOCK_MESSAGE)
+            .remove(KEY_BLOCK_URL)
+            .remove(KEY_BLOCK_LABEL)
+            .remove(KEY_BLOCK_MIN_VER)
+            .apply()
+    }
+
+    fun getCachedRemoteBlock(context: Context, currentVersion: String): RemoteBlockState? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_BLOCK_ACTIVE, false)) return null
+        val minVer = prefs.getString(KEY_BLOCK_MIN_VER, "").orEmpty().trim()
+        if (minVer.isNotBlank() && !isNewerVersion(minVer, currentVersion)) {
+            clearRemoteBlock(context)
+            return null
+        }
+        return RemoteBlockState(
+            title = prefs.getString(KEY_BLOCK_TITLE, "Доступ к этой версии приостановлен").orEmpty(),
+            message = prefs.getString(KEY_BLOCK_MESSAGE, "Пожалуйста, обновите приложение.").orEmpty(),
+            actionUrl = prefs.getString(KEY_BLOCK_URL, DEFAULT_APP_TELEGRAM_URL).orEmpty().ifBlank { DEFAULT_APP_TELEGRAM_URL },
+            actionLabel = prefs.getString(KEY_BLOCK_LABEL, "Перейти в Telegram").orEmpty().ifBlank { "Перейти в Telegram" },
+            minSupportedVersion = minVer
+        )
+    }
+
+    suspend fun checkAppControl(
+        context: Context,
+        currentVersion: String,
+        controlUrl: String = GITHUB_APP_CONTROL_URL
+    ): RemoteBlockState? = withContext(Dispatchers.IO) {
+        runCatching {
+            val connection = (URL(controlUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 6000
+                readTimeout = 6000
+                useCaches = false
+                setRequestProperty("Cache-Control", "no-cache")
+                setRequestProperty("User-Agent", "Calcumed-Android/$currentVersion")
+            }
+            try {
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    return@withContext getCachedRemoteBlock(context, currentVersion)
+                }
+                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONObject(body)
+                val globallyBlocked = json.optBoolean("blocked", false)
+                val minSupported = json.optString("min_supported_version", "").trim()
+                val blockedByVersion = minSupported.isNotBlank() && isNewerVersion(minSupported, currentVersion)
+
+                if (globallyBlocked || blockedByVersion) {
+                    val state = RemoteBlockState(
+                        title = json.optString("block_title", "Доступ к этой версии приостановлен").trim()
+                            .ifBlank { "Доступ к этой версии приостановлен" },
+                        message = json.optString("block_message", "Вышла новая версия КалькуМед. Пожалуйста, обновите приложение.").trim()
+                            .ifBlank { "Вышла новая версия КалькуМед. Пожалуйста, обновите приложение." },
+                        actionUrl = json.optString("action_url", DEFAULT_APP_TELEGRAM_URL).trim()
+                            .ifBlank { DEFAULT_APP_TELEGRAM_URL },
+                        actionLabel = json.optString("action_label", "Перейти в Telegram").trim()
+                            .ifBlank { "Перейти в Telegram" },
+                        minSupportedVersion = if (globallyBlocked) "" else minSupported
+                    )
+                    saveRemoteBlock(context, state)
+                    state
+                } else {
+                    clearRemoteBlock(context)
+                    null
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }.getOrElse {
+            getCachedRemoteBlock(context, currentVersion)
         }
     }
 }
