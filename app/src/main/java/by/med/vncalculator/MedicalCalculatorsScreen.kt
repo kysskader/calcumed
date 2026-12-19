@@ -147,7 +147,7 @@ fun MedicalCalculatorsHubScreen(
 
     if (state.showVteScales) {
         Column(modifier = Modifier.fillMaxSize()) {
-            HubBackBar(title = "Шкалы ВТЭО и риски", onBack = { state.showVteScales = false })
+            HubBackBar(title = vteState.selectedScale.title, onBack = { state.showVteScales = false })
             VteAnticoagulantsTab(
                 subMode = VteSubMode.SCALES,
                 vteState = vteState,
@@ -517,7 +517,6 @@ private fun MedicalCalculatorDetailScreen(
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
     val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
 
-    var showMethod by remember(calc.id) { mutableStateOf(false) }
     var showRef by remember(calc.id) { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -611,15 +610,13 @@ private fun MedicalCalculatorDetailScreen(
                                 }
                                 else -> {
                                     val unitSuffix = if (inp.unit.isNotBlank()) " (${inp.unit})" else ""
-                                    OutlinedTextField(
+                                    IosLabeledDecimalInputField(
+                                        label = "${inp.label}$unitSuffix",
                                         value = curVal,
                                         onValueChange = { raw ->
                                             inputMap[inp.key] = raw.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' || ch == '-' }
                                         },
-                                        label = { Text("${inp.label}$unitSuffix", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                        shape = RoundedCornerShape(12.dp),
+                                        cardScale = cardScale,
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 }
@@ -706,28 +703,16 @@ private fun MedicalCalculatorDetailScreen(
                 }
             }
 
-            if (calc.formulaText.isNotBlank()) {
-                item(key = "method") {
-                    CalcTintedRefCard("Методика расчёта", showMethod, { showMethod = !showMethod }, animMode, cardScale) {
-                        Text(
-                            formatClinicalText(calc.formulaText, primaryColor, mutedColor, errorColor, tertiaryColor),
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp * cardScale, lineHeight = 18.5.sp * cardScale),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
             if (calc.sourceProtocol.isNotBlank() || calc.referenceGuide.isNotBlank()) {
                 item(key = "ref") {
-                    CalcTintedRefCard("Справка и протокол", showRef, { showRef = !showRef }, animMode, cardScale) {
-                        if (calc.sourceProtocol.isNotBlank()) {
-                            Text(
-                                text = "Источник: ${calc.sourceProtocol}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp * cardScale),
-                                fontStyle = FontStyle.Italic,
-                                color = mutedColor
-                            )
-                        }
+                    CalcTintedRefCard(
+                        title = "Справка",
+                        expanded = showRef,
+                        onToggle = { showRef = !showRef },
+                        animMode = animMode,
+                        cardScale = cardScale,
+                        footerNote = if (calc.sourceProtocol.isNotBlank()) "Источник: ${calc.sourceProtocol}" else ""
+                    ) {
                         if (calc.referenceGuide.isNotBlank()) {
                             Text(
                                 text = formatClinicalText(calc.referenceGuide, primaryColor, mutedColor, errorColor, tertiaryColor),
@@ -749,6 +734,7 @@ private fun CalcTintedRefCard(
     onToggle: () -> Unit,
     animMode: AnimationMode,
     cardScale: Float,
+    footerNote: String = "",
     content: @Composable ColumnScope.() -> Unit
 ) {
     IosAccordionCard(
@@ -757,6 +743,7 @@ private fun CalcTintedRefCard(
         onToggle = onToggle,
         animMode = animMode,
         cardScale = cardScale,
+        footerNote = footerNote,
         content = content
     )
 }

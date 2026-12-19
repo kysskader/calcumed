@@ -683,14 +683,8 @@ private fun ExpandableDispensaryCard(
                 }
             }
 
-            if (animMode == AnimationMode.OFF) {
-                if (expanded) expandedContent()
-            } else {
-                AnimatedVisibility(
-                    visible = expanded,
-                    enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                    exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                ) { expandedContent() }
+            IosExpandableContent(visible = expanded, animMode = animMode) {
+                expandedContent()
             }
         }
         }

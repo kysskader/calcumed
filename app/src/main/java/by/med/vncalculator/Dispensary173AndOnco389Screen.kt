@@ -365,14 +365,8 @@ fun Dispensary173Screen(
                             }
                         }
 
-                        if (animMode == AnimationMode.OFF) {
-                            if (state.showForm2u) bodyBlock()
-                        } else {
-                            AnimatedVisibility(
-                                visible = state.showForm2u,
-                                enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                                exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                            ) { bodyBlock() }
+                        IosExpandableContent(visible = state.showForm2u, animMode = animMode) {
+                            bodyBlock()
                         }
                     }
                 }
@@ -390,6 +384,7 @@ enum class OncoSubMode(val title: String) {
 private fun OncoCleanAccordionCard(
     title: String,
     subtitle: String = "",
+    footerNote: String = "",
     expanded: Boolean,
     onToggle: () -> Unit,
     titleStyle: androidx.compose.ui.text.TextStyle,
@@ -400,6 +395,7 @@ private fun OncoCleanAccordionCard(
     IosAccordionCard(
         title = title,
         subtitle = subtitle,
+        footerNote = footerNote,
         expanded = expanded,
         onToggle = onToggle,
         animMode = animMode,
@@ -512,7 +508,8 @@ fun Onco389Screen(
                             var expanded by remember(hasSearch) { mutableStateOf(hasSearch) }
                             OncoCleanAccordionCard(
                                 title = "Диспансеризация: на что обращать внимание",
-                                subtitle = "Постановление МЗ РБ № 173 (Прил. 1) • возраст и кратность",
+                                subtitle = "Возраст и кратность обследований",
+                                footerNote = "Постановление МЗ РБ № 173 (Прил. 1)",
                                 expanded = expanded,
                                 onToggle = { expanded = !expanded },
                                 titleStyle = titleStyle,
@@ -536,7 +533,7 @@ fun Onco389Screen(
                     if (filteredPrograms.isNotEmpty()) {
                         item(key = "hdr_programs") {
                             Text(
-                                text = "Программы ранней диагностики (№ 389, № 572)",
+                                text = "Программы ранней диагностики",
                                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp * cardScale),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -547,7 +544,7 @@ fun Onco389Screen(
                             var expanded by remember(prog.id, hasSearch) { mutableStateOf(hasSearch) }
                             OncoCleanAccordionCard(
                                 title = prog.title,
-                                subtitle = prog.legalRef,
+                                footerNote = prog.legalRef,
                                 expanded = expanded,
                                 onToggle = { expanded = !expanded },
                                 titleStyle = titleStyle,
@@ -602,7 +599,7 @@ fun Onco389Screen(
                             var expanded by remember(rf.id, hasSearch) { mutableStateOf(hasSearch) }
                             OncoCleanAccordionCard(
                                 title = rf.localization,
-                                subtitle = rf.legalRef,
+                                footerNote = rf.legalRef,
                                 expanded = expanded,
                                 onToggle = { expanded = !expanded },
                                 titleStyle = titleStyle,
@@ -703,7 +700,8 @@ fun Onco389Screen(
                         var expanded by remember(dm.id, hasSearch) { mutableStateOf(hasSearch) }
                         OncoCleanAccordionCard(
                             title = dm.localization,
-                            subtitle = "${dm.icd10Codes.joinToString(", ")} • ${dm.legalRef}",
+                            subtitle = dm.icd10Codes.joinToString(", "),
+                            footerNote = dm.legalRef,
                             expanded = expanded,
                             onToggle = { expanded = !expanded },
                             titleStyle = titleStyle,

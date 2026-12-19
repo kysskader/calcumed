@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -26,6 +27,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -37,15 +40,114 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+@Composable
+fun IosExpandableContent(
+    visible: Boolean,
+    animMode: AnimationMode = AppSettings.animationMode,
+    content: @Composable () -> Unit
+) {
+    if (animMode == AnimationMode.OFF) {
+        if (visible) content()
+    } else {
+        AnimatedVisibility(
+            visible = visible,
+            enter = expandVertically(
+                animationSpec = tween(animMode.durationMs, easing = FastOutSlowInEasing),
+                expandFrom = Alignment.Top
+            ),
+            exit = shrinkVertically(
+                animationSpec = tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing),
+                shrinkTowards = Alignment.Top
+            )
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+fun IosLabeledDecimalInputField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String = "",
+    cardScale: Float = AppSettings.cardFontSize.cardTextScaleFactor,
+    modifier: Modifier = Modifier
+) {
+    var isFocused by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale),
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(
+                width = if (isFocused) 1.5.dp else 1.dp,
+                color = if (isFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            ),
+            modifier = Modifier.fillMaxWidth().height(44.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)
+            ) {
+                if (value.isEmpty() && placeholder.isNotEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp * cardScale),
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 15.sp * cardScale,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { isFocused = it.isFocused }
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun IosAccordionCard(
@@ -59,6 +161,7 @@ fun IosAccordionCard(
     accentColor: Color = MaterialTheme.colorScheme.primary,
     titleColor: Color = MaterialTheme.colorScheme.onSurface,
     trailingLabel: String? = null,
+    footerNote: String = "",
     compact: Boolean = AppSettings.compactCards,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -138,19 +241,27 @@ fun IosAccordionCard(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
                         )
                         content()
+                        if (footerNote.isNotBlank()) {
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                            Text(
+                                text = footerNote,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.sp * cardScale,
+                                    lineHeight = 15.sp * cardScale
+                                ),
+                                fontStyle = FontStyle.Italic,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 
-                if (animMode == AnimationMode.OFF) {
-                    if (expanded) bodyBlock()
-                } else {
-                    AnimatedVisibility(
-                        visible = expanded,
-                        enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                        exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                    ) {
-                        bodyBlock()
-                    }
+                IosExpandableContent(visible = expanded, animMode = animMode) {
+                    bodyBlock()
                 }
             }
         }
@@ -163,7 +274,9 @@ fun IosAccordionCardCustomHeader(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     animMode: AnimationMode = AppSettings.animationMode,
+    cardScale: Float = AppSettings.cardFontSize.cardTextScaleFactor,
     accentColor: Color = MaterialTheme.colorScheme.primary,
+    footerNote: String = "",
     compact: Boolean = AppSettings.compactCards,
     header: @Composable ColumnScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit
@@ -209,19 +322,27 @@ fun IosAccordionCardCustomHeader(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
                         )
                         content()
+                        if (footerNote.isNotBlank()) {
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                            Text(
+                                text = footerNote,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.sp * cardScale,
+                                    lineHeight = 15.sp * cardScale
+                                ),
+                                fontStyle = FontStyle.Italic,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 
-                if (animMode == AnimationMode.OFF) {
-                    if (expanded) bodyBlock()
-                } else {
-                    AnimatedVisibility(
-                        visible = expanded,
-                        enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                        exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                    ) {
-                        bodyBlock()
-                    }
+                IosExpandableContent(visible = expanded, animMode = animMode) {
+                    bodyBlock()
                 }
             }
         }
@@ -352,16 +473,8 @@ fun <T> IosInlineDropdownSelector(
                     }
                 }
 
-                if (animMode == AnimationMode.OFF) {
-                    if (expanded) listBlock()
-                } else {
-                    AnimatedVisibility(
-                        visible = expanded,
-                        enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                        exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                    ) {
-                        listBlock()
-                    }
+                IosExpandableContent(visible = expanded, animMode = animMode) {
+                    listBlock()
                 }
             }
         }

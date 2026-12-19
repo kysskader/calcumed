@@ -59,17 +59,7 @@ fun ExpandableSettingsBlock(
     animMode: AnimationMode,
     content: @Composable () -> Unit
 ) {
-    if (animMode == AnimationMode.OFF) {
-        if (visible) content()
-    } else {
-        AnimatedVisibility(
-            visible = visible,
-            enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-            exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-        ) {
-            content()
-        }
-    }
+    IosExpandableContent(visible = visible, animMode = animMode, content = content)
 }
 
 @Composable

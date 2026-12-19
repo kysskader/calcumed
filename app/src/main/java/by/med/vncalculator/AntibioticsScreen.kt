@@ -693,7 +693,8 @@ fun AntibioticsTab(
                     if (papMatches) {
                         item(key = "rules_pap") {
                             CollapsibleReferenceSection(
-                                title = "Памятка по антибиотикопрофилактике (Приказ МЗ РБ № 522)",
+                                title = "Памятка по антибиотикопрофилактике",
+                                footerNote = "Приказ МЗ РБ № 522",
                                 titleColor = MaterialTheme.colorScheme.primary,
                                 titleStyle = rulesTitleStyle,
                                 initiallyExpanded = hasSearch
@@ -763,7 +764,8 @@ fun AntibioticsTab(
                         item(key = "rules_ped") {
                             val generalRulesText = pCalc?.generalRulesPediatric.orEmpty()
                             CollapsibleReferenceSection(
-                                title = "Антибиотикопрофилактика у детей — справка (Приказ МЗ РБ № 522)",
+                                title = "Антибиотикопрофилактика у детей — справка",
+                                footerNote = "Приказ МЗ РБ № 522",
                                 titleColor = MaterialTheme.colorScheme.tertiary,
                                 titleStyle = rulesTitleStyle,
                                 initiallyExpanded = hasSearch
@@ -808,7 +810,8 @@ fun AntibioticsTab(
                                 searchQuery.contains("скф", ignoreCase = true)
                         item(key = "rules_renal") {
                             CollapsibleReferenceSection(
-                                title = "Функция почек, ХБП, альбуминурия и печень (№ 522, № 93, № 85)",
+                                title = "Функция почек, ХБП, альбуминурия и печень",
+                                footerNote = "Приказ МЗ РБ № 522; Постановления № 93, № 85",
                                 titleColor = MaterialTheme.colorScheme.primary,
                                 titleStyle = rulesTitleStyle,
                                 initiallyExpanded = expandRenalSection
@@ -867,7 +870,8 @@ fun AntibioticsTab(
                     if (stepDownMatches) {
                         item(key = "rules_stepdown") {
                             CollapsibleReferenceSection(
-                                title = "Ступенчатый переход и отмена АБТ (Приказ МЗ РБ № 522)",
+                                title = "Ступенчатый переход и отмена АБТ",
+                                footerNote = "Приказ МЗ РБ № 522",
                                 titleColor = MaterialTheme.colorScheme.primary,
                                 titleStyle = rulesTitleStyle,
                                 initiallyExpanded = hasSearch
@@ -942,7 +946,8 @@ fun AntibioticsTab(
                     if (microMatches) {
                         item(key = "rules_micro") {
                             CollapsibleReferenceSection(
-                                title = "Правила забора микробиологических посевов (Приложение 1 к Приказу МЗ РБ № 522)",
+                                title = "Правила забора микробиологических посевов",
+                                footerNote = "Приложение 1 к Приказу МЗ РБ № 522",
                                 titleColor = MaterialTheme.colorScheme.primary,
                                 titleStyle = rulesTitleStyle,
                                 initiallyExpanded = hasSearch
@@ -978,7 +983,8 @@ fun AntibioticsTab(
                     if (pitfallsMatches) {
                         item(key = "rules_pitfalls") {
                             CollapsibleReferenceSection(
-                                title = "Нерациональные сочетания, аллергия и ошибки (Приказ МЗ РБ № 522)",
+                                title = "Нерациональные сочетания, аллергия и ошибки",
+                                footerNote = "Приказ МЗ РБ № 522",
                                 titleColor = MaterialTheme.colorScheme.primary,
                                 titleStyle = rulesTitleStyle,
                                 initiallyExpanded = hasSearch
@@ -1013,7 +1019,9 @@ fun AntibioticsTab(
                     if (resistanceMatches) {
                         item(key = "rules_resistance") {
                             CollapsibleReferenceSection(
-                                title = "Детерминанты резистентности (Приложение 7 к Приказу МЗ РБ № 522) • ${filteredResistance.size}",
+                                title = "Детерминанты резистентности",
+                                trailingLabel = "${filteredResistance.size}",
+                                footerNote = "Приложение 7 к Приказу МЗ РБ № 522",
                                 titleColor = MaterialTheme.colorScheme.primary,
                                 titleStyle = rulesTitleStyle,
                                 initiallyExpanded = hasSearch
@@ -1071,7 +1079,8 @@ fun AntibioticsTab(
                     if (reserveOrgMatches) {
                         item(key = "rules_reserve_org") {
                             CollapsibleReferenceSection(
-                                title = "Препараты резерва (Прил. 4) и организация работы (№ 522, № 251)",
+                                title = "Препараты резерва и организация работы",
+                                footerNote = "Приложение 4 к Приказу МЗ РБ № 522; Приказ № 251",
                                 titleColor = MaterialTheme.colorScheme.primary,
                                 titleStyle = rulesTitleStyle,
                                 initiallyExpanded = hasSearch
@@ -1185,6 +1194,8 @@ private fun CollapsibleReferenceSection(
     titleColor: Color,
     titleStyle: TextStyle,
     initiallyExpanded: Boolean = false,
+    trailingLabel: String? = null,
+    footerNote: String = "",
     content: @Composable ColumnScope.() -> Unit
 ) {
     var expanded by remember(initiallyExpanded) { mutableStateOf(initiallyExpanded) }
@@ -1192,6 +1203,8 @@ private fun CollapsibleReferenceSection(
         title = title,
         expanded = expanded,
         onToggle = { expanded = !expanded },
+        trailingLabel = trailingLabel,
+        footerNote = footerNote,
         content = content
     )
 }

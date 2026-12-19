@@ -462,14 +462,8 @@ fun AntibioticsNosologiesSection(
                         }
                     }
 
-                    if (animMode == AnimationMode.OFF) {
-                        if (isExpanded) expandedContent()
-                    } else {
-                        AnimatedVisibility(
-                            visible = isExpanded,
-                            enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                            exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                        ) { expandedContent() }
+                    IosExpandableContent(visible = isExpanded, animMode = animMode) {
+                        expandedContent()
                     }
                 }
                 }

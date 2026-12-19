@@ -354,11 +354,11 @@ fun VnMemoVkkScreen(
                 var expanded by remember(section.id, hasSearch) { mutableStateOf(hasSearch) }
                 IosAccordionCard(
                     title = section.title,
-                    subtitle = section.legalRef,
                     expanded = expanded,
                     onToggle = { expanded = !expanded },
                     animMode = animMode,
                     cardScale = cardScale,
+                    footerNote = section.legalRef,
                     compact = compact
                 ) {
                     section.items.forEach { itemText ->
@@ -463,7 +463,7 @@ internal fun formatClinicalText(
 }
 
 private val vnMemoCriticalRegex = Regex(
-    "(НЕ БОЛЕЕ\\s+\\d+\\s+исправлени\\p{L}*|НЕ вносятся|НЕ исправляются|НЕ проводится|НЕ подлежит|НЕ выдаётся|ВНОСЯТСЯ изменения|ТОЛЬКО если|ТОЛЬКО через ВКК|ТОЛЬКО по решению ВКК|недооформлен|совместно с зав\\.\\s*отделением|свыше\\s+\\d+(?:/\\d+)?\\s*(?:к\\.д\\.|дн\\.|дней)?|до\\s+\\d+\\s*(?:к\\.д\\.|календарных дней|дн\\.|дней)|не ранее чем за\\s+\\d+\\s+календарных дня|\\b(?:30,\\s*60,\\s*90\\s+и\\s+105|60,\\s*90,\\s*120,\\s*150,\\s*165|120\\s+дней|150\\s+дней|180\\s+дней|240\\s+дней|60\\s+дней|90\\s+дней|14\\s+к\\.д\\.|7\\s+к\\.д\\.)\\b)",
+    "(НЕ\\s+(?:вносятся|исправляются|проводится|подлежит|выдаётся|оплачиваются|заполняются|работает|более\\s+\\d+\\s+исправлени\\p{L}*)|ВНОСЯТСЯ\\s+изменения|ТОЛЬКО\\s+(?:если|через\\s+ВКК|по\\s+решению\\s+ВКК|по\\s+решению\\s+МРЭК)|недооформлен|считается\\s+испорченным|ВАЖНО|ОДИН\\s+ЛН|строго\\s+в\\s+день|с\\s+разрешения\\s+руководителя|совместно\\s+с\\s+зав\\.\\s*отделением|совместно\\s+с\\s+заведующим\\s+отделением|единолично|\\bВКК\\b|\\bМРЭК\\b|код(?:ы|а)?\\s+«\\d+»|не\\s+ранее\\s+чем\\s+за\\s+\\d+\\s+календарных\\s+дн\\p{L}*|\\b(?:до\\s+|свыше\\s+|более\\s+|не\\s+более\\s+|на\\s+|с\\s+|за\\s+|через\\s+|в\\s+течение\\s+)?\\d+(?:[–/]\\d+)?\\s*(?:к\\.д\\.|календарных\\s+дн\\p{L}*|дн\\p{L}*|недел\\p{L}*|мес\\p{L}*|лет|года)\\b)",
     RegexOption.IGNORE_CASE
 )
 private val vnMemoQuoteRegex = Regex("«[^»]+»")
@@ -480,7 +480,7 @@ private fun formatVnMemoItem(
 
     // 1. Выделение заголовочного префикса до первого двоеточия
     val colonIdx = text.indexOf(':')
-    if (colonIdx in 2..65) {
+    if (colonIdx in 2..70) {
         addStyle(
             style = SpanStyle(fontWeight = FontWeight.Bold),
             start = 0,
@@ -506,12 +506,15 @@ private fun formatVnMemoItem(
         )
     }
 
-    // 4. Ключевые сроки, пороги и запреты
+    // 4. Ключевые сроки, комиссии, роли, пороги и запреты
     vnMemoCriticalRegex.findAll(text).forEach { m ->
-        val isHardWarning = m.value.contains("НЕ ", ignoreCase = false) ||
-                m.value.contains("недооформлен", ignoreCase = true) ||
-                m.value.contains("только", ignoreCase = true) ||
-                m.value.contains("ВНОСЯТСЯ", ignoreCase = false)
+        val v = m.value
+        val isHardWarning = v.startsWith("НЕ ", ignoreCase = false) ||
+                v.contains("недооформлен", ignoreCase = true) ||
+                v.contains("испорченным", ignoreCase = true) ||
+                v.contains("ТОЛЬКО", ignoreCase = false) ||
+                v.contains("ВНОСЯТСЯ", ignoreCase = false) ||
+                v.contains("ВАЖНО", ignoreCase = false)
         addStyle(
             style = SpanStyle(
                 fontWeight = FontWeight.Bold,

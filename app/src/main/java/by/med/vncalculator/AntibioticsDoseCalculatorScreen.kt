@@ -754,16 +754,8 @@ fun AntibioticsDoseCalculatorSection(
                                 }
                             }
 
-                            if (animMode == AnimationMode.OFF) {
-                                if (drugDropdownExpanded) dropdownBody()
-                            } else {
-                                AnimatedVisibility(
-                                    visible = drugDropdownExpanded,
-                                    enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                                    exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                                ) {
-                                    dropdownBody()
-                                }
+                            IosExpandableContent(visible = drugDropdownExpanded, animMode = animMode) {
+                                dropdownBody()
                             }
                         }
                     }

@@ -297,20 +297,6 @@ private fun VteScalesSection(
         modifier = Modifier.fillMaxSize().padding(vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(horizontal = 12.dp)
-        ) {
-            items(VteScaleType.entries) { scale ->
-                ModulePillToggle(
-                    text = scale.title,
-                    selected = state.selectedScale == scale,
-                    onClick = { state.selectedScale = scale },
-                    cardScale = cardScale
-                )
-            }
-        }
-
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             shape = RoundedCornerShape(12.dp),
@@ -546,13 +532,14 @@ private fun VteScalesSection(
                 item(key = "akt_contra_17") {
                     var contraExpanded by remember { mutableStateOf(false) }
                     IosAccordionCard(
-                        title = "Противопоказания к АКТ (Пост. МЗ РБ № 17, п. 31)",
+                        title = "Противопоказания к антикоагулянтной терапии",
                         expanded = contraExpanded,
                         onToggle = { contraExpanded = !contraExpanded },
                         animMode = animMode,
                         cardScale = cardScale,
                         accentColor = MaterialTheme.colorScheme.error,
                         titleColor = MaterialTheme.colorScheme.error,
+                        footerNote = "Постановление МЗ РБ № 17, п. 31",
                         compact = compact
                     ) {
                         db.contraindicationsAkt17.forEach { c ->
@@ -638,7 +625,6 @@ private fun VteDosesSection(
     val context = LocalContext.current
     val animMode = AppSettings.animationMode
     var drugDropdownExpanded by remember { mutableStateOf(false) }
-    var showRulesBlock by remember { mutableStateOf(false) }
 
     val weightKg = doseCalcState.weightText.replace(',', '.').toDoubleOrNull()?.coerceIn(20.0, 250.0)
     val ageYears = doseCalcState.ageText.replace(',', '.').toDoubleOrNull()?.coerceIn(18.0, 120.0)
@@ -906,24 +892,6 @@ private fun VteDosesSection(
                 }
             }
         }
-
-        item(key = "vte_switching_duration") {
-            IosAccordionCard(
-                title = "Переключение АК (пп. 46–49) и длительность (Прил. 4 Пост. № 17)",
-                expanded = showRulesBlock,
-                onToggle = { showRulesBlock = !showRulesBlock },
-                animMode = animMode,
-                cardScale = cardScale,
-                titleColor = MaterialTheme.colorScheme.primary,
-                compact = compact
-            ) {
-                Text("Правила переключения:", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
-                db.switchingRules17.forEach { Text("• $it", style = bodyStyle) }
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                Text("Длительность лечения ТГВ (Прил. 4):", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
-                db.duration17App4.forEach { Text("• $it", style = bodyStyle) }
-            }
-        }
     }
 }
 
@@ -1027,6 +995,8 @@ private fun VtePerioperativeSection(
                     expanded = expanded,
                     onToggle = { expanded = !expanded },
                     animMode = animMode,
+                    cardScale = cardScale,
+                    footerNote = item.legalRef,
                     compact = compact,
                     header = {
                         Row(
@@ -1100,11 +1070,43 @@ private fun VtePerioperativeSection(
                         },
                         style = bodyStyle
                     )
-                    Text(
-                        text = item.legalRef,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                }
+            }
+
+            val qRules = state.periopSearch.trim().lowercase()
+            val rulesMatch = qRules.isBlank() ||
+                    "переключение антикоагулянтов длительность терапии".contains(qRules) ||
+                    db.switchingRules17.any { it.lowercase().contains(qRules) } ||
+                    db.duration17App4.any { it.lowercase().contains(qRules) }
+            if (rulesMatch) {
+                item(key = "vte_switching_duration") {
+                    var showRulesBlock by remember(hasSearch) { mutableStateOf(hasSearch) }
+                    IosAccordionCard(
+                        title = "Переключение антикоагулянтов и длительность терапии",
+                        expanded = showRulesBlock,
+                        onToggle = { showRulesBlock = !showRulesBlock },
+                        animMode = animMode,
+                        cardScale = cardScale,
+                        titleColor = MaterialTheme.colorScheme.primary,
+                        footerNote = "Постановление МЗ РБ № 17: пп. 46–49, Приложение 4",
+                        compact = compact
+                    ) {
+                        Text(
+                            "Правила переключения:",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp * cardScale),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        db.switchingRules17.forEach { Text("• $it", style = bodyStyle) }
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Text(
+                            "Длительность лечения ТГВ:",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp * cardScale),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                        db.duration17App4.forEach { Text("• $it", style = bodyStyle) }
+                    }
                 }
             }
         }

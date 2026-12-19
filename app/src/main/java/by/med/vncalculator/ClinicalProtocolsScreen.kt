@@ -962,6 +962,7 @@ private fun ClinicalProtocolsCatalogView(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProtocolSummaryCard(
     protocol: ClinicalProtocolSummary,
@@ -1021,10 +1022,10 @@ private fun ProtocolSummaryCard(
                 }
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 if (showSpecialtyBadge) {
                     Surface(
@@ -1050,6 +1051,8 @@ private fun ProtocolSummaryCard(
                             text = protocol.audience,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                         )
                     }
@@ -1063,6 +1066,8 @@ private fun ProtocolSummaryCard(
                             text = "Разделов: ${protocol.sectionCount}",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                         )
                     }
@@ -1201,7 +1206,7 @@ private fun ClinicalProtocolReaderView(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Верхняя панель управления протоколом + индикатор текущей главы + А-/А+
+            // Верхняя панель управления протоколом (2 просторные строки)
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 2.dp,
@@ -1209,12 +1214,13 @@ private fun ClinicalProtocolReaderView(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    // Строка 1: Назад + полное название протокола/раздела + Избранное
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 5.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
+                        IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Назад к списку"
@@ -1235,71 +1241,96 @@ private fun ClinicalProtocolReaderView(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        // Локальный поиск по текущему протоколу
-                        IconButton(
-                            onClick = {
-                                showInDocSearch = !showInDocSearch
-                                if (!showInDocSearch) inDocQuery = ""
-                            },
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = "Поиск в протоколе",
-                                tint = if (showInDocSearch || inDocQuery.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                        // Полный экран (скрыть верхнюю и нижнюю панели приложения)
-                        IconButton(
-                            onClick = { state.isProtocolFullscreen = !state.isProtocolFullscreen },
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (state.isProtocolFullscreen) Icons.Default.Close else Icons.Default.KeyboardArrowUp,
-                                contentDescription = if (state.isProtocolFullscreen) "Выйти из полного экрана" else "На весь экран",
-                                tint = if (state.isProtocolFullscreen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                        // Быстрый масштаб текста А- / А+
-                        TextButton(
-                            onClick = { state.readerFontOffset = (state.readerFontOffset - 0.08f).coerceAtLeast(-0.16f) },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                            modifier = Modifier.defaultMinSize(minWidth = 30.dp, minHeight = 32.dp)
-                        ) {
-                            Text("А-", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                        TextButton(
-                            onClick = { state.readerFontOffset = (state.readerFontOffset + 0.08f).coerceAtMost(0.32f) },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                            modifier = Modifier.defaultMinSize(minWidth = 30.dp, minHeight = 32.dp)
-                        ) {
-                            Text("А+", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-                        FilledTonalButton(
-                            onClick = { showTocSheet = true },
-                            contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.List,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text("Огл.", fontSize = 11.5.sp)
-                        }
                         IconButton(
                             onClick = { AppSettings.toggleFavorite(context, favKey) },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(38.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Star,
                                 contentDescription = "Избранное",
                                 tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(21.dp)
                             )
+                        }
+                    }
+
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
+
+                    // Строка 2: Оглавление слева + Поиск / А- / А+ / Полный экран справа
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        FilledTonalButton(
+                            onClick = { showTocSheet = true },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.List,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = when {
+                                    sections.isEmpty() -> "Оглавление"
+                                    currentSectionIdx >= 0 -> "Оглавление • ${currentSectionIdx + 1}/${sections.size}"
+                                    else -> "Оглавление (${sections.size})"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    showInDocSearch = !showInDocSearch
+                                    if (!showInDocSearch) inDocQuery = ""
+                                },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = "Поиск в протоколе",
+                                    tint = if (showInDocSearch || inDocQuery.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            TextButton(
+                                onClick = { state.readerFontOffset = (state.readerFontOffset - 0.08f).coerceAtLeast(-0.16f) },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier.defaultMinSize(minWidth = 36.dp, minHeight = 32.dp)
+                            ) {
+                                Text("А-", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(
+                                onClick = { state.readerFontOffset = (state.readerFontOffset + 0.08f).coerceAtMost(0.32f) },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier.defaultMinSize(minWidth = 36.dp, minHeight = 32.dp)
+                            ) {
+                                Text("А+", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                            IconButton(
+                                onClick = { state.isProtocolFullscreen = !state.isProtocolFullscreen },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (state.isProtocolFullscreen) Icons.Default.Close else Icons.Default.KeyboardArrowUp,
+                                    contentDescription = if (state.isProtocolFullscreen) "Выйти из полного экрана" else "На весь экран",
+                                    tint = if (state.isProtocolFullscreen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
 
@@ -1881,78 +1912,6 @@ private fun ClinicalProtocolReaderView(
             }
         }
 
-        // Плавающая панель навигации по главам (Предыдущая / Содержание / Следующая) при прокрутке
-        val showFloatingNav by remember {
-            derivedStateOf { listState.firstVisibleItemIndex >= 2 && sections.size > 1 }
-        }
-        if (showFloatingNav) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shadowElevation = 4.dp,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(14.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            if (currentSectionIdx > 0) {
-                                jumpToSection(sections[currentSectionIdx - 1].id)
-                            } else {
-                                scope.launch { listState.animateScrollToItem(0) }
-                            }
-                        },
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            contentDescription = "Предыдущая глава",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                    TextButton(
-                        onClick = { showTocSheet = true },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.height(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.List,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (currentSectionIdx >= 0) "${currentSectionIdx + 1}/${sections.size}" else "Содержание",
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            if (currentSectionIdx in 0 until sections.lastIndex) {
-                                jumpToSection(sections[currentSectionIdx + 1].id)
-                            }
-                        },
-                        enabled = currentSectionIdx in 0 until sections.lastIndex,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "Следующая глава",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(
-                                alpha = if (currentSectionIdx in 0 until sections.lastIndex) 1f else 0.35f
-                            )
-                        )
-                    }
-                }
-            }
-        }
     }
 
     // Выезжающая панель «Содержание» с подсветкой текущей главы и быстрыми переходами
