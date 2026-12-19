@@ -423,37 +423,16 @@ private fun VteScalesSection(
             if (scaleHistory.isNotEmpty()) {
                 item(key = "scale_history_${state.selectedScale.name}") {
                     var historyExpanded by remember(state.selectedScale) { mutableStateOf(false) }
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                        modifier = Modifier.fillMaxWidth()
+                    IosAccordionCard(
+                        title = "Последние расчёты (${scaleHistory.size}/3)",
+                        expanded = historyExpanded,
+                        onToggle = { historyExpanded = !historyExpanded },
+                        animMode = animMode,
+                        cardScale = cardScale,
+                        titleColor = MaterialTheme.colorScheme.primary,
+                        compact = compact
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().noRippleClickable { historyExpanded = !historyExpanded },
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Последние расчёты (${scaleHistory.size}/3)",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp * cardScale),
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Icon(
-                                    imageVector = if (historyExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            val historyBody: @Composable () -> Unit = {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     scaleHistory.forEachIndexed { idx, rec ->
                                         val timeLabel = if (rec.timestampMs > 0L) timeFmt.format(Date(rec.timestampMs)) else ""
                                         Surface(
@@ -502,17 +481,6 @@ private fun VteScalesSection(
                                             }
                                         }
                                     }
-                                }
-                            }
-                            if (animMode == AnimationMode.OFF) {
-                                if (historyExpanded) historyBody()
-                            } else {
-                                AnimatedVisibility(
-                                    visible = historyExpanded,
-                                    enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                                    exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                                ) { historyBody() }
-                            }
                         }
                     }
                 }
@@ -577,51 +545,18 @@ private fun VteScalesSection(
             if (state.selectedScale == VteScaleType.HAS_BLED && db.contraindicationsAkt17.isNotEmpty()) {
                 item(key = "akt_contra_17") {
                     var contraExpanded by remember { mutableStateOf(false) }
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-                        modifier = Modifier.fillMaxWidth()
+                    IosAccordionCard(
+                        title = "Противопоказания к АКТ (Пост. МЗ РБ № 17, п. 31)",
+                        expanded = contraExpanded,
+                        onToggle = { contraExpanded = !contraExpanded },
+                        animMode = animMode,
+                        cardScale = cardScale,
+                        accentColor = MaterialTheme.colorScheme.error,
+                        titleColor = MaterialTheme.colorScheme.error,
+                        compact = compact
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().noRippleClickable { contraExpanded = !contraExpanded },
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Противопоказания к АКТ (Пост. МЗ РБ № 17, п. 31)",
-                                    style = titleStyle,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.weight(1f).padding(end = 6.dp)
-                                )
-                                Icon(
-                                    imageVector = if (contraExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error
-                                )
-                            }
-                            val contraBody: @Composable () -> Unit = {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.error.copy(alpha = 0.25f))
-                                    db.contraindicationsAkt17.forEach { c ->
-                                        Text("• $c", style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
-                                    }
-                                }
-                            }
-                            if (animMode == AnimationMode.OFF) {
-                                if (contraExpanded) contraBody()
-                            } else {
-                                AnimatedVisibility(
-                                    visible = contraExpanded,
-                                    enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                                    exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                                ) { contraBody() }
-                            }
+                        db.contraindicationsAkt17.forEach { c ->
+                            Text("• $c", style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
@@ -850,65 +785,20 @@ private fun VteDosesSection(
                         )
                     }
 
-                    ExposedDropdownMenuBox(
+                    val sortedVteDrugs = remember(db.drugs) { db.drugs.sortedBy { it.name.lowercase() } }
+                    IosInlineDropdownSelector(
+                        items = sortedVteDrugs,
+                        selectedItem = selectedDrug,
+                        itemLabel = { it.name },
+                        onSelect = { vteState.selectedDrugId = it.id },
+                        placeholder = "Выберите препарат",
                         expanded = drugDropdownExpanded,
-                        onExpandedChange = { drugDropdownExpanded = !drugDropdownExpanded }
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(
-                                1.dp,
-                                if (drugDropdownExpanded) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                            ),
-                            modifier = Modifier
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                                .fillMaxWidth()
-                                .heightIn(min = 46.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = selectedDrug?.name ?: "Выберите препарат",
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp * cardScale),
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
-                                )
-                                Icon(
-                                    imageVector = if (drugDropdownExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        ExposedDropdownMenu(
-                            expanded = drugDropdownExpanded,
-                            onDismissRequest = { drugDropdownExpanded = false }
-                        ) {
-                            db.drugs.sortedBy { it.name.lowercase() }.forEachIndexed { idx, d ->
-                                if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = d.name,
-                                            fontWeight = if (d.id == vteState.selectedDrugId) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                    },
-                                    onClick = {
-                                        vteState.selectedDrugId = d.id
-                                        drugDropdownExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
+                        onExpandedChange = { drugDropdownExpanded = it },
+                        nested = true,
+                        animMode = animMode,
+                        cardScale = cardScale,
+                        itemKey = { it.id }
+                    )
                 }
             }
         }
@@ -1018,53 +908,20 @@ private fun VteDosesSection(
         }
 
         item(key = "vte_switching_duration") {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 1.dp,
-                shadowElevation = 2.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
+            IosAccordionCard(
+                title = "Переключение АК (пп. 46–49) и длительность (Прил. 4 Пост. № 17)",
+                expanded = showRulesBlock,
+                onToggle = { showRulesBlock = !showRulesBlock },
+                animMode = animMode,
+                cardScale = cardScale,
+                titleColor = MaterialTheme.colorScheme.primary,
+                compact = compact
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().noRippleClickable { showRulesBlock = !showRulesBlock },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Переключение АК (пп. 46–49) и длительность (Прил. 4 Пост. № 17)",
-                            style = titleStyle,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f).padding(end = 8.dp)
-                        )
-                        Icon(
-                            imageVector = if (showRulesBlock) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    val rulesBody: @Composable () -> Unit = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            Text("Правила переключения:", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
-                            db.switchingRules17.forEach { Text("• $it", style = bodyStyle) }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            Text("Длительность лечения ТГВ (Прил. 4):", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
-                            db.duration17App4.forEach { Text("• $it", style = bodyStyle) }
-                        }
-                    }
-                    if (animMode == AnimationMode.OFF) {
-                        if (showRulesBlock) rulesBody()
-                    } else {
-                        AnimatedVisibility(
-                            visible = showRulesBlock,
-                            enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                            exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                        ) { rulesBody() }
-                    }
-                }
+                Text("Правила переключения:", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                db.switchingRules17.forEach { Text("• $it", style = bodyStyle) }
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Text("Длительность лечения ТГВ (Прил. 4):", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
+                db.duration17App4.forEach { Text("• $it", style = bodyStyle) }
             }
         }
     }
@@ -1166,24 +1023,14 @@ private fun VtePerioperativeSection(
         ) {
             items(filtered, key = { it.drug }) { item ->
                 var expanded by remember(item.drug, hasSearch) { mutableStateOf(hasSearch) }
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
-                    shadowElevation = 2.dp,
-                    border = BorderStroke(
-                        1.dp,
-                        if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(if (compact) 11.dp else 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
+                IosAccordionCardCustomHeader(
+                    expanded = expanded,
+                    onToggle = { expanded = !expanded },
+                    animMode = animMode,
+                    compact = compact,
+                    header = {
                         Row(
-                            modifier = Modifier.fillMaxWidth().noRippleClickable { expanded = !expanded },
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1213,66 +1060,51 @@ private fun VtePerioperativeSection(
                                 )
                             }
                         }
-
-                        val periopBody: @Composable () -> Unit = {
-                            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text(
-                                            buildAnnotatedString {
-                                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) { append("Низкий риск кровотечения: ") }
-                                                append(item.lowRisk)
-                                            },
-                                            style = bodyStyle
-                                        )
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                        Text(
-                                            buildAnnotatedString {
-                                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)) { append("Средний / высокий риск: ") }
-                                                append(item.highRisk)
-                                            },
-                                            style = bodyStyle
-                                        )
-                                    }
-                                }
-
-                                Text(
-                                    buildAnnotatedString {
-                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)) { append("Мост-терапия и возобновление: ") }
-                                        append(item.bridging)
-                                    },
-                                    style = bodyStyle
-                                )
-                                Text(
-                                    buildAnnotatedString {
-                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)) { append("Нейроаксиальная анестезия: ") }
-                                        append(item.neuraxial)
-                                    },
-                                    style = bodyStyle
-                                )
-                                Text(
-                                    text = item.legalRef,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        if (animMode == AnimationMode.OFF) {
-                            if (expanded) periopBody()
-                        } else {
-                            AnimatedVisibility(
-                                visible = expanded,
-                                enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                                exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                            ) { periopBody() }
+                    }
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(
+                                buildAnnotatedString {
+                                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) { append("Низкий риск кровотечения: ") }
+                                    append(item.lowRisk)
+                                },
+                                style = bodyStyle
+                            )
+                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            Text(
+                                buildAnnotatedString {
+                                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)) { append("Средний / высокий риск: ") }
+                                    append(item.highRisk)
+                                },
+                                style = bodyStyle
+                            )
                         }
                     }
+
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)) { append("Мост-терапия и возобновление: ") }
+                            append(item.bridging)
+                        },
+                        style = bodyStyle
+                    )
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)) { append("Нейроаксиальная анестезия: ") }
+                            append(item.neuraxial)
+                        },
+                        style = bodyStyle
+                    )
+                    Text(
+                        text = item.legalRef,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

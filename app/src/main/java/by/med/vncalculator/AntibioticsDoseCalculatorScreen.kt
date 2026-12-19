@@ -1,16 +1,29 @@
 package by.med.vncalculator
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -542,139 +555,214 @@ fun AntibioticsDoseCalculatorSection(
                     modifier = Modifier.padding(start = 2.dp)
                 )
 
-                ExposedDropdownMenuBox(
-                    expanded = drugDropdownExpanded,
-                    onExpandedChange = { drugDropdownExpanded = !drugDropdownExpanded }
+                val animMode = AppSettings.animationMode
+                val accentColor = MaterialTheme.colorScheme.primary
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 1.dp,
+                    shadowElevation = 2.dp,
+                    border = BorderStroke(
+                        1.dp,
+                        if (drugDropdownExpanded) accentColor.copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
-                        shadowElevation = 2.dp,
-                        border = BorderStroke(
-                            1.dp,
-                            if (drugDropdownExpanded) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        ),
-                        modifier = Modifier
-                            .menuAnchor(MenuAnchorType.PrimaryEditable)
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                                if (state.drugSearchText.isEmpty()) {
-                                    Text(
-                                        text = "Введите название препарата...",
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp * cardScale),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                        if (drugDropdownExpanded) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .fillMaxHeight()
+                                    .background(accentColor)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                    if (state.drugSearchText.isEmpty()) {
+                                        Text(
+                                            text = "Введите название препарата...",
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp * cardScale),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = state.drugSearchText,
+                                        onValueChange = { typed ->
+                                            state.drugSearchText = typed
+                                            drugDropdownExpanded = true
+                                            val exactMatch = db.drugs.firstOrNull {
+                                                it.name.equals(typed.trim(), ignoreCase = true)
+                                            }
+                                            if (exactMatch != null) {
+                                                state.selectedDrugId = exactMatch.id
+                                            }
+                                        },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                            fontSize = 15.sp * cardScale,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        ),
+                                        cursorBrush = SolidColor(accentColor),
+                                        modifier = Modifier.fillMaxWidth()
                                     )
                                 }
-                                BasicTextField(
-                                    value = state.drugSearchText,
-                                    onValueChange = { typed ->
-                                        state.drugSearchText = typed
-                                        drugDropdownExpanded = true
-                                        val exactMatch = db.drugs.firstOrNull {
-                                            it.name.equals(typed.trim(), ignoreCase = true)
-                                        }
-                                        if (exactMatch != null) {
-                                            state.selectedDrugId = exactMatch.id
-                                        }
-                                    },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                        fontSize = 15.sp * cardScale,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    ),
-                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                            if (state.drugSearchText.isNotEmpty()) {
+                                if (state.drugSearchText.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = {
+                                            state.drugSearchText = ""
+                                            drugDropdownExpanded = true
+                                        },
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Clear,
+                                            contentDescription = "Очистить",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
                                 IconButton(
-                                    onClick = {
-                                        state.drugSearchText = ""
-                                        drugDropdownExpanded = true
-                                    },
-                                    modifier = Modifier.size(26.dp)
+                                    onClick = { drugDropdownExpanded = !drugDropdownExpanded },
+                                    modifier = Modifier.size(28.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Clear,
-                                        contentDescription = "Очистить",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
+                                        imageVector = if (drugDropdownExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                        contentDescription = if (drugDropdownExpanded) "Свернуть список" else "Раскрыть список",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
-                        }
-                    }
 
-                    ExposedDropdownMenu(
-                        expanded = drugDropdownExpanded,
-                        onDismissRequest = { drugDropdownExpanded = false }
-                    ) {
-                        if (drugSortMode == DrugListSortMode.ALPHABETICAL) {
-                            sortedDrugs.forEachIndexed { index, drug ->
-                                if (index > 0) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                }
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = if (drug.isReserve) "${drug.name} — антибиотик резерва" else drug.name,
-                                            fontWeight = if (drug.id == state.selectedDrugId) FontWeight.Bold else FontWeight.Medium
-                                        )
-                                    },
-                                    onClick = {
-                                        state.selectedDrugId = drug.id
-                                        state.drugSearchText = drug.name
-                                        drugDropdownExpanded = false
-                                    }
-                                )
-                            }
-                        } else {
-                            groupedDrugs.entries.forEachIndexed { gIdx, (groupTitle, drugsInGroup) ->
-                                if (gIdx > 0) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                                }
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = groupTitle,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            val dropdownBody: @Composable () -> Unit = {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    HorizontalDivider(
+                                        thickness = 0.5.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
                                     )
-                                }
-                                drugsInGroup.forEachIndexed { dIdx, drug ->
-                                    if (dIdx > 0) {
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                                    }
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = if (drug.isReserve) "${drug.name} — антибиотик резерва" else drug.name,
-                                                fontWeight = if (drug.id == state.selectedDrugId) FontWeight.Bold else FontWeight.Medium
-                                            )
-                                        },
-                                        onClick = {
-                                            state.selectedDrugId = drug.id
-                                            state.drugSearchText = drug.name
-                                            drugDropdownExpanded = false
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 280.dp)
+                                            .verticalScroll(rememberScrollState())
+                                    ) {
+                                        if (drugSortMode == DrugListSortMode.ALPHABETICAL) {
+                                            sortedDrugs.forEachIndexed { index, drug ->
+                                                if (index > 0) {
+                                                    HorizontalDivider(
+                                                        thickness = 0.5.dp,
+                                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                                    )
+                                                }
+                                                val isSelected = drug.id == state.selectedDrugId
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable {
+                                                            state.selectedDrugId = drug.id
+                                                            state.drugSearchText = drug.name
+                                                            drugDropdownExpanded = false
+                                                        }
+                                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = if (drug.isReserve) "${drug.name} — антибиотик резерва" else drug.name,
+                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
+                                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                        color = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurface,
+                                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                                    )
+                                                    if (isSelected) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Check,
+                                                            contentDescription = "Выбрано",
+                                                            tint = accentColor,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            groupedDrugs.entries.forEachIndexed { gIdx, (groupTitle, drugsInGroup) ->
+                                                if (gIdx > 0) {
+                                                    HorizontalDivider(
+                                                        thickness = 0.5.dp,
+                                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = groupTitle,
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = accentColor,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                                                )
+                                                drugsInGroup.forEachIndexed { dIdx, drug ->
+                                                    HorizontalDivider(
+                                                        thickness = 0.5.dp,
+                                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                                    )
+                                                    val isSelected = drug.id == state.selectedDrugId
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clickable {
+                                                                state.selectedDrugId = drug.id
+                                                                state.drugSearchText = drug.name
+                                                                drugDropdownExpanded = false
+                                                            }
+                                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = if (drug.isReserve) "${drug.name} — антибиотик резерва" else drug.name,
+                                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
+                                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                            color = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                                        )
+                                                        if (isSelected) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.Check,
+                                                                contentDescription = "Выбрано",
+                                                                tint = accentColor,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
-                                    )
+                                    }
+                                }
+                            }
+
+                            if (animMode == AnimationMode.OFF) {
+                                if (drugDropdownExpanded) dropdownBody()
+                            } else {
+                                AnimatedVisibility(
+                                    visible = drugDropdownExpanded,
+                                    enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
+                                    exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
+                                ) {
+                                    dropdownBody()
                                 }
                             }
                         }

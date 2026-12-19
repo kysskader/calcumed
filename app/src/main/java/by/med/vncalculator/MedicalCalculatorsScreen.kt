@@ -318,88 +318,42 @@ fun MedicalCalculatorsHubScreen(
                 // First accordion group: Шкалы ВТЭО и риски кровотечений (4)
                 item(key = "sp_vte_scales") {
                     val expanded = state.expandedSpecialties["vte_scales_group"] == true
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
-                        shadowElevation = 2.dp,
-                        border = BorderStroke(
-                            1.dp,
-                            if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
+                    IosAccordionCard(
+                        title = "Шкалы ВТЭО и риски кровотечений",
+                        expanded = expanded,
+                        onToggle = { state.expandedSpecialties["vte_scales_group"] = !expanded },
+                        animMode = animMode,
+                        cardScale = cardScale,
+                        trailingLabel = "${vteScaleItems.size}",
+                        compact = compact
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(if (compact) 11.dp else 13.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .noRippleClickable { state.expandedSpecialties["vte_scales_group"] = !expanded },
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Шкалы ВТЭО и риски кровотечений",
-                                    style = titleStyle,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
-                                )
-                                Text(
-                                    text = "${vteScaleItems.size}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),
-                                    fontWeight = FontWeight.Bold,
-                                    color = primaryColor,
-                                    modifier = Modifier.padding(end = 6.dp)
-                                )
-                                Icon(
-                                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = mutedColor
-                                )
-                            }
-
-                            val vteBody: @Composable () -> Unit = {
-                                Column {
-                                    vteScaleItems.forEach { item ->
-                                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    vteState.selectedScale = item.scale
-                                                    state.showVteScales = true
-                                                }
-                                                .padding(vertical = 9.dp, horizontal = 2.dp),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
-                                            Text(
-                                                text = item.title,
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = item.subtitle,
-                                                style = bodyStyle,
-                                                color = mutedColor
-                                            )
-                                        }
-                                    }
+                        Column {
+                            vteScaleItems.forEachIndexed { idx, item ->
+                                if (idx > 0) {
+                                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                                 }
-                            }
-
-                            if (animMode == AnimationMode.OFF) {
-                                if (expanded) vteBody()
-                            } else {
-                                AnimatedVisibility(
-                                    visible = expanded,
-                                    enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                                    exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                                ) { vteBody() }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            vteState.selectedScale = item.scale
+                                            state.showVteScales = true
+                                        }
+                                        .padding(vertical = 9.dp, horizontal = 2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = item.subtitle,
+                                        style = bodyStyle,
+                                        color = mutedColor
+                                    )
+                                }
                             }
                         }
                     }
@@ -408,65 +362,31 @@ fun MedicalCalculatorsHubScreen(
                 // 10 specialty accordion groups
                 items(grouped, key = { "sp_${it.first.id}" }) { (sp, itemsInSp) ->
                     val expanded = state.expandedSpecialties[sp.id] == true
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
-                        shadowElevation = 2.dp,
-                        border = BorderStroke(
-                            1.dp,
-                            if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
+                    IosAccordionCard(
+                        title = sp.name,
+                        expanded = expanded,
+                        onToggle = { state.expandedSpecialties[sp.id] = !expanded },
+                        animMode = animMode,
+                        cardScale = cardScale,
+                        trailingLabel = "${itemsInSp.size}",
+                        compact = compact
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(if (compact) 11.dp else 13.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .noRippleClickable { state.expandedSpecialties[sp.id] = !expanded },
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = sp.name,
-                                    style = titleStyle,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
-                                )
-                                Text(
-                                    text = "${itemsInSp.size}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),
-                                    fontWeight = FontWeight.Bold,
-                                    color = primaryColor,
-                                    modifier = Modifier.padding(end = 6.dp)
-                                )
-                                Icon(
-                                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = mutedColor
-                                )
-                            }
-
-                            val listBody: @Composable () -> Unit = {
-                                Column {
-                                    itemsInSp.forEach { calc ->
-                                        val favKey = "med_calc_${calc.id}"
-                                        val isFav = favSnapshot.contains(favKey)
-                                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { state.activeCalculatorId = calc.id }
-                                                .padding(vertical = 9.dp, horizontal = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column {
+                            itemsInSp.forEachIndexed { idx, calc ->
+                                val favKey = "med_calc_${calc.id}"
+                                val isFav = favSnapshot.contains(favKey)
+                                if (idx > 0) {
+                                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { state.activeCalculatorId = calc.id }
+                                        .padding(vertical = 9.dp, horizontal = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Text(
                                                     text = calc.name,
                                                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
@@ -497,18 +417,6 @@ fun MedicalCalculatorsHubScreen(
                                         }
                                     }
                                 }
-                            }
-
-                            if (animMode == AnimationMode.OFF) {
-                                if (expanded) listBody()
-                            } else {
-                                AnimatedVisibility(
-                                    visible = expanded,
-                                    enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                                    exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                                ) { listBody() }
-                            }
-                        }
                     }
                 }
             }
@@ -843,51 +751,12 @@ private fun CalcTintedRefCard(
     cardScale: Float,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = 2.dp,
-        border = BorderStroke(
-            1.dp,
-            if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-        ),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().noRippleClickable(onToggle),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp * cardScale),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Icon(
-                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            val body: @Composable () -> Unit = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-                    content()
-                }
-            }
-            if (animMode == AnimationMode.OFF) {
-                if (expanded) body()
-            } else {
-                AnimatedVisibility(
-                    visible = expanded,
-                    enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                    exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                ) { body() }
-            }
-        }
-    }
+    IosAccordionCard(
+        title = title,
+        expanded = expanded,
+        onToggle = onToggle,
+        animMode = animMode,
+        cardScale = cardScale,
+        content = content
+    )
 }

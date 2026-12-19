@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -220,7 +221,7 @@ fun SettingsDrawerContent(
                     ExpandableSettingsBlock(visible = accentExpanded, animMode = animMode) {
                         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
                             AccentColor.entries.forEach { accent ->
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                                 val swatchColor = if (isDarkPreview) accent.darkPrimary else accent.lightPrimary
                                 val isCurrent = !AppSettings.dynamicColor && AppSettings.accentColor == accent
                                 Row(
@@ -251,11 +252,11 @@ fun SettingsDrawerContent(
                                         )
                                     }
                                     if (isCurrent) {
-                                        Text(
-                                            text = "Выбрано",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.primary
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Выбрано",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
@@ -294,7 +295,7 @@ fun SettingsDrawerContent(
                     ExpandableSettingsBlock(visible = fontFamilyExpanded, animMode = animMode) {
                         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
                             AppFontFamily.entries.forEach { family ->
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                                 val isSelected = AppSettings.appFontFamily == family
                                 Row(
                                     modifier = Modifier
@@ -321,13 +322,14 @@ fun SettingsDrawerContent(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    RadioButton(
-                                        selected = isSelected,
-                                        onClick = {
-                                            AppSettings.updateAppFontFamily(context, family)
-                                            fontFamilyExpanded = false
-                                        }
-                                    )
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Выбрано",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -364,7 +366,7 @@ fun SettingsDrawerContent(
                     ExpandableSettingsBlock(visible = interfaceFontExpanded, animMode = animMode) {
                         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
                             FontSizePreset.entries.forEach { preset ->
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                                 val isSelected = AppSettings.interfaceFontSize == preset
                                 Row(
                                     modifier = Modifier
@@ -384,13 +386,14 @@ fun SettingsDrawerContent(
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                     )
-                                    RadioButton(
-                                        selected = isSelected,
-                                        onClick = {
-                                            AppSettings.updateInterfaceFontSize(context, preset)
-                                            interfaceFontExpanded = false
-                                        }
-                                    )
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Выбрано",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -427,7 +430,7 @@ fun SettingsDrawerContent(
                     ExpandableSettingsBlock(visible = cardFontExpanded, animMode = animMode) {
                         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
                             FontSizePreset.entries.forEach { preset ->
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                                 val isSelected = AppSettings.cardFontSize == preset
                                 Row(
                                     modifier = Modifier
@@ -447,13 +450,14 @@ fun SettingsDrawerContent(
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                     )
-                                    RadioButton(
-                                        selected = isSelected,
-                                        onClick = {
-                                            AppSettings.updateCardFontSize(context, preset)
-                                            cardFontExpanded = false
-                                        }
-                                    )
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Выбрано",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -489,7 +493,7 @@ fun SettingsDrawerContent(
                     ExpandableSettingsBlock(visible = animExpanded, animMode = animMode) {
                         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
                             AnimationMode.entries.forEach { mode ->
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                                 val isSelected = AppSettings.animationMode == mode
                                 Row(
                                     modifier = Modifier
@@ -516,13 +520,14 @@ fun SettingsDrawerContent(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    RadioButton(
-                                        selected = isSelected,
-                                        onClick = {
-                                            AppSettings.updateAnimationMode(context, mode)
-                                            animExpanded = false
-                                        }
-                                    )
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Выбрано",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -621,7 +626,7 @@ fun SettingsDrawerContent(
                     ExpandableSettingsBlock(visible = startScreenExpanded, animMode = animMode) {
                         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
                             AppSection.entries.forEach { sec ->
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                                 val isSelected = AppSettings.startSection == sec
                                 Row(
                                     modifier = Modifier
@@ -642,13 +647,14 @@ fun SettingsDrawerContent(
                                         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.weight(1f).padding(end = 6.dp)
                                     )
-                                    RadioButton(
-                                        selected = isSelected,
-                                        onClick = {
-                                            AppSettings.updateStartSection(context, sec)
-                                            startScreenExpanded = false
-                                        }
-                                    )
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Выбрано",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -694,7 +700,7 @@ fun SettingsDrawerContent(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             AppSection.entries.forEach { sec ->
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                                 val isPinned = sec in pinnedSections
                                 val canToggle = if (isPinned) pinnedSections.size > 1 else pinnedSections.size < 4
                                 Row(
@@ -902,10 +908,10 @@ private fun SettingsCardSurface(
     content: @Composable () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
-        shadowElevation = 1.dp,
+        shadowElevation = 2.dp,
         border = BorderStroke(
             width = 1.dp,
             color = if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
@@ -916,12 +922,25 @@ private fun SettingsCardSurface(
             .then(
                 if (onClick != null) {
                     Modifier
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .clickable(onClick = onClick)
                 } else {
                     Modifier
                 }
-            ),
-        content = content
-    )
+            )
+    ) {
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            if (expanded) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                content()
+            }
+        }
+    }
 }

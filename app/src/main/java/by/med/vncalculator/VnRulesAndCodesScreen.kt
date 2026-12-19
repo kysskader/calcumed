@@ -352,100 +352,40 @@ fun VnMemoVkkScreen(
         ) {
             items(filteredSections, key = { it.id }) { section ->
                 var expanded by remember(section.id, hasSearch) { mutableStateOf(hasSearch) }
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
-                    shadowElevation = 2.dp,
-                    border = BorderStroke(
-                        1.dp,
-                        if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+                IosAccordionCard(
+                    title = section.title,
+                    subtitle = section.legalRef,
+                    expanded = expanded,
+                    onToggle = { expanded = !expanded },
+                    animMode = animMode,
+                    cardScale = cardScale,
+                    compact = compact
                 ) {
-                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                        if (expanded) {
-                            Box(
-                                modifier = Modifier
-                                    .width(3.dp)
-                                    .fillMaxHeight()
-                                    .background(MaterialTheme.colorScheme.primary)
+                    section.items.forEach { itemText ->
+                        val formatted = remember(itemText, primaryColor, errorColor, tertiaryColor, mutedColor) {
+                            formatVnMemoItem(
+                                text = itemText,
+                                primaryColor = primaryColor,
+                                errorColor = errorColor,
+                                tertiaryColor = tertiaryColor,
+                                mutedColor = mutedColor
                             )
                         }
-                        Column(
-                            modifier = Modifier.weight(1f).padding(if (compact) 12.dp else 15.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.Top
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().noRippleClickable { expanded = !expanded },
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(
-                                        text = section.title,
-                                        style = titleStyle,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    if (section.legalRef.isNotBlank()) {
-                                        Text(
-                                            text = section.legalRef,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                                Icon(
-                                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            val contentBlock: @Composable () -> Unit = {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-                                section.items.forEach { itemText ->
-                                    val formatted = remember(itemText, primaryColor, errorColor, tertiaryColor, mutedColor) {
-                                        formatVnMemoItem(
-                                            text = itemText,
-                                            primaryColor = primaryColor,
-                                            errorColor = errorColor,
-                                            tertiaryColor = tertiaryColor,
-                                            mutedColor = mutedColor
-                                        )
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                                        verticalAlignment = Alignment.Top
-                                    ) {
-                                        Text(
-                                            "• ",
-                                            style = bodyStyle,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = primaryColor
-                                        )
-                                        Text(
-                                            text = formatted,
-                                            style = bodyStyle,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (animMode == AnimationMode.OFF) {
-                            if (expanded) contentBlock()
-                        } else {
-                            AnimatedVisibility(
-                                visible = expanded,
-                                enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                                exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                            ) { contentBlock() }
-                        }
+                            Text(
+                                "• ",
+                                style = bodyStyle,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = primaryColor
+                            )
+                            Text(
+                                text = formatted,
+                                style = bodyStyle,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                     }
                 }

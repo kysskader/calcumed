@@ -1525,20 +1525,13 @@ private fun ClinicalProtocolReaderView(
 
                         // Item 1: Встроенное «Содержание» с быстрыми ссылками-переходами
                         item(key = "proto_toc") {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                tonalElevation = 1.dp,
-                                shadowElevation = 1.5.dp,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
+                            IosAccordionCardCustomHeader(
+                                expanded = isInlineTocExpanded,
+                                onToggle = { isInlineTocExpanded = !isInlineTocExpanded },
+                                compact = AppSettings.compactCards,
+                                header = {
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .noRippleClickable { isInlineTocExpanded = !isInlineTocExpanded }
-                                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                                        modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
@@ -1567,14 +1560,12 @@ private fun ClinicalProtocolReaderView(
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-
-                                    AnimatedVisibility(visible = isInlineTocExpanded) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
+                                }
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
                                             var topChapterNum = 0
                                             sections.forEach { sec ->
                                                 val isSub = sec.level > 1
@@ -1627,8 +1618,6 @@ private fun ClinicalProtocolReaderView(
                                         }
                                     }
                                 }
-                            }
-                        }
 
                         // Items 2..N: Полный дословный текст протокола с якорями глав, подсветкой и копированием
                         items(readerRows, key = { it.key }) { row ->

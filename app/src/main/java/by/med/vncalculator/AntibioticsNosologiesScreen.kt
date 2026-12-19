@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -151,10 +152,19 @@ fun AntibioticsNosologiesSection(
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(if (compact) 12.dp else 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    if (isExpanded) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .fillMaxHeight()
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f).padding(if (compact) 12.dp else 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -241,7 +251,7 @@ fun AntibioticsNosologiesSection(
                             modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
 
                             if (item.pathogens.isNotEmpty()) {
                                 Text(
@@ -259,7 +269,6 @@ fun AntibioticsNosologiesSection(
                             if (item.isNosology && item.nosology != null) {
                                 val nos = item.nosology
                                 if (nos.variants.size > 1) {
-                                    val currentLabel = nos.variants.getOrNull(activeVariantIndex)?.severityOrProfile.orEmpty()
                                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Text(
                                             text = "Вариант / тяжесть",
@@ -267,65 +276,17 @@ fun AntibioticsNosologiesSection(
                                             fontWeight = FontWeight.Medium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        Box(modifier = Modifier.fillMaxWidth()) {
-                                            Surface(
-                                                onClick = { variantDropdownExpanded = !variantDropdownExpanded },
-                                                shape = RoundedCornerShape(12.dp),
-                                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                                border = BorderStroke(
-                                                    1.dp,
-                                                    if (variantDropdownExpanded) MaterialTheme.colorScheme.primary
-                                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                                                ),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .heightIn(min = 44.dp)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Text(
-                                                        text = currentLabel,
-                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = MaterialTheme.colorScheme.onSurface,
-                                                        maxLines = 2,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.weight(1f).padding(end = 6.dp)
-                                                    )
-                                                    Icon(
-                                                        imageVector = if (variantDropdownExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
-                                            DropdownMenu(
-                                                expanded = variantDropdownExpanded,
-                                                onDismissRequest = { variantDropdownExpanded = false },
-                                                modifier = Modifier.fillMaxWidth(0.84f)
-                                            ) {
-                                                repeat(nos.variants.size) { vIdx ->
-                                                    if (vIdx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                                    DropdownMenuItem(
-                                                        text = {
-                                                            Text(
-                                                                text = nos.variants[vIdx].severityOrProfile,
-                                                                fontWeight = if (vIdx == activeVariantIndex) FontWeight.Bold else FontWeight.Normal
-                                                            )
-                                                        },
-                                                        onClick = {
-                                                            activeVariantIndex = vIdx
-                                                            variantDropdownExpanded = false
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
+                                        IosInlineDropdownSelector(
+                                            items = nos.variants.indices.toList(),
+                                            selectedItem = activeVariantIndex,
+                                            itemLabel = { nos.variants[it].severityOrProfile },
+                                            onSelect = { activeVariantIndex = it },
+                                            expanded = variantDropdownExpanded,
+                                            onExpandedChange = { variantDropdownExpanded = it },
+                                            nested = true,
+                                            animMode = animMode,
+                                            cardScale = cardScale
+                                        )
                                     }
                                 }
 
@@ -388,7 +349,7 @@ fun AntibioticsNosologiesSection(
                                                     }
                                                 }
                                                 if (activeV.betaLactamAllergyOrAlternative.isNotBlank() && activeV.stepDownOral.isNotBlank()) {
-                                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
                                                 }
                                                 if (activeV.stepDownOral.isNotBlank()) {
                                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -510,6 +471,7 @@ fun AntibioticsNosologiesSection(
                             exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
                         ) { expandedContent() }
                     }
+                }
                 }
             }
         }

@@ -269,62 +269,17 @@ fun AntibioticsTab(
                         modifier = Modifier.padding(start = 2.dp)
                     )
                     var papCatExpanded by remember { mutableStateOf(false) }
-                    ExposedDropdownMenuBox(
+                    IosInlineDropdownSelector(
+                        items = papCategories,
+                        selectedItem = selectedPapCategory,
+                        itemLabel = { it },
+                        onSelect = { selectedPapCategory = it },
                         expanded = papCatExpanded,
-                        onExpandedChange = { papCatExpanded = !papCatExpanded }
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 1.dp,
-                            shadowElevation = 2.dp,
-                            border = BorderStroke(
-                                1.dp,
-                                if (papCatExpanded) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            ),
-                            modifier = Modifier
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                                .fillMaxWidth()
-                                .heightIn(min = 46.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = selectedPapCategory,
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp * cardScale),
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
-                                )
-                                Icon(
-                                    imageVector = if (papCatExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        ExposedDropdownMenu(expanded = papCatExpanded, onDismissRequest = { papCatExpanded = false }) {
-                            repeat(papCategories.size) { index ->
-                                val cat = papCategories[index]
-                                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                DropdownMenuItem(
-                                    text = { Text(cat, fontWeight = if (cat == selectedPapCategory) FontWeight.Bold else FontWeight.Normal) },
-                                    onClick = {
-                                        selectedPapCategory = cat
-                                        papCatExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
+                        onExpandedChange = { papCatExpanded = it },
+                        nested = false,
+                        animMode = animMode,
+                        cardScale = cardScale
+                    )
                 }
 
                 val filteredProcs = remember(db.pap.procedures, searchQuery, selectedPapCategory) {
@@ -356,57 +311,16 @@ fun AntibioticsTab(
                             val hasAgeInput = papChildYearsText.isNotBlank() || papChildMonthsText.isNotBlank()
                             val totalMonths = pYears * 12.0 + pMonthsExtra
 
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                tonalElevation = 1.dp,
-                                shadowElevation = 2.dp,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)),
-                                modifier = Modifier.fillMaxWidth()
+                            IosAccordionCard(
+                                title = "Расчёт антибиотикопрофилактики для детей",
+                                expanded = showPediatricPapCalc,
+                                onToggle = { showPediatricPapCalc = !showPediatricPapCalc },
+                                animMode = animMode,
+                                cardScale = cardScale,
+                                accentColor = MaterialTheme.colorScheme.tertiary,
+                                titleColor = MaterialTheme.colorScheme.tertiary,
+                                compact = compact
                             ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .noRippleClickable { showPediatricPapCalc = !showPediatricPapCalc },
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Расчёт антибиотикопрофилактики для детей",
-                                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp * cardScale),
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.tertiary,
-                                            modifier = Modifier.weight(1f).padding(end = 8.dp)
-                                        )
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                            ) {
-                                                Text(
-                                                    text = if (showPediatricPapCalc) "Скрыть" else "Показать",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp * cardScale),
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.tertiary
-                                                )
-                                                Icon(
-                                                    imageVector = if (showPediatricPapCalc) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.tertiary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    if (showPediatricPapCalc) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -444,58 +358,18 @@ fun AntibioticsTab(
                                                 fontWeight = FontWeight.Medium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
-                                            ExposedDropdownMenuBox(
+                                            IosInlineDropdownSelector(
+                                                items = pCalc.drugs,
+                                                selectedItem = selectedPedDrug,
+                                                itemLabel = { it.drugName },
+                                                onSelect = { selectedPapDrugId = it.drugId },
                                                 expanded = papDrugDropdownExpanded,
-                                                onExpandedChange = { papDrugDropdownExpanded = !papDrugDropdownExpanded }
-                                            ) {
-                                                Surface(
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                                    border = BorderStroke(
-                                                        1.dp,
-                                                        if (papDrugDropdownExpanded) MaterialTheme.colorScheme.primary
-                                                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                                                    ),
-                                                    modifier = Modifier
-                                                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                                                        .fillMaxWidth()
-                                                        .height(44.dp)
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Text(
-                                                            text = selectedPedDrug?.drugName ?: "",
-                                                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp * cardScale),
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = MaterialTheme.colorScheme.onSurface,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                            modifier = Modifier.weight(1f).padding(end = 6.dp)
-                                                        )
-                                                        Icon(
-                                                            imageVector = if (papDrugDropdownExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                                            contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
-                                                    }
-                                                }
-                                                ExposedDropdownMenu(expanded = papDrugDropdownExpanded, onDismissRequest = { papDrugDropdownExpanded = false }) {
-                                                    repeat(pCalc.drugs.size) { index ->
-                                                        val d = pCalc.drugs[index]
-                                                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                                        DropdownMenuItem(
-                                                            text = { Text(d.drugName, fontWeight = if (d.drugId == selectedPapDrugId) FontWeight.Bold else FontWeight.Normal) },
-                                                            onClick = {
-                                                                selectedPapDrugId = d.drugId
-                                                                papDrugDropdownExpanded = false
-                                                            }
-                                                        )
-                                                    }
-                                                }
-                                            }
+                                                onExpandedChange = { papDrugDropdownExpanded = it },
+                                                nested = true,
+                                                animMode = animMode,
+                                                cardScale = cardScale,
+                                                itemKey = { it.drugId }
+                                            )
                                         }
 
                                         if (selectedPedDrug != null && pWeight != null) {
@@ -562,8 +436,6 @@ fun AntibioticsTab(
                                                 )
                                             }
                                         }
-                                    }
-                                }
                             }
                         }
                     }
@@ -1316,76 +1188,12 @@ private fun CollapsibleReferenceSection(
     content: @Composable ColumnScope.() -> Unit
 ) {
     var expanded by remember(initiallyExpanded) { mutableStateOf(initiallyExpanded) }
-    val animMode = AppSettings.animationMode
-
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = 2.dp,
-        border = BorderStroke(
-            1.dp,
-            if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-        ),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            if (expanded) {
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.primary)
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f).padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().noRippleClickable { expanded = !expanded },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = title,
-                        style = titleStyle,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp)
-                    )
-                    Icon(
-                        imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                val bodyBlock: @Composable () -> Unit = {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-                        content()
-                    }
-                }
-
-                if (animMode == AnimationMode.OFF) {
-                    if (expanded) bodyBlock()
-                } else {
-                    AnimatedVisibility(
-                        visible = expanded,
-                        enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                        exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                    ) {
-                        bodyBlock()
-                    }
-                }
-            }
-        }
-    }
+    IosAccordionCard(
+        title = title,
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        content = content
+    )
 }
 
 @Composable
