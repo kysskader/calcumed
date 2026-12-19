@@ -102,6 +102,7 @@ data class VnWorkCapacityCode(
 
 data class VnRuleSection(
     val id: String,
+    val category: String = "Общие правила",
     val title: String,
     val legalRef: String,
     val items: List<String>
@@ -485,6 +486,7 @@ object NewModulesJsonParsers {
             val o = secArr.getJSONObject(i)
             VnRuleSection(
                 id = o.optString("id", "sec_$i"),
+                category = o.optString("category", "Общие правила").ifBlank { "Общие правила" },
                 title = o.optString("title", ""),
                 legalRef = o.optString("legal_ref", ""),
                 items = o.optJSONArray("items").toStringList()

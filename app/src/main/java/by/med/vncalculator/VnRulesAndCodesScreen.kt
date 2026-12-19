@@ -11,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -276,13 +277,23 @@ fun VnMemoVkkScreen(
         return
     }
 
+    val categories = remember(db.rulesSections) {
+        listOf("Все") + db.rulesSections.map { it.category }.distinct()
+    }
+    var selectedCategory by remember { mutableStateOf("Все") }
+
     val hasSearch = searchQuery.isNotBlank()
-    val filteredSections = remember(db.rulesSections, searchQuery) {
+    val filteredSections = remember(db.rulesSections, searchQuery, selectedCategory) {
         val q = searchQuery.trim().lowercase()
-        if (q.isBlank()) db.rulesSections else db.rulesSections.filter { sec ->
-            sec.title.lowercase().contains(q) ||
+        db.rulesSections.filter { sec ->
+            val catOk = hasSearch || selectedCategory == "Все" || sec.category == selectedCategory
+            val qOk = if (q.isBlank()) true else {
+                sec.title.lowercase().contains(q) ||
                     sec.legalRef.lowercase().contains(q) ||
+                    sec.category.lowercase().contains(q) ||
                     sec.items.any { it.lowercase().contains(q) }
+            }
+            catOk && qOk
         }
     }
 
@@ -303,6 +314,35 @@ fun VnMemoVkkScreen(
                 onValueChange = onSearchQueryChange,
                 placeholder = "Поиск: ВКК, 10 дней, задним числом, уход, алкоголь, дубликат..."
             )
+        }
+
+        if (categories.size > 2) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp)
+            ) {
+                items(categories) { category ->
+                    val isSelected = !hasSearch && selectedCategory == category
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                        border = if (isSelected) null else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.noRippleClickable {
+                            selectedCategory = category
+                            if (hasSearch) onSearchQueryChange("")
+                        }
+                    ) {
+                        Text(
+                            text = category,
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp * cardScale),
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
         }
 
         LazyColumn(

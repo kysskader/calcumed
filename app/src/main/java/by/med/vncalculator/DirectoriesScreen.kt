@@ -64,7 +64,9 @@ fun Directory1657Tab(
             val matchesFavorites = !onlyFavorites || favoritesSnapshot.contains(entry.favoriteKey)
             val matchesQuery = if (searchQuery.isBlank()) true else {
                 val q = searchQuery.trim().lowercase()
-                entry.icdCode.lowercase().contains(q) ||
+                val icdTokens = entry.icdCode.split(",", ";").map { it.trim() }.filter { it.isNotEmpty() }
+                matchesIcd10Query(icdTokens, searchQuery) ||
+                        entry.icdCode.lowercase().contains(q) ||
                         entry.diagnosis.lowercase().contains(q) ||
                         entry.variants.any { it.condition.lowercase().contains(q) } ||
                         entry.note.lowercase().contains(q)

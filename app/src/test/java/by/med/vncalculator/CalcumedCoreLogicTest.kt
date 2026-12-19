@@ -250,6 +250,16 @@ class CalcumedCoreLogicTest {
     }
 
     @Test
+    fun icd10Query_matchesLatinCyrillicAndRanges() {
+        assertTrue(matchesIcd10Query(listOf("K35.0–K35.9"), "K35.3"))
+        assertTrue(matchesIcd10Query(listOf("K35.0–K35.9"), "К35.3")) // Cyrillic К
+        assertTrue(matchesIcd10Query(listOf("S52"), "s52.5"))
+        assertTrue(matchesIcd10Query(listOf("C00–C14"), "С05")) // Cyrillic С
+        assertTrue(matchesIcd10Query(listOf("M54"), "М54.2")) // Cyrillic М
+        assertFalse(matchesIcd10Query(listOf("K35.0–K35.9"), "K40"))
+    }
+
+    @Test
     fun dispensary173_filtersByAgeAndSexAccurately() {
         val sampleData = Dispensary173Data(
             title = "Диспансеризация",
