@@ -140,37 +140,13 @@ fun AntibioticsNosologiesSection(
             var activeVariantIndex by rememberSaveable { mutableIntStateOf(0) }
             var variantDropdownExpanded by remember { mutableStateOf(false) }
 
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 1.dp,
-                shadowElevation = 2.dp,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isExpanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    if (isExpanded) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.dp)
-                                .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.primary)
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f).padding(if (compact) 12.dp else 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .noRippleClickable { isExpanded = !isExpanded },
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+            IosAccordionCardCustomHeader(
+                expanded = isExpanded,
+                onToggle = { isExpanded = !isExpanded },
+                animMode = animMode,
+                cardScale = cardScale,
+                compact = compact,
+                header = {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -244,14 +220,12 @@ fun AntibioticsNosologiesSection(
                         maxLines = if (!isExpanded && compact) 2 else Int.MAX_VALUE,
                         overflow = TextOverflow.Ellipsis
                     )
-                    }
-
-                    val expandedContent: @Composable () -> Unit = {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                }
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
 
                             if (item.pathogens.isNotEmpty()) {
                                 Text(
@@ -459,13 +433,6 @@ fun AntibioticsNosologiesSection(
                                     }
                                 }
                             }
-                        }
-                    }
-
-                    IosExpandableContent(visible = isExpanded, animMode = animMode) {
-                        expandedContent()
-                    }
-                }
                 }
             }
         }

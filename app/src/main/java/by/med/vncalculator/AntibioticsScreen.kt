@@ -317,8 +317,6 @@ fun AntibioticsTab(
                                 onToggle = { showPediatricPapCalc = !showPediatricPapCalc },
                                 animMode = animMode,
                                 cardScale = cardScale,
-                                accentColor = MaterialTheme.colorScheme.tertiary,
-                                titleColor = MaterialTheme.colorScheme.tertiary,
                                 compact = compact
                             ) {
                                         Row(

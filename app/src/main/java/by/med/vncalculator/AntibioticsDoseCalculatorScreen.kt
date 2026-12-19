@@ -557,28 +557,20 @@ fun AntibioticsDoseCalculatorSection(
 
                 val animMode = AppSettings.animationMode
                 val accentColor = MaterialTheme.colorScheme.primary
+                val borderColor = rememberIosCardBorderColor(drugDropdownExpanded, accentColor, animMode)
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 1.dp,
                     shadowElevation = 2.dp,
-                    border = BorderStroke(
-                        1.dp,
-                        if (drugDropdownExpanded) accentColor.copy(alpha = 0.45f)
-                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                    ),
+                    border = BorderStroke(1.dp, borderColor),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                        if (drugDropdownExpanded) {
-                            Box(
-                                modifier = Modifier
-                                    .width(3.dp)
-                                    .fillMaxHeight()
-                                    .background(accentColor)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .iosLeftAccentBar(drugDropdownExpanded, accentColor, animMode)
+                    ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -757,7 +749,6 @@ fun AntibioticsDoseCalculatorSection(
                             IosExpandableContent(visible = drugDropdownExpanded, animMode = animMode) {
                                 dropdownBody()
                             }
-                        }
                     }
                 }
             }

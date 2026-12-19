@@ -310,64 +310,22 @@ fun Dispensary173Screen(
         }
 
         item(key = "disp173_form2u") {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 0.dp,
-                shadowElevation = 1.dp,
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
+            IosAccordionCard(
+                title = "Форма 2/у-ДВ, факторы риска и примечания",
+                footerNote = "Постановление МЗ РБ № 173",
+                expanded = state.showForm2u,
+                onToggle = { state.showForm2u = !state.showForm2u },
+                animMode = animMode,
+                cardScale = cardScale,
+                compact = compact
             ) {
-                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    if (state.showForm2u) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.dp)
-                                .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.primary)
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f).padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().noRippleClickable { state.showForm2u = !state.showForm2u },
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Форма 2/у-ДВ, факторы риска и примечания (Пост. № 173)",
-                                style = titleStyle,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f).padding(end = 8.dp)
-                            )
-                            Icon(
-                                imageVector = if (state.showForm2u) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        val bodyBlock: @Composable () -> Unit = {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-                                db.physicalAndRiskForm2u.forEach { line ->
-                                    Text("• $line", style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
-                                }
-                                if (db.notes.isNotEmpty()) {
-                                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-                                    db.notes.forEach { note ->
-                                        Text("• $note", style = bodyStyle, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
-                        }
-
-                        IosExpandableContent(visible = state.showForm2u, animMode = animMode) {
-                            bodyBlock()
-                        }
+                db.physicalAndRiskForm2u.forEach { line ->
+                    Text("• $line", style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
+                }
+                if (db.notes.isNotEmpty()) {
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                    db.notes.forEach { note ->
+                        Text("• $note", style = bodyStyle, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

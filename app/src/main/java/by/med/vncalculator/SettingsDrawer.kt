@@ -897,16 +897,14 @@ private fun SettingsCardSurface(
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
+    val accent = MaterialTheme.colorScheme.primary
+    val borderColor = rememberIosCardBorderColor(expanded, accent, AppSettings.animationMode)
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
         shadowElevation = 2.dp,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-        ),
+        border = BorderStroke(1.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
             .then(
@@ -919,18 +917,12 @@ private fun SettingsCardSurface(
                 }
             )
     ) {
-        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            if (expanded) {
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.primary)
-                )
-            }
-            Box(modifier = Modifier.weight(1f)) {
-                content()
-            }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .iosLeftAccentBar(expanded, accent, AppSettings.animationMode)
+        ) {
+            content()
         }
     }
 }

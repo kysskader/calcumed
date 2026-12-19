@@ -415,7 +415,6 @@ private fun VteScalesSection(
                         onToggle = { historyExpanded = !historyExpanded },
                         animMode = animMode,
                         cardScale = cardScale,
-                        titleColor = MaterialTheme.colorScheme.primary,
                         compact = compact
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -815,7 +814,7 @@ private fun VteDosesSection(
                         modifier = Modifier.fillMaxWidth().padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        Text(selectedDrug.name, style = titleStyle, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                        Text(selectedDrug.name, style = titleStyle, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
                         Text(selectedDrug.group, style = bodyStyle, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                         Surface(
@@ -903,18 +902,16 @@ private fun VtePerioperativeSection(
     compact: Boolean,
     onOpenHasBled: () -> Unit
 ) {
-    val categories = listOf("Все", "Антикоагулянты", "Антиагреганты")
-    val filtered = remember(db.perioperative, state.periopCategory, state.periopSearch) {
+    val filtered = remember(db.perioperative, state.periopSearch) {
         val q = state.periopSearch.trim().lowercase()
         db.perioperative.filter { item ->
-            val catOk = state.periopCategory == "Все" || item.category == state.periopCategory
-            val qOk = q.isBlank() ||
+            q.isBlank() ||
                     item.drug.lowercase().contains(q) ||
+                    item.category.lowercase().contains(q) ||
                     item.lowRisk.lowercase().contains(q) ||
                     item.highRisk.lowercase().contains(q) ||
                     item.bridging.lowercase().contains(q) ||
                     item.neuraxial.lowercase().contains(q)
-            catOk && qOk
         }
     }
 
@@ -934,40 +931,29 @@ private fun VtePerioperativeSection(
                 placeholder = "Поиск: варфарин, ривароксабан, клопидогрел, спинальная..."
             )
         }
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(horizontal = 12.dp)
-        ) {
-            items(categories) { cat ->
-                ModulePillToggle(
-                    text = cat,
-                    selected = state.periopCategory == cat,
-                    onClick = { state.periopCategory = cat },
-                    cardScale = cardScale
-                )
-            }
-        }
 
         Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp,
+            shadowElevation = 2.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
                 .noRippleClickable { onOpenHasBled() }
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
                         text = "Рассчитать риск кровотечения (HAS-BLED)",
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp * cardScale),
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp * cardScale),
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "Открыть калькулятор шкалы кровотечений",
@@ -1008,7 +994,7 @@ private fun VtePerioperativeSection(
                                 text = item.drug,
                                 style = titleStyle,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f).padding(end = 6.dp)
                             )
                             Row(
@@ -1087,7 +1073,6 @@ private fun VtePerioperativeSection(
                         onToggle = { showRulesBlock = !showRulesBlock },
                         animMode = animMode,
                         cardScale = cardScale,
-                        titleColor = MaterialTheme.colorScheme.primary,
                         footerNote = "Постановление МЗ РБ № 17: пп. 46–49, Приложение 4",
                         compact = compact
                     ) {

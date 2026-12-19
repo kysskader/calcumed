@@ -430,36 +430,30 @@ private fun ExpandableDispensaryCard(
         lineHeight = 17.5.sp * cardScale
     )
 
+    val accentColor = MaterialTheme.colorScheme.primary
+    val borderColor = rememberIosCardBorderColor(expanded, accentColor, animMode)
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
         shadowElevation = 2.dp,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-        ),
+        border = BorderStroke(1.dp, borderColor),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            if (expanded) {
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.primary)
-                )
-            }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .iosLeftAccentBar(expanded, accentColor, animMode)
+                .padding(if (compact) 12.dp else 14.dp)
+        ) {
             Column(
                 modifier = Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = onToggleExpand
-                    )
-                    .padding(if (compact) 12.dp else 14.dp),
+                    ),
                 verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
             ) {
             Row(
@@ -568,10 +562,11 @@ private fun ExpandableDispensaryCard(
                     )
                 }
             }
+            }
 
             val expandedContent: @Composable () -> Unit = {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = if (compact) 6.dp else 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
@@ -686,7 +681,6 @@ private fun ExpandableDispensaryCard(
             IosExpandableContent(visible = expanded, animMode = animMode) {
                 expandedContent()
             }
-        }
         }
     }
 }

@@ -417,16 +417,13 @@ fun AboutAndAuthorPage(
                 }
             }
 
+            val featuresBorder = rememberIosCardBorderColor(showAppFeatures, MaterialTheme.colorScheme.primary, animMode)
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 1.dp,
                 shadowElevation = 2.dp,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (showAppFeatures) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                ),
+                border = BorderStroke(1.dp, featuresBorder),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(
@@ -434,17 +431,14 @@ fun AboutAndAuthorPage(
                         indication = null
                     ) { showAppFeatures = !showAppFeatures }
             ) {
-                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    if (showAppFeatures) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.dp)
-                                .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.primary)
-                        )
-                    }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .iosLeftAccentBar(showAppFeatures, MaterialTheme.colorScheme.primary, animMode)
+                        .padding(14.dp)
+                ) {
                     Column(
-                        modifier = Modifier.weight(1f).padding(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
@@ -481,13 +475,14 @@ fun AboutAndAuthorPage(
                             modifier = Modifier.padding(12.dp)
                         )
                     }
+                    }
 
                     ExpandableSettingsBlock(visible = showAppFeatures, animMode = animMode) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             Text(
                                 text = "Все возможности приложения:",
                                 style = MaterialTheme.typography.labelLarge,
@@ -503,20 +498,16 @@ fun AboutAndAuthorPage(
                             }
                         }
                     }
-                    }
                 }
             }
 
+            val faqBorder = rememberIosCardBorderColor(showFaq, MaterialTheme.colorScheme.primary, animMode)
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 1.dp,
                 shadowElevation = 2.dp,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (showFaq) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                ),
+                border = BorderStroke(1.dp, faqBorder),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(
@@ -524,40 +515,33 @@ fun AboutAndAuthorPage(
                         indication = null
                     ) { showFaq = !showFaq }
             ) {
-                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    if (showFaq) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.dp)
-                                .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.primary)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .iosLeftAccentBar(showFaq, MaterialTheme.colorScheme.primary, animMode)
+                        .padding(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "FAQ — как устроены разделы",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Icon(
+                            imageVector = if (showFaq) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (showFaq) "Свернуть" else "Развернуть",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Column(
-                        modifier = Modifier.weight(1f).padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "FAQ — как устроены разделы",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Icon(
-                                imageVector = if (showFaq) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                contentDescription = if (showFaq) "Свернуть" else "Развернуть",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
 
                     ExpandableSettingsBlock(visible = showFaq, animMode = animMode) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             faqItems.forEachIndexed { idx, faq ->
@@ -565,60 +549,48 @@ fun AboutAndAuthorPage(
                                 if (idx > 0) {
                                     HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
                                 }
-                                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                                    if (isFaqExpanded) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(3.dp)
-                                                .fillMaxHeight()
-                                                .background(MaterialTheme.colorScheme.primary)
-                                        )
-                                        Spacer(Modifier.width(10.dp))
-                                    }
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null
-                                            ) {
-                                                expandedFaqIndex = if (isFaqExpanded) null else idx
-                                            }
-                                            .padding(vertical = 8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .iosLeftAccentBar(isFaqExpanded, MaterialTheme.colorScheme.primary, animMode)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
                                         ) {
-                                            Text(
-                                                text = faq.question,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.weight(1f).padding(end = 8.dp)
-                                            )
-                                            Icon(
-                                                imageVector = if (isFaqExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                                contentDescription = if (isFaqExpanded) "Свернуть" else "Развернуть",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                            expandedFaqIndex = if (isFaqExpanded) null else idx
                                         }
+                                        .padding(start = if (isFaqExpanded) 10.dp else 0.dp, top = 8.dp, bottom = 8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = faq.question,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                        )
+                                        Icon(
+                                            imageVector = if (isFaqExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                            contentDescription = if (isFaqExpanded) "Свернуть" else "Развернуть",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
 
-                                        ExpandableSettingsBlock(visible = isFaqExpanded, animMode = animMode) {
-                                            Text(
-                                                text = faq.answer,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.padding(bottom = 4.dp)
-                                            )
-                                        }
+                                    ExpandableSettingsBlock(visible = isFaqExpanded, animMode = animMode) {
+                                        Text(
+                                            text = faq.answer,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
+                                        )
                                     }
                                 }
                             }
                         }
-                    }
                     }
                 }
             }
@@ -756,65 +728,54 @@ fun AboutAndAuthorPage(
                     if (index > 0) {
                         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
                     }
-                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                        if (isExpanded) {
-                            Box(
-                                modifier = Modifier
-                                    .width(3.dp)
-                                    .fillMaxHeight()
-                                    .background(MaterialTheme.colorScheme.primary)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    expandedChangelogVersion = if (isExpanded) null else entry.version
-                                }
-                                .padding(vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .iosLeftAccentBar(isExpanded, MaterialTheme.colorScheme.primary, animMode)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
                             ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                    Text(
-                                        text = "Версия ${entry.version}",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (entry.version == appVersionName) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = entry.subtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Icon(
-                                    imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                    contentDescription = if (isExpanded) "Свернуть" else "Развернуть",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                expandedChangelogVersion = if (isExpanded) null else entry.version
+                            }
+                            .padding(start = if (isExpanded) 10.dp else 0.dp, top = 6.dp, bottom = 6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = "Версия ${entry.version}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (entry.version == appVersionName) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = entry.subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            Icon(
+                                imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = if (isExpanded) "Свернуть" else "Развернуть",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
 
-                            ExpandableSettingsBlock(visible = isExpanded, animMode = animMode) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    entry.changes.forEach { change ->
-                                        Text(
-                                            text = "• $change",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
+                        ExpandableSettingsBlock(visible = isExpanded, animMode = animMode) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                entry.changes.forEach { change ->
+                                    Text(
+                                        text = "• $change",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
                                 }
                             }
                         }
