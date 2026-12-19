@@ -274,6 +274,9 @@ object VnCalculatorEngine {
     var vteDb: VteAnticoagulantsDb? = null
         private set
 
+    var medicalCalculatorsDb: MedicalCalculatorsDb? = null
+        private set
+
     fun initDirectories(context: Context) {
         AppSettings.init(context)
         if (order1657Directory.isEmpty()) {
@@ -295,6 +298,9 @@ object VnCalculatorEngine {
         }
         if (vteDb == null) {
             vteDb = NewModulesJsonParsers.loadVteAnticoagulants(context)
+        }
+        if (medicalCalculatorsDb == null) {
+            medicalCalculatorsDb = MedicalCalculatorsEngine.loadMedicalCalculators(context)
         }
     }
 

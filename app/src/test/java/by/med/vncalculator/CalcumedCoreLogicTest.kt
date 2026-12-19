@@ -260,6 +260,59 @@ class CalcumedCoreLogicTest {
     }
 
     @Test
+    fun medicalCalculators_keyFormulasAndConvertersAreAccurate() {
+        val ckd = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "ckd_epi_creatinine",
+            mapOf("age_years" to "50", "sex" to "male", "creatinine_value" to "88.4", "creatinine_unit" to "umol_L")
+        )
+        assertNotNull(ckd)
+        assertTrue("Expected eGFR ~88-96, got ${ckd!!.primaryValue}", ckd.primaryValue.replace(',', '.').toDouble() in 85.0..98.0)
+
+        val park = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "parkland_baxter_burns",
+            mapOf("weight_kg" to "70", "burn_area_pct" to "20", "age_over_50" to "false", "inhalation_or_electro" to "true")
+        )
+        assertEquals("5600", park?.primaryValue)
+
+        val qtc = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "qtc_bazett_framingham_fridericia",
+            mapOf("qt_ms" to "400", "rr_sec" to "1.0")
+        )
+        assertEquals("400", qtc?.primaryValue)
+
+        val pf = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "respiratory_index_pf_ratio",
+            mapOf("pao2_mmhg" to "80", "fio2_frac" to "0.5")
+        )
+        assertEquals("160", pf?.primaryValue)
+
+        val ca = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "albumin_corrected_calcium",
+            mapOf("ca_total_mmol" to "2.0", "albumin_g_l" to "30")
+        )
+        assertEquals("2,20", ca?.primaryValue)
+
+        val map = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "map_and_cpp",
+            mapOf("sbp" to "120", "dbp" to "60")
+        )
+        assertEquals("80", map?.primaryValue)
+
+        val si = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "shock_index_algover",
+            mapOf("hr" to "120", "sbp" to "80")
+        )
+        assertEquals("1,50", si?.primaryValue)
+
+        val convCr = MedicalCalculatorsEngine.convertMedicalUnit("creatinine_conv", 88.4, true).first
+        assertEquals(1.0, convCr, 0.01)
+        val convBili = MedicalCalculatorsEngine.convertMedicalUnit("bilirubin_conv", 17.1, true).first
+        assertEquals(1.0, convBili, 0.01)
+        val convUrea = MedicalCalculatorsEngine.convertMedicalUnit("urea_bun_conv", 10.0, true).first
+        assertEquals(28.0, convUrea, 0.01)
+    }
+
+    @Test
     fun dispensary173_filtersByAgeAndSexAccurately() {
         val sampleData = Dispensary173Data(
             title = "Диспансеризация",

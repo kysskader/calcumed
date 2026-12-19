@@ -442,51 +442,57 @@ fun CombinedCalculatorAndVkkTab(
                     }
 
                     SectionBlock(visible = isMultiPeriodMode, animMode = animMode) {
-                        Button(
-                            onClick = {
-                                if (effectiveDaysCount <= 0) return@Button
-                                val actualStart = if (state.calcMode == 0 && !state.includeStartDay) state.calcStartDate.plusDays(1) else state.calcStartDate
-                                val actualEnd = if (state.calcMode == 0 && !state.includeEndDay) effectiveEndDate.minusDays(1) else effectiveEndDate
-                                val validEnd = if (actualEnd.isBefore(actualStart)) actualStart else actualEnd
-                                state.periods.add(SickLeavePeriod(startDate = actualStart, endDate = validEnd))
-                                val nextStart = validEnd.plusDays(1)
-                                state.calcStartDate = nextStart
-                                state.calcCustomEndDate = nextStart.plusDays((effectiveDaysCount - 1).coerceAtLeast(0).toLong())
-                                state.includeStartDay = true
-                                state.includeEndDay = true
-                            },
-                            enabled = effectiveDaysCount > 0,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 2.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp)
                         ) {
-                            Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("В случай", maxLines = 1)
+                            Button(
+                                onClick = {
+                                    if (effectiveDaysCount <= 0) return@Button
+                                    val actualStart = if (state.calcMode == 0 && !state.includeStartDay) state.calcStartDate.plusDays(1) else state.calcStartDate
+                                    val actualEnd = if (state.calcMode == 0 && !state.includeEndDay) effectiveEndDate.minusDays(1) else effectiveEndDate
+                                    val validEnd = if (actualEnd.isBefore(actualStart)) actualStart else actualEnd
+                                    state.periods.add(SickLeavePeriod(startDate = actualStart, endDate = validEnd))
+                                    val nextStart = validEnd.plusDays(1)
+                                    state.calcStartDate = nextStart
+                                    state.calcCustomEndDate = nextStart.plusDays((effectiveDaysCount - 1).coerceAtLeast(0).toLong())
+                                    state.includeStartDay = true
+                                    state.includeEndDay = true
+                                },
+                                enabled = effectiveDaysCount > 0,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 2.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("В случай", maxLines = 1)
+                            }
+
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                            )
+
+                            MultiPeriodSummaryContent(
+                                periods = sortedPeriods,
+                                continuousCaseDays = continuousCaseDays,
+                                totalYearDays = totalYearDays,
+                                milestones = milestones,
+                                warningAmberColor = warningAmberColor,
+                                continuousGreenColor = continuousGreenColor,
+                                animMode = animMode,
+                                compact = compact,
+                                cardScale = cardScale,
+                                showRemainingDays = showRemainingDays,
+                                onClearAll = { state.periods.clear() },
+                                onRemovePeriod = { state.periods.remove(it) }
+                            )
                         }
                     }
                 }
-            }
-        }
-
-        if (isMultiPeriodMode) {
-            item {
-                MultiPeriodSummaryCard(
-                    periods = sortedPeriods,
-                    continuousCaseDays = continuousCaseDays,
-                    totalYearDays = totalYearDays,
-                    milestones = milestones,
-                    warningAmberColor = warningAmberColor,
-                    continuousGreenColor = continuousGreenColor,
-                    animMode = animMode,
-                    compact = compact,
-                    cardScale = cardScale,
-                    showRemainingDays = showRemainingDays,
-                    onClearAll = { state.periods.clear() },
-                    onRemovePeriod = { state.periods.remove(it) }
-                )
             }
         }
 
@@ -746,7 +752,7 @@ private fun DateSelectorRow(
 }
 
 @Composable
-private fun MultiPeriodSummaryCard(
+private fun MultiPeriodSummaryContent(
     periods: List<SickLeavePeriod>,
     continuousCaseDays: Int,
     totalYearDays: Int,
@@ -764,25 +770,17 @@ private fun MultiPeriodSummaryCard(
         milestones.firstOrNull { it.dayNumber > continuousCaseDays }
     }
 
-    val cardTitleStyle = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp * cardScale)
+    val cardTitleStyle = MaterialTheme.typography.titleMedium.copy(fontSize = 15.5.sp * cardScale)
     val bannerTitleStyle = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale, lineHeight = 16.sp * cardScale)
     val bannerSubStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale, lineHeight = 15.sp * cardScale)
     val periodLabelStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale)
     val periodDateStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale, lineHeight = 16.sp * cardScale)
     val badgeStyle = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale)
 
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        modifier = Modifier.fillMaxWidth()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(if (compact) 12.dp else 14.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
-        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -940,7 +938,6 @@ private fun MultiPeriodSummaryCard(
             }
         }
     }
-}
 
 @Composable
 private fun PeriodTransitionBadge(

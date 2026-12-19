@@ -200,8 +200,8 @@ fun VnMainScreen() {
     var showAboutPage by remember { mutableStateOf(false) }
     val vnCalcState = remember { VnCalculatorUiState() }
     val doseCalcState = remember { DoseCalculatorUiState(VnCalculatorEngine.antibioticsDb?.drugs?.firstOrNull()) }
-    val dispensary173State = remember { Dispensary173UiState() }
     val vteUiState = remember { VteUiState() }
+    val medCalcState = remember { MedicalCalculatorsUiState() }
     val clinicalProtocolsState = remember { ClinicalProtocolsUiState() }
 
     var remoteBlockState by remember {
@@ -259,6 +259,8 @@ fun VnMainScreen() {
             currentSection == AppSection.ORDER_1201 && search1201Query.isNotBlank() -> search1201Query = ""
             currentSection == AppSection.ONCO_389 && searchOncoQuery.isNotBlank() -> searchOncoQuery = ""
             currentSection == AppSection.ANTIBIOTICS && searchAbxQuery.isNotBlank() -> searchAbxQuery = ""
+            currentSection == AppSection.VTE_SCALES && medCalcState.hasSubScreenOpen() -> medCalcState.closeSubScreen()
+            currentSection == AppSection.VTE_SCALES && medCalcState.searchQuery.isNotBlank() -> medCalcState.searchQuery = ""
             currentSection == AppSection.VTE_ANTICOAG && vteAnticoagMode == VteSubMode.PERIOP && vteUiState.periopSearch.isNotBlank() -> vteUiState.periopSearch = ""
             currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.isProtocolFullscreen -> clinicalProtocolsState.isProtocolFullscreen = false
             currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.openedProtocol != null -> clinicalProtocolsState.openedProtocol = null
@@ -278,6 +280,7 @@ fun VnMainScreen() {
             (currentSection == AppSection.ORDER_1201 && search1201Query.isNotBlank()) ||
             (currentSection == AppSection.ONCO_389 && searchOncoQuery.isNotBlank()) ||
             (currentSection == AppSection.ANTIBIOTICS && searchAbxQuery.isNotBlank()) ||
+            (currentSection == AppSection.VTE_SCALES && (medCalcState.hasSubScreenOpen() || medCalcState.searchQuery.isNotBlank())) ||
             (currentSection == AppSection.VTE_ANTICOAG && vteAnticoagMode == VteSubMode.PERIOP && vteUiState.periopSearch.isNotBlank()) ||
             (currentSection == AppSection.CLINICAL_PROTOCOLS && (clinicalProtocolsState.openedProtocol != null || clinicalProtocolsState.searchQuery.isNotBlank() || clinicalProtocolsState.showFavoritesOnly || clinicalProtocolsState.selectedSpecialty != null))
     )
@@ -701,11 +704,10 @@ fun VnMainScreen() {
                                         AppSection.ORDER_1657 -> "Сроки ВН"
                                         AppSection.VN_MEMO -> "Памятка ВН и ВКК"
                                         AppSection.ORDER_1201 -> "Динамическое наблюдение"
-                                        AppSection.DISPENSARY_173 -> "Диспансеризация"
                                         AppSection.ONCO_389 -> "Онкология"
                                         AppSection.ANTIBIOTICS -> "Антибиотики"
                                         AppSection.DOSE_CALC -> "Калькулятор СКФ и доз АБ"
-                                        AppSection.VTE_SCALES -> "Шкалы ВТЭО и риски"
+                                        AppSection.VTE_SCALES -> "Калькуляторы и шкалы"
                                         AppSection.VTE_ANTICOAG -> "Антикоагулянты и мост"
                                         AppSection.CLINICAL_PROTOCOLS -> "Клинические протоколы"
                                     },
@@ -716,7 +718,6 @@ fun VnMainScreen() {
                                     AppSection.ORDER_1657 -> "Приказ МЗ РБ № 1657 • суммарно • $count1657"
                                     AppSection.VN_MEMO -> "Постановления № 1/1 и № 104 • оформление ВН и ВКК"
                                     AppSection.ORDER_1201 -> "Приказ МЗ РБ № 1201 от 12.09.2022 • $count1201"
-                                    AppSection.DISPENSARY_173 -> "Постановление МЗ РБ от 16.12.2024 № 173"
                                     AppSection.ONCO_389 -> "Скрининг • Диагностический минимум • Справка"
                                     AppSection.ANTIBIOTICS -> {
                                         val abxVer = VnCalculatorEngine.antibioticsDb?.version.orEmpty()
@@ -729,7 +730,7 @@ fun VnMainScreen() {
                                         "$subTitle • № 522$verPart"
                                     }
                                     AppSection.DOSE_CALC -> "CKD-EPI 2021, ОПП и подбор доз препаратов"
-                                    AppSection.VTE_SCALES -> "Caprini, Wells ТГВ/ТЭЛА, HAS-BLED • Постановление № 17"
+                                    AppSection.VTE_SCALES -> "64 формулы, шкалы ВТЭО и 5 конвертеров"
                                     AppSection.VTE_ANTICOAG -> when (vteAnticoagMode) {
                                         VteSubMode.PERIOP -> "Периоперационная отмена и мост-терапия • № 17, № 55, № 57"
                                         else -> "Расчёт доз НМГ и ПОАК с учётом СКФ • Постановление № 17"
@@ -842,8 +843,8 @@ fun VnMainScreen() {
                             onMultiPeriodModeChange = { isMultiPeriodMode = it },
                             vnCalcState = vnCalcState,
                             doseCalcState = doseCalcState,
-                            dispensary173State = dispensary173State,
                             vteUiState = vteUiState,
+                            medCalcState = medCalcState,
                             clinicalProtocolsState = clinicalProtocolsState,
                             abxSubMode = abxSubMode,
                             onAbxSubModeChange = { abxSubMode = it },
@@ -880,6 +881,8 @@ fun VnMainScreen() {
                             },
                             onOpenHasBled = {
                                 vteUiState.selectedScale = VteScaleType.HAS_BLED
+                                medCalcState.closeSubScreen()
+                                medCalcState.showVteScales = true
                                 currentSection = AppSection.VTE_SCALES
                             }
                         )
@@ -1633,7 +1636,6 @@ private fun SectionIcon(section: AppSection, selected: Boolean) {
         AppSection.ORDER_1657 -> R.drawable.ic_sec_order_1657
         AppSection.VN_MEMO -> R.drawable.ic_sec_vn_memo
         AppSection.ORDER_1201 -> R.drawable.ic_sec_order_1201
-        AppSection.DISPENSARY_173 -> R.drawable.ic_sec_dispensary_173
         AppSection.ONCO_389 -> R.drawable.ic_sec_onco_389
         AppSection.ANTIBIOTICS -> R.drawable.ic_sec_antibiotics
         AppSection.DOSE_CALC -> R.drawable.ic_sec_dose_calc
@@ -1655,8 +1657,8 @@ private fun SectionContent(
     onMultiPeriodModeChange: (Boolean) -> Unit,
     vnCalcState: VnCalculatorUiState,
     doseCalcState: DoseCalculatorUiState,
-    dispensary173State: Dispensary173UiState,
     vteUiState: VteUiState,
+    medCalcState: MedicalCalculatorsUiState,
     clinicalProtocolsState: ClinicalProtocolsUiState,
     abxSubMode: AbxSubMode,
     onAbxSubModeChange: (AbxSubMode) -> Unit,
@@ -1710,7 +1712,6 @@ private fun SectionContent(
             onFilteredCountChange = onCount1201Change,
             onNavigateTo1657 = onNavigateTo1657
         )
-        AppSection.DISPENSARY_173 -> Dispensary173Screen(state = dispensary173State)
         AppSection.ONCO_389 -> Onco389Screen(
             searchQuery = searchOncoQuery,
             onSearchQueryChange = onSearchOncoQueryChange
@@ -1760,11 +1761,10 @@ private fun SectionContent(
             onOpenRulesWithQuery = onOpenRulesWithQuery,
             doseCalcState = doseCalcState
         )
-        AppSection.VTE_SCALES -> VteAnticoagulantsTab(
-            subMode = VteSubMode.SCALES,
+        AppSection.VTE_SCALES -> MedicalCalculatorsHubScreen(
+            state = medCalcState,
             vteState = vteUiState,
-            doseCalcState = doseCalcState,
-            onOpenHasBled = onOpenHasBled
+            doseCalcState = doseCalcState
         )
         AppSection.VTE_ANTICOAG -> {
             val activeMode = if (vteAnticoagMode == VteSubMode.SCALES) VteSubMode.DOSES else vteAnticoagMode

@@ -468,7 +468,7 @@ fun VnMemoVkkScreen(
 }
 
 private val vnMemoCriticalRegex = Regex(
-    "(НЕ БОЛЕЕ\\s+\\d+\\s+исправлени\\p{L}*|НЕ проводится|недооформлен|только по решению ВКК|через ВКК|совместно с зав\\.\\s*отделением|свыше\\s+\\d+(?:/\\d+)?\\s*(?:к\\.д\\.|дн\\.|дней)?|до\\s+\\d+\\s*(?:к\\.д\\.|календарных дней|дн\\.|дней)|не ранее чем за\\s+\\d+\\s+календарных дня|\\b(?:30,\\s*60,\\s*90\\s+и\\s+105|60,\\s*90,\\s*120,\\s*150,\\s*165|120\\s+дней|150\\s+дней|180\\s+дней|240\\s+дней|60\\s+дней|90\\s+дней|14\\s+к\\.д\\.|7\\s+к\\.д\\.)\\b)",
+    "(НЕ БОЛЕЕ\\s+\\d+\\s+исправлени\\p{L}*|НЕ вносятся|НЕ исправляются|НЕ проводится|НЕ подлежит|НЕ выдаётся|ВНОСЯТСЯ изменения|ТОЛЬКО если|ТОЛЬКО через ВКК|ТОЛЬКО по решению ВКК|недооформлен|совместно с зав\\.\\s*отделением|свыше\\s+\\d+(?:/\\d+)?\\s*(?:к\\.д\\.|дн\\.|дней)?|до\\s+\\d+\\s*(?:к\\.д\\.|календарных дней|дн\\.|дней)|не ранее чем за\\s+\\d+\\s+календарных дня|\\b(?:30,\\s*60,\\s*90\\s+и\\s+105|60,\\s*90,\\s*120,\\s*150,\\s*165|120\\s+дней|150\\s+дней|180\\s+дней|240\\s+дней|60\\s+дней|90\\s+дней|14\\s+к\\.д\\.|7\\s+к\\.д\\.)\\b)",
     RegexOption.IGNORE_CASE
 )
 private val vnMemoQuoteRegex = Regex("«[^»]+»")
@@ -485,9 +485,9 @@ private fun formatVnMemoItem(
 
     // 1. Выделение заголовочного префикса до первого двоеточия
     val colonIdx = text.indexOf(':')
-    if (colonIdx in 2..85) {
+    if (colonIdx in 2..65) {
         addStyle(
-            style = SpanStyle(fontWeight = FontWeight.Bold, color = primaryColor),
+            style = SpanStyle(fontWeight = FontWeight.Bold),
             start = 0,
             end = colonIdx + 1
         )
@@ -515,7 +515,8 @@ private fun formatVnMemoItem(
     vnMemoCriticalRegex.findAll(text).forEach { m ->
         val isHardWarning = m.value.contains("НЕ ", ignoreCase = false) ||
                 m.value.contains("недооформлен", ignoreCase = true) ||
-                m.value.contains("только", ignoreCase = true)
+                m.value.contains("только", ignoreCase = true) ||
+                m.value.contains("ВНОСЯТСЯ", ignoreCase = false)
         addStyle(
             style = SpanStyle(
                 fontWeight = FontWeight.Bold,
