@@ -172,12 +172,26 @@ data class OncoProtocolNote(
     val items: List<String>
 )
 
+data class OncoDiagnosticMinimum(
+    val id: String,
+    val category: String,
+    val localization: String,
+    val icd10Codes: List<String>,
+    val legalRef: String,
+    val mandatoryExams: List<String>,
+    val additionalExams: List<String>,
+    val verificationAndRouting: String,
+    val keyNotes: String
+)
+
 data class Onco389Data(
     val title: String,
     val legalRef: String,
     val deadlines: List<String>,
+    val dispensaryScreeningPoints: List<String> = emptyList(),
     val screeningPrograms: List<OncoScreeningProgram>,
     val redFlagsLocalizations: List<OncoRedFlagLocalization>,
+    val diagnosticMinimums: List<OncoDiagnosticMinimum> = emptyList(),
     val protocolNotes: List<OncoProtocolNote> = emptyList()
 )
 
@@ -573,12 +587,29 @@ object NewModulesJsonParsers {
                 items = o.optJSONArray("items").toStringList()
             )
         }
+        val dmArr = oObj.optJSONArray("diagnostic_minimums") ?: JSONArray()
+        val diagnosticMinimums = List(dmArr.length()) { i ->
+            val o = dmArr.getJSONObject(i)
+            OncoDiagnosticMinimum(
+                id = o.optString("id", "dm_$i"),
+                category = o.optString("category", "Прочее"),
+                localization = o.optString("localization", ""),
+                icd10Codes = o.optJSONArray("icd10_codes").toStringList(),
+                legalRef = o.optString("legal_ref", ""),
+                mandatoryExams = o.optJSONArray("mandatory_exams").toStringList(),
+                additionalExams = o.optJSONArray("additional_exams").toStringList(),
+                verificationAndRouting = o.optString("verification_and_routing", ""),
+                keyNotes = o.optString("key_notes", "")
+            )
+        }
         val oncoData = Onco389Data(
             title = oObj.optString("title", ""),
             legalRef = oObj.optString("legal_ref", ""),
             deadlines = oObj.optJSONArray("deadlines").toStringList(),
+            dispensaryScreeningPoints = oObj.optJSONArray("dispensary_screening_points").toStringList(),
             screeningPrograms = programs,
             redFlagsLocalizations = redFlags,
+            diagnosticMinimums = diagnosticMinimums,
             protocolNotes = protocolNotes
         )
 

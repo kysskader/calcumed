@@ -702,7 +702,7 @@ fun VnMainScreen() {
                                         AppSection.VN_MEMO -> "Памятка ВН и ВКК"
                                         AppSection.ORDER_1201 -> "Динамическое наблюдение"
                                         AppSection.DISPENSARY_173 -> "Диспансеризация"
-                                        AppSection.ONCO_389 -> "Онконастороженность"
+                                        AppSection.ONCO_389 -> "Онкология"
                                         AppSection.ANTIBIOTICS -> "Антибиотики"
                                         AppSection.DOSE_CALC -> "Калькулятор СКФ и доз АБ"
                                         AppSection.VTE_SCALES -> "Шкалы ВТЭО и риски"
@@ -717,7 +717,7 @@ fun VnMainScreen() {
                                     AppSection.VN_MEMO -> "Постановления № 1/1 и № 104 • оформление ВН и ВКК"
                                     AppSection.ORDER_1201 -> "Приказ МЗ РБ № 1201 от 12.09.2022 • $count1201"
                                     AppSection.DISPENSARY_173 -> "Постановление МЗ РБ от 16.12.2024 № 173"
-                                    AppSection.ONCO_389 -> "Приказ № 389 • Постановления № 60 и № 35"
+                                    AppSection.ONCO_389 -> "Скрининг • Диагностический минимум • Справка"
                                     AppSection.ANTIBIOTICS -> {
                                         val abxVer = VnCalculatorEngine.antibioticsDb?.version.orEmpty()
                                         val verPart = if (abxVer.isNotBlank()) " • v$abxVer" else ""
