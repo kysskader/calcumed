@@ -383,8 +383,7 @@ fun Dispensary173Screen(
 
 enum class OncoSubMode(val title: String) {
     SCREENING("Скрининг"),
-    DIAGNOSTIC_MIN("Диаг. минимум"),
-    REFERENCE("Справка")
+    DIAGNOSTIC_MIN("Диаг. минимум")
 }
 
 @Composable
@@ -428,20 +427,14 @@ private fun OncoCleanAccordionCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(title, style = titleStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         if (subtitle.isNotBlank()) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(
-                                    subtitle,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
+                            Text(
+                                subtitle,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                     Icon(
@@ -452,16 +445,9 @@ private fun OncoCleanAccordionCard(
                 }
 
                 val bodyBlock: @Composable () -> Unit = {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.22f),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(7.dp),
-                            content = content
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                        content()
                     }
                 }
 
@@ -511,11 +497,16 @@ fun Onco389Screen(
     val titleStyle = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp * cardScale, lineHeight = 20.5.sp * cardScale)
     val bodyStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp * cardScale, lineHeight = 18.5.sp * cardScale)
 
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val errorColor = MaterialTheme.colorScheme.error
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
+    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+
     Column(
         modifier = Modifier.fillMaxSize().padding(vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 3 вкладки: Скрининг | Диаг. минимум | Справка
+        // 2 вкладки: Скрининг | Диаг. минимум
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -534,13 +525,6 @@ fun Onco389Screen(
                 cardScale = cardScale,
                 modifier = Modifier.weight(1.2f)
             )
-            ModulePillToggle(
-                text = OncoSubMode.REFERENCE.title,
-                selected = subMode == OncoSubMode.REFERENCE,
-                onClick = { subModeName = OncoSubMode.REFERENCE.name },
-                cardScale = cardScale,
-                modifier = Modifier.weight(0.95f)
-            )
         }
 
         Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
@@ -549,8 +533,7 @@ fun Onco389Screen(
                 onValueChange = onSearchQueryChange,
                 placeholder = when (subMode) {
                     OncoSubMode.SCREENING -> "Поиск: BI-RADS, ПСА, ВПЧ, 572, Форма 1-А..."
-                    OncoSubMode.DIAGNOSTIC_MIN -> "Код МКБ-10 (C50, С34), локализация, анализ..."
-                    OncoSubMode.REFERENCE -> "Поиск: сроки, 10 дней, BRCA, ECOG, № 35..."
+                    OncoSubMode.DIAGNOSTIC_MIN -> "Код МКБ-10 (C50, С34), орган, анализ..."
                 }
             )
         }
@@ -595,8 +578,12 @@ fun Onco389Screen(
                             ) {
                                 filteredDispPoints.forEach { pt ->
                                     Row(verticalAlignment = Alignment.Top) {
-                                        Text("• ", style = bodyStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                        Text(pt, style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
+                                        Text("• ", style = bodyStyle, fontWeight = FontWeight.Bold, color = primaryColor)
+                                        Text(
+                                            formatClinicalText(pt, primaryColor, mutedColor, errorColor, tertiaryColor),
+                                            style = bodyStyle,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
                                     }
                                 }
                             }
@@ -806,8 +793,12 @@ fun Onco389Screen(
                             )
                             dm.mandatoryExams.forEach { exam ->
                                 Row(verticalAlignment = Alignment.Top) {
-                                    Text("• ", style = bodyStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                    Text(exam, style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("• ", style = bodyStyle, fontWeight = FontWeight.Bold, color = primaryColor)
+                                    Text(
+                                        formatClinicalText(exam, primaryColor, mutedColor, errorColor, tertiaryColor),
+                                        style = bodyStyle,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
                                 }
                             }
 
@@ -886,78 +877,6 @@ fun Onco389Screen(
                         item(key = "dm_empty") {
                             Text(
                                 text = "По запросу «${searchQuery.trim()}» локализации не найдены.",
-                                style = bodyStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            OncoSubMode.REFERENCE -> {
-                val filteredDeadlines = remember(db.deadlines, q) {
-                    if (q.isBlank()) db.deadlines else db.deadlines.filter { it.lowercase().contains(q) }
-                }
-                val filteredProtocolNotes = remember(db.protocolNotes, q) {
-                    if (q.isBlank()) db.protocolNotes else db.protocolNotes.filter { n ->
-                        n.title.lowercase().contains(q) ||
-                            n.legalRef.lowercase().contains(q) ||
-                            n.items.any { it.lowercase().contains(q) }
-                    }
-                }
-
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
-                ) {
-                    if (filteredDeadlines.isNotEmpty()) {
-                        item(key = "onco_deadlines") {
-                            var expanded by remember(hasSearch) { mutableStateOf(true) }
-                            OncoCleanAccordionCard(
-                                title = "Сроки и организация ранней диагностики",
-                                subtitle = "Приказ МЗ РБ № 389 • Постановление № 173 • критерии качества",
-                                expanded = expanded,
-                                onToggle = { expanded = !expanded },
-                                titleStyle = titleStyle,
-                                cardScale = cardScale,
-                                animMode = animMode
-                            ) {
-                                filteredDeadlines.forEach { d ->
-                                    Row(verticalAlignment = Alignment.Top) {
-                                        Text("• ", style = bodyStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                        Text(d, style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    items(filteredProtocolNotes, key = { "pn_${it.id}" }) { note ->
-                        var expanded by remember(note.id, hasSearch) { mutableStateOf(hasSearch) }
-                        OncoCleanAccordionCard(
-                            title = note.title,
-                            subtitle = note.legalRef,
-                            expanded = expanded,
-                            onToggle = { expanded = !expanded },
-                            titleStyle = titleStyle,
-                            cardScale = cardScale,
-                            animMode = animMode
-                        ) {
-                            note.items.forEach { line ->
-                                Row(verticalAlignment = Alignment.Top) {
-                                    Text("• ", style = bodyStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                    Text(line, style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
-                                }
-                            }
-                        }
-                    }
-
-                    if (filteredDeadlines.isEmpty() && filteredProtocolNotes.isEmpty()) {
-                        item(key = "ref_empty") {
-                            Text(
-                                text = "По запросу «${searchQuery.trim()}» в справке ничего не найдено.",
                                 style = bodyStyle,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(vertical = 8.dp)

@@ -417,27 +417,21 @@ fun VnMemoVkkScreen(
                                             mutedColor = mutedColor
                                         )
                                     }
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.28f),
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.fillMaxWidth()
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                                        verticalAlignment = Alignment.Top
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.Top
-                                        ) {
-                                            Text(
-                                                "• ",
-                                                style = bodyStyle,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = primaryColor
-                                            )
-                                            Text(
-                                                text = formatted,
-                                                style = bodyStyle,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
+                                        Text(
+                                            "• ",
+                                            style = bodyStyle,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = primaryColor
+                                        )
+                                        Text(
+                                            text = formatted,
+                                            style = bodyStyle,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
                                     }
                                 }
                             }
@@ -471,18 +465,29 @@ fun VnMemoVkkScreen(
     }
 }
 
-private val clinicalLegalRefRegex = Regex("\\((?:п\\.|пп\\.|подп\\.|Прил\\.|Пост\\.|гл\\.|Глава)[^)]*\\)")
+private val clinicalLegalRefRegex = Regex("\\((?:п\\.|пп\\.|подп\\.|Прил\\.|Пост\\.|Приказ|гл\\.|Глава)[^)]*\\)")
+private val clinicalThresholdRegex = Regex(
+    "(10\\s+календарных\\s+дней|BI-RADS\\s+\\d[a-c–\\-\\d]*|TIRADS\\s+\\d[AB]?|ПСА\\s*[<>≤≥]\\s*\\d+(?:[.,]\\d+)?(?:\\s*нг/мл)?|≥\\s*\\d+\\s*(?:точек|мм|см|%|лет|мес\\.?|дн\\.?|ч\\.?)|1\\s+раз\\s+в\\s+\\d+\\s+\\p{L}+|\\b\\d+[–-]\\d+\\s*(?:лет|мес\\.?|нед\\.?|дн\\.?|к\\.д\\.|%|мм|см)\\b)",
+    RegexOption.IGNORE_CASE
+)
+private val clinicalHardWarnRegex = Regex(
+    "(НЕ\\s+вносятся|НЕ\\s+исправляются|НЕ\\s+проводится|НЕ\\s+подлежит|НЕ\\s+выдаётся|НЕ\\s+БОЛЕЕ\\s+\\d+\\s+исправлени\\p{L}*|ЗАПРЕТ|ВНОСЯТСЯ\\s+изменения|ТОЛЬКО\\s+если|ТОЛЬКО\\s+через\\s+ВКК|ТОЛЬКО\\s+по\\s+решению\\s+ВКК|противопоказан\\p{L}*|ургентное\\s+состояние|недооформлен|ВАЖНО)",
+    RegexOption.IGNORE_CASE
+)
+private val clinicalQuoteRegex = Regex("«[^»]+»")
 
 internal fun formatClinicalText(
     text: String,
     primaryColor: Color,
-    mutedColor: Color
+    mutedColor: Color,
+    errorColor: Color = Color(0xFFC62828),
+    tertiaryColor: Color = primaryColor
 ): AnnotatedString = buildAnnotatedString {
     append(text)
     val colonIdx = text.indexOf(':')
-    if (colonIdx in 2..62 && !text.startsWith("http")) {
+    if (colonIdx in 2..65 && !text.startsWith("http")) {
         addStyle(
-            style = SpanStyle(fontWeight = FontWeight.Bold, color = primaryColor),
+            style = SpanStyle(fontWeight = FontWeight.Bold),
             start = 0,
             end = colonIdx + 1
         )
@@ -490,6 +495,27 @@ internal fun formatClinicalText(
     clinicalLegalRefRegex.findAll(text).forEach { m ->
         addStyle(
             style = SpanStyle(color = mutedColor, fontStyle = FontStyle.Italic),
+            start = m.range.first,
+            end = m.range.last + 1
+        )
+    }
+    clinicalQuoteRegex.findAll(text).forEach { m ->
+        addStyle(
+            style = SpanStyle(fontWeight = FontWeight.SemiBold, color = tertiaryColor),
+            start = m.range.first,
+            end = m.range.last + 1
+        )
+    }
+    clinicalThresholdRegex.findAll(text).forEach { m ->
+        addStyle(
+            style = SpanStyle(fontWeight = FontWeight.SemiBold, color = primaryColor),
+            start = m.range.first,
+            end = m.range.last + 1
+        )
+    }
+    clinicalHardWarnRegex.findAll(text).forEach { m ->
+        addStyle(
+            style = SpanStyle(fontWeight = FontWeight.Bold, color = errorColor),
             start = m.range.first,
             end = m.range.last + 1
         )

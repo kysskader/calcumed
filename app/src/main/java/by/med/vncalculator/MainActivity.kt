@@ -718,7 +718,7 @@ fun VnMainScreen() {
                                     AppSection.ORDER_1657 -> "Приказ МЗ РБ № 1657 • суммарно • $count1657"
                                     AppSection.VN_MEMO -> "Постановления № 1/1 и № 104 • оформление ВН и ВКК"
                                     AppSection.ORDER_1201 -> "Приказ МЗ РБ № 1201 от 12.09.2022 • $count1201"
-                                    AppSection.ONCO_389 -> "Скрининг • Диагностический минимум • Справка"
+                                    AppSection.ONCO_389 -> "Скрининг • Диагностический минимум"
                                     AppSection.ANTIBIOTICS -> {
                                         val abxVer = VnCalculatorEngine.antibioticsDb?.version.orEmpty()
                                         val verPart = if (abxVer.isNotBlank()) " • v$abxVer" else ""
@@ -730,7 +730,7 @@ fun VnMainScreen() {
                                         "$subTitle • № 522$verPart"
                                     }
                                     AppSection.DOSE_CALC -> "CKD-EPI 2021, ОПП и подбор доз препаратов"
-                                    AppSection.VTE_SCALES -> "64 расчёта, шкалы ВТЭО и конвертер"
+                                    AppSection.VTE_SCALES -> "64 расчёта и 4 шкалы ВТЭО"
                                     AppSection.VTE_ANTICOAG -> when (vteAnticoagMode) {
                                         VteSubMode.PERIOP -> "Периоперационная отмена и мост-терапия • № 17, № 55, № 57"
                                         else -> "Расчёт доз НМГ и ПОАК с учётом СКФ • Постановление № 17"

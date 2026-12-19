@@ -46,7 +46,6 @@ class MedicalCalculatorsUiState {
     var showFavoritesOnly by mutableStateOf(false)
     var activeCalculatorId by mutableStateOf<String?>(null)
     var showVteScales by mutableStateOf(false)
-    var showConverters by mutableStateOf(false)
     val expandedSpecialties = mutableStateMapOf<String, Boolean>()
     val calculatorInputs = mutableStateMapOf<String, MutableMap<String, String>>()
 
@@ -75,14 +74,47 @@ class MedicalCalculatorsUiState {
         }
     }
 
-    fun hasSubScreenOpen(): Boolean = activeCalculatorId != null || showVteScales || showConverters
+    fun hasSubScreenOpen(): Boolean = activeCalculatorId != null || showVteScales
 
     fun closeSubScreen() {
         activeCalculatorId = null
         showVteScales = false
-        showConverters = false
     }
 }
+
+private data class VteScaleQuickItem(
+    val scale: VteScaleType,
+    val title: String,
+    val subtitle: String,
+    val keywords: String
+)
+
+private val vteScaleItems = listOf(
+    VteScaleQuickItem(
+        VteScaleType.CAPRINI,
+        "Шкала Caprini (39 факторов риска)",
+        "Оценка индивидуального риска ВТЭО у хирургических и стационарных пациентов",
+        "caprini каприни втэо тромбоз риск операция"
+    ),
+    VteScaleQuickItem(
+        VteScaleType.WELLS_DVT,
+        "Шкала Wells для ТГВ",
+        "Клиническая вероятность тромбоза глубоких вен (Постановление № 17, Прил. 3)",
+        "wells веллс тгв глубоких вен тромбоз"
+    ),
+    VteScaleQuickItem(
+        VteScaleType.WELLS_PE,
+        "Шкала Wells для ТЭЛА",
+        "Клиническая вероятность тромбоэмболии лёгочной артерии",
+        "wells веллс тэла легочной артерии"
+    ),
+    VteScaleQuickItem(
+        VteScaleType.HAS_BLED,
+        "Шкала HAS-BLED",
+        "Оценка риска больших кровотечений при антикоагулянтной терапии",
+        "has-bled hasbled хасблед кровотечение риск"
+    )
+)
 
 private fun enumDisplayLabel(value: String): String = when (value) {
     "male" -> "Мужской"
@@ -126,14 +158,6 @@ fun MedicalCalculatorsHubScreen(
         return
     }
 
-    if (state.showConverters) {
-        UniversalUnitConverterScreen(
-            cardScale = cardScale,
-            onBack = { state.showConverters = false }
-        )
-        return
-    }
-
     val activeCalc = state.activeCalculatorId?.let { id -> db.formulas.firstOrNull { it.id == id } }
     if (activeCalc != null) {
         MedicalCalculatorDetailScreen(
@@ -156,6 +180,8 @@ fun MedicalCalculatorsHubScreen(
     }
 
     val primaryColor = MaterialTheme.colorScheme.primary
+    val errorColor = MaterialTheme.colorScheme.error
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
     val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
     val titleStyle = MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp * cardScale, lineHeight = 19.5.sp * cardScale)
     val bodyStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp * cardScale, lineHeight = 17.sp * cardScale)
@@ -168,11 +194,11 @@ fun MedicalCalculatorsHubScreen(
             ModuleSearchBar(
                 value = state.searchQuery,
                 onValueChange = { state.searchQuery = it },
-                placeholder = "Поиск: CKD-EPI, MELD, Паркланд, QTc, FIB-4, Caprini..."
+                placeholder = "Поиск: CKD-EPI, MELD, Паркланд, QTc, Caprini, Wells..."
             )
         }
 
-        // Compact top chips: Избранное, ВТЭО (4), Конвертер (10)
+        // Compact Favorites toggle chip
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -186,7 +212,7 @@ fun MedicalCalculatorsHubScreen(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
                 ) {
                     Icon(
                         imageVector = if (state.showFavoritesOnly) Icons.Filled.Star else Icons.Outlined.Star,
@@ -195,45 +221,21 @@ fun MedicalCalculatorsHubScreen(
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = if (favCount > 0) "Избр. ($favCount)" else "Избранное",
+                        text = if (favCount > 0) "Избранное ($favCount)" else "Избранное",
                         style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),
                         fontWeight = FontWeight.SemiBold,
                         color = if (state.showFavoritesOnly) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
-                modifier = Modifier.noRippleClickable { state.showVteScales = true }
-            ) {
-                Text(
-                    text = "ВТЭО (4)",
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
-                modifier = Modifier.noRippleClickable { state.showConverters = true }
-            ) {
-                Text(
-                    text = "Конвертер",
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                )
-            }
         }
 
         if (hasSearch || state.showFavoritesOnly) {
-            // Flat filtered list during search or favorites
+            val matchedVte = remember(q, state.showFavoritesOnly) {
+                if (state.showFavoritesOnly) emptyList() else vteScaleItems.filter {
+                    it.title.lowercase().contains(q) || it.subtitle.lowercase().contains(q) || it.keywords.contains(q)
+                }
+            }
             val filteredFormulas = remember(db.formulas, q, state.showFavoritesOnly, favSnapshot) {
                 db.formulas.filter { f ->
                     val favOk = !state.showFavoritesOnly || favSnapshot.contains("med_calc_${f.id}")
@@ -252,6 +254,31 @@ fun MedicalCalculatorsHubScreen(
                 verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
             ) {
+                items(matchedVte, key = { "vte_${it.scale.name}" }) { item ->
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 1.dp,
+                        shadowElevation = 2.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable {
+                                vteState.selectedScale = item.scale
+                                state.showVteScales = true
+                            }
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(item.title, style = titleStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Шкалы ВТЭО и риски", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale), color = mutedColor)
+                            Text(item.subtitle, style = bodyStyle, color = mutedColor)
+                        }
+                    }
+                }
                 items(filteredFormulas, key = { "flat_${it.id}" }) { calc ->
                     CalculatorListRowCard(
                         calc = calc,
@@ -263,20 +290,19 @@ fun MedicalCalculatorsHubScreen(
                         onToggleFav = { AppSettings.toggleFavorite(context, "med_calc_${calc.id}") }
                     )
                 }
-                if (filteredFormulas.isEmpty()) {
+                if (matchedVte.isEmpty() && filteredFormulas.isEmpty()) {
                     item(key = "calc_empty") {
                         Text(
                             text = if (state.showFavoritesOnly) "В избранном пока нет калькуляторов. Нажмите ☆ на нужном расчёте."
                             else "По запросу «${state.searchQuery.trim()}» ничего не найдено.",
                             style = bodyStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = mutedColor,
                             modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp)
                         )
                     }
                 }
             }
         } else {
-            // Accordion groups by specialty (matching Dispensary/Reference cards)
             val grouped = remember(db.formulas, db.specialties) {
                 db.specialties.mapNotNull { sp ->
                     val items = db.formulas.filter { it.categoryId == sp.id }
@@ -289,25 +315,97 @@ fun MedicalCalculatorsHubScreen(
                 verticalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 11.dp),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
             ) {
-                item(key = "quick_vte_card") {
-                    QuickHubBanner(
-                        title = "Шкалы ВТЭО и риски кровотечений (4 шкалы)",
-                        subtitle = "Caprini (39 факторов), Wells ТГВ, Wells ТЭЛА, HAS-BLED",
-                        badge = "№ 17",
-                        onClick = { state.showVteScales = true },
-                        cardScale = cardScale
-                    )
-                }
-                item(key = "quick_conv_card") {
-                    QuickHubBanner(
-                        title = "Универсальный конвертер единиц (10 анализов)",
-                        subtitle = "Креатинин, билирубин, глюкоза, холестерин, кальций, мочевина/BUN и др.",
-                        badge = "СИ",
-                        onClick = { state.showConverters = true },
-                        cardScale = cardScale
-                    )
+                // First accordion group: Шкалы ВТЭО и риски кровотечений (4)
+                item(key = "sp_vte_scales") {
+                    val expanded = state.expandedSpecialties["vte_scales_group"] == true
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 1.dp,
+                        shadowElevation = 2.dp,
+                        border = BorderStroke(
+                            1.dp,
+                            if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(if (compact) 11.dp else 13.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .noRippleClickable { state.expandedSpecialties["vte_scales_group"] = !expanded },
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Шкалы ВТЭО и риски кровотечений",
+                                    style = titleStyle,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                )
+                                Text(
+                                    text = "${vteScaleItems.size}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),
+                                    fontWeight = FontWeight.Bold,
+                                    color = primaryColor,
+                                    modifier = Modifier.padding(end = 6.dp)
+                                )
+                                Icon(
+                                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = mutedColor
+                                )
+                            }
+
+                            val vteBody: @Composable () -> Unit = {
+                                Column {
+                                    vteScaleItems.forEach { item ->
+                                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    vteState.selectedScale = item.scale
+                                                    state.showVteScales = true
+                                                }
+                                                .padding(vertical = 9.dp, horizontal = 2.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = item.title,
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = item.subtitle,
+                                                style = bodyStyle,
+                                                color = mutedColor
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (animMode == AnimationMode.OFF) {
+                                if (expanded) vteBody()
+                            } else {
+                                AnimatedVisibility(
+                                    visible = expanded,
+                                    enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
+                                    exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
+                                ) { vteBody() }
+                            }
+                        }
+                    }
                 }
 
+                // 10 specialty accordion groups
                 items(grouped, key = { "sp_${it.first.id}" }) { (sp, itemsInSp) ->
                     val expanded = state.expandedSpecialties[sp.id] == true
                     Surface(
@@ -340,73 +438,61 @@ fun MedicalCalculatorsHubScreen(
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f).padding(end = 8.dp)
                                 )
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
-                                ) {
-                                    Text(
-                                        text = "${itemsInSp.size}",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp * cardScale),
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "${itemsInSp.size}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),
+                                    fontWeight = FontWeight.Bold,
+                                    color = primaryColor,
+                                    modifier = Modifier.padding(end = 6.dp)
+                                )
                                 Icon(
                                     imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    tint = mutedColor
                                 )
                             }
 
                             val listBody: @Composable () -> Unit = {
-                                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                                Column {
                                     itemsInSp.forEach { calc ->
                                         val favKey = "med_calc_${calc.id}"
                                         val isFav = favSnapshot.contains(favKey)
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f),
+                                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                                        Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(12.dp))
                                                 .clickable { state.activeCalculatorId = calc.id }
+                                                .padding(vertical = 9.dp, horizontal = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(
+                                                    text = calc.name,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                if (calc.description.isNotBlank()) {
                                                     Text(
-                                                        text = calc.name,
-                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    )
-                                                    if (calc.description.isNotBlank()) {
-                                                        Text(
-                                                            text = formatClinicalText(calc.description, primaryColor, mutedColor),
-                                                            style = bodyStyle,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            maxLines = 2,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                }
-                                                IconButton(
-                                                    onClick = { AppSettings.toggleFavorite(context, favKey) },
-                                                    modifier = Modifier.size(30.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = if (isFav) Icons.Filled.Star else Icons.Outlined.Star,
-                                                        contentDescription = "Избранное",
-                                                        tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                                        modifier = Modifier.size(18.dp)
+                                                        text = formatClinicalText(calc.description, primaryColor, mutedColor, errorColor, tertiaryColor),
+                                                        style = bodyStyle,
+                                                        color = mutedColor,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
+                                            }
+                                            IconButton(
+                                                onClick = { AppSettings.toggleFavorite(context, favKey) },
+                                                modifier = Modifier.size(30.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isFav) Icons.Filled.Star else Icons.Outlined.Star,
+                                                    contentDescription = "Избранное",
+                                                    tint = if (isFav) primaryColor else mutedColor.copy(alpha = 0.5f),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
                                             }
                                         }
                                     }
@@ -458,19 +544,13 @@ private fun CalculatorListRowCard(
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(calc.name, style = titleStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = "${calc.specialty.substringBefore(",").trim()} • ${calc.resultUnit}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                    )
-                }
+                Text(
+                    text = "${calc.specialty.substringBefore(",").trim()} • ${calc.resultUnit}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 if (calc.description.isNotBlank()) {
                     Text(calc.description, style = bodyStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -481,54 +561,6 @@ private fun CalculatorListRowCard(
                     contentDescription = "Избранное",
                     tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                     modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickHubBanner(
-    title: String,
-    subtitle: String,
-    badge: String,
-    onClick: () -> Unit,
-    cardScale: Float
-) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp * cardScale),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primary) {
-                Text(
-                    text = badge,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimary
                 )
             }
         }
@@ -573,6 +605,8 @@ private fun MedicalCalculatorDetailScreen(
     val isFav = AppSettings.isFavorite(favKey)
     val result = MedicalCalculatorsEngine.evaluateMedicalCalculator(calc.id, inputMap.toMap())
     val primaryColor = MaterialTheme.colorScheme.primary
+    val errorColor = MaterialTheme.colorScheme.error
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
     val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     var showMethod by remember(calc.id) { mutableStateOf(false) }
@@ -584,11 +618,11 @@ private fun MedicalCalculatorDetailScreen(
                 Icon(
                     imageVector = if (isFav) Icons.Filled.Star else Icons.Outlined.Star,
                     contentDescription = "Избранное",
-                    tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = if (isFav) primaryColor else mutedColor
                 )
             }
             IconButton(onClick = onReset) {
-                Icon(Icons.Default.Refresh, contentDescription = "Сброс", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Default.Refresh, contentDescription = "Сброс", tint = mutedColor)
             }
         }
 
@@ -602,7 +636,7 @@ private fun MedicalCalculatorDetailScreen(
                     Text(
                         text = calc.description,
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp * cardScale, lineHeight = 18.sp * cardScale),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = mutedColor
                     )
                 }
             }
@@ -644,14 +678,14 @@ private fun MedicalCalculatorDetailScreen(
                                             text = inp.label,
                                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp * cardScale),
                                             fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = mutedColor
                                         )
                                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             items(inp.enumValues) { opt ->
                                                 val sel = curVal == opt
                                                 Surface(
                                                     shape = RoundedCornerShape(10.dp),
-                                                    color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+                                                    color = if (sel) primaryColor else MaterialTheme.colorScheme.surfaceContainerLow,
                                                     border = if (sel) null else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                                                     modifier = Modifier.noRippleClickable { inputMap[inp.key] = opt }
                                                 ) {
@@ -687,13 +721,14 @@ private fun MedicalCalculatorDetailScreen(
                 }
             }
 
-            // Result card with FULL detailed interpretation always visible
             item(key = "result") {
-                val resColor = if (result?.isWarning == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                val resColor = if (result?.isWarning == true) errorColor else primaryColor
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = if (result != null) resColor.copy(alpha = 0.09f) else MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, if (result != null) resColor.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 1.dp,
+                    shadowElevation = 2.dp,
+                    border = BorderStroke(1.dp, if (result != null) resColor.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -701,7 +736,7 @@ private fun MedicalCalculatorDetailScreen(
                             Text(
                                 text = "Введите параметры выше для расчёта",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = mutedColor
                             )
                         } else {
                             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -710,7 +745,7 @@ private fun MedicalCalculatorDetailScreen(
                                     text = result.unit,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = mutedColor,
                                     modifier = Modifier.padding(bottom = 4.dp)
                                 )
                             }
@@ -718,19 +753,12 @@ private fun MedicalCalculatorDetailScreen(
                                 Text(result.details, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp * cardScale), color = MaterialTheme.colorScheme.onSurface)
                             }
                             if (result.interpretation.isNotBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = resColor.copy(alpha = 0.14f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = result.interpretation,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
-                                        fontWeight = FontWeight.Bold,
-                                        color = resColor,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                                    )
-                                }
+                                Text(
+                                    text = result.interpretation,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
+                                    fontWeight = FontWeight.Bold,
+                                    color = resColor
+                                )
                             }
                             OutlinedButton(
                                 onClick = {
@@ -751,7 +779,7 @@ private fun MedicalCalculatorDetailScreen(
                         }
 
                         if (calc.interpretationLines.isNotEmpty()) {
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
                             Text(
                                 text = "Подробная интерпретация и пороги:",
                                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp * cardScale),
@@ -760,7 +788,7 @@ private fun MedicalCalculatorDetailScreen(
                             )
                             calc.interpretationLines.forEach { line ->
                                 Text(
-                                    text = formatClinicalText("• $line", primaryColor, mutedColor),
+                                    text = formatClinicalText("• $line", primaryColor, mutedColor, errorColor, tertiaryColor),
                                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.8.sp * cardScale, lineHeight = 18.sp * cardScale),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -774,7 +802,7 @@ private fun MedicalCalculatorDetailScreen(
                 item(key = "method") {
                     CalcTintedRefCard("Методика расчёта", showMethod, { showMethod = !showMethod }, animMode, cardScale) {
                         Text(
-                            calc.formulaText,
+                            formatClinicalText(calc.formulaText, primaryColor, mutedColor, errorColor, tertiaryColor),
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp * cardScale, lineHeight = 18.5.sp * cardScale),
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -785,23 +813,16 @@ private fun MedicalCalculatorDetailScreen(
                 item(key = "ref") {
                     CalcTintedRefCard("Справка и протокол", showRef, { showRef = !showRef }, animMode, cardScale) {
                         if (calc.sourceProtocol.isNotBlank()) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = "Источник: ${calc.sourceProtocol}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp * cardScale),
-                                    fontStyle = FontStyle.Italic,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                                )
-                            }
+                            Text(
+                                text = "Источник: ${calc.sourceProtocol}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp * cardScale),
+                                fontStyle = FontStyle.Italic,
+                                color = mutedColor
+                            )
                         }
                         if (calc.referenceGuide.isNotBlank()) {
                             Text(
-                                text = formatClinicalText(calc.referenceGuide, primaryColor, mutedColor),
+                                text = formatClinicalText(calc.referenceGuide, primaryColor, mutedColor, errorColor, tertiaryColor),
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp * cardScale, lineHeight = 18.5.sp * cardScale),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -853,12 +874,9 @@ private fun CalcTintedRefCard(
                 )
             }
             val body: @Composable () -> Unit = {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.22f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                    content()
                 }
             }
             if (animMode == AnimationMode.OFF) {
@@ -869,227 +887,6 @@ private fun CalcTintedRefCard(
                     enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
                     exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
                 ) { body() }
-            }
-        }
-    }
-}
-
-@Composable
-private fun UniversalUnitConverterScreen(
-    cardScale: Float,
-    onBack: () -> Unit
-) {
-    val params = MedicalCalculatorsEngine.universalLabParams
-    var selectedParamId by remember { mutableStateOf(params.first().id) }
-    val param = params.firstOrNull { it.id == selectedParamId } ?: params.first()
-
-    var leftUnitIsA by remember(selectedParamId) { mutableStateOf(true) }
-    var rightUnitIsA by remember(selectedParamId) { mutableStateOf(false) }
-    var leftText by remember(selectedParamId) { mutableStateOf("") }
-    var rightText by remember(selectedParamId) { mutableStateOf("") }
-
-    var showLeftMenu by remember { mutableStateOf(false) }
-    var showRightMenu by remember { mutableStateOf(false) }
-
-    fun recomputeFromLeft(text: String) {
-        val v = text.replace(',', '.').toDoubleOrNull()
-        rightText = if (v == null) "" else {
-            val out = when {
-                leftUnitIsA == rightUnitIsA -> v
-                leftUnitIsA -> MedicalCalculatorsEngine.convertMedicalUnit(param.id, v, true).first
-                else -> MedicalCalculatorsEngine.convertMedicalUnit(param.id, v, false).first
-            }
-            String.format("%.2f", out).replace('.', ',')
-        }
-    }
-
-    fun recomputeFromRight(text: String) {
-        val v = text.replace(',', '.').toDoubleOrNull()
-        leftText = if (v == null) "" else {
-            val out = when {
-                leftUnitIsA == rightUnitIsA -> v
-                rightUnitIsA -> MedicalCalculatorsEngine.convertMedicalUnit(param.id, v, true).first
-                else -> MedicalCalculatorsEngine.convertMedicalUnit(param.id, v, false).first
-            }
-            String.format("%.2f", out).replace('.', ',')
-        }
-    }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        HubBackBar(title = "Универсальный конвертер единиц", onBack = onBack)
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(12.dp)
-        ) {
-            item(key = "param_chips") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Выберите показатель:",
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp * cardScale),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(params, key = { it.id }) { p ->
-                            val sel = p.id == selectedParamId
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                                border = if (sel) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                                modifier = Modifier.noRippleClickable { selectedParamId = p.id }
-                            ) {
-                                Text(
-                                    text = p.name,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp * cardScale),
-                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            item(key = "converter_card") {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
-                    shadowElevation = 2.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = param.name,
-                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp * cardScale),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-
-                        // Field 1 + unit dropdown
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = leftText,
-                                onValueChange = { raw ->
-                                    val clean = raw.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }
-                                    leftText = clean
-                                    recomputeFromLeft(clean)
-                                },
-                                label = { Text("Значение 1") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            )
-                            Box {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
-                                    modifier = Modifier
-                                        .widthIn(min = 104.dp)
-                                        .height(52.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { showLeftMenu = true }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = if (leftUnitIsA) param.unitA else param.unitB,
-                                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp * cardScale),
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            maxLines = 1
-                                        )
-                                        Icon(Icons.Default.KeyboardArrowDown, null, modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                                DropdownMenu(expanded = showLeftMenu, onDismissRequest = { showLeftMenu = false }) {
-                                    DropdownMenuItem(text = { Text(param.unitA) }, onClick = { leftUnitIsA = true; showLeftMenu = false; recomputeFromLeft(leftText) })
-                                    DropdownMenuItem(text = { Text(param.unitB) }, onClick = { leftUnitIsA = false; showLeftMenu = false; recomputeFromLeft(leftText) })
-                                }
-                            }
-                        }
-
-                        // Field 2 + unit dropdown
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = rightText,
-                                onValueChange = { raw ->
-                                    val clean = raw.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }
-                                    rightText = clean
-                                    recomputeFromRight(clean)
-                                },
-                                label = { Text("Значение 2") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            )
-                            Box {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
-                                    modifier = Modifier
-                                        .widthIn(min = 104.dp)
-                                        .height(52.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { showRightMenu = true }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = if (rightUnitIsA) param.unitA else param.unitB,
-                                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp * cardScale),
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            maxLines = 1
-                                        )
-                                        Icon(Icons.Default.KeyboardArrowDown, null, modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                                DropdownMenu(expanded = showRightMenu, onDismissRequest = { showRightMenu = false }) {
-                                    DropdownMenuItem(text = { Text(param.unitA) }, onClick = { rightUnitIsA = true; showRightMenu = false; recomputeFromLeft(leftText) })
-                                    DropdownMenuItem(text = { Text(param.unitB) }, onClick = { rightUnitIsA = false; showRightMenu = false; recomputeFromLeft(leftText) })
-                                }
-                            }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "Коэффициент: ${param.note}",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp * cardScale),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                            )
-                        }
-                    }
-                }
             }
         }
     }
