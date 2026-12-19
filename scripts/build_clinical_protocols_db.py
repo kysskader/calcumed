@@ -21,7 +21,19 @@ OCR_OVERRIDE_FILES = {
     "mz_a58ecbf12a5f": os.path.join(OCR_SCRATCH, "ocr_a58ecbf12a5f.txt"),
     "mz_1f560245870f": os.path.join(OCR_SCRATCH, "ocr_1f560245870f.txt"),
     "nb_63": os.path.join(OCR_SCRATCH, "ocr_nb_63.txt"),
+    # 9 scan-only PDFs recovered via Windows Russian OCR (v15)
+    "mz_65aac97d832f": os.path.join(OCR_SCRATCH, "ocr_mz_65aac97d832f.txt"),
+    "mz_0dcdc1c727a8": os.path.join(OCR_SCRATCH, "ocr_mz_0dcdc1c727a8.txt"),
+    "mz_55eaaa06a94d": os.path.join(OCR_SCRATCH, "ocr_mz_55eaaa06a94d.txt"),
+    "mz_6a636e79a83e": os.path.join(OCR_SCRATCH, "ocr_mz_6a636e79a83e.txt"),
+    "mz_b899a1cbe56e": os.path.join(OCR_SCRATCH, "ocr_mz_b899a1cbe56e.txt"),
+    "mz_ddf5f1a37e9a": os.path.join(OCR_SCRATCH, "ocr_mz_ddf5f1a37e9a.txt"),
+    "mz_dea9aa5c9f5e": os.path.join(OCR_SCRATCH, "ocr_mz_dea9aa5c9f5e.txt"),
+    "mz_e854b57e7d0e": os.path.join(OCR_SCRATCH, "ocr_mz_e854b57e7d0e.txt"),
+    "mz_f0eb3adb590d": os.path.join(OCR_SCRATCH, "ocr_mz_f0eb3adb590d.txt"),
 }
+SKIP_PROTOCOL_IDS = {"nb_62"}  # Duplicate of official Пост. МЗ РБ № 40 от 02.05.2025 (mz_b485d3929cba)
+OLD_TABULAR_SECTIONS_CACHE = os.path.join(OCR_SCRATCH, "old_tabular_sections_cache.json")
 PYMUPDF_TABLES_CACHE = os.path.join(OCR_SCRATCH, "pymupdf_tables_cache.json")
 DIAGRAMS_MANIFEST = os.path.join(OCR_SCRATCH, "diagrams_manifest.json")
 MERGED_JSON = os.path.join(SCRATCH, "all_protocols_merged.json")
@@ -73,7 +85,7 @@ _PUA_TRANS = str.maketrans(PUA_REPLACEMENTS)
 _RE_CTRL_AND_RESIDUAL_PUA = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\u00ad\ue000-\uf8ff]")
 _RE_UUID_LINE = re.compile(r"^\s*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*$", re.I)
 _RE_PAGE_NUM_LINE = re.compile(r"^\s*[-–—]?\s*\d{1,3}\s*[-–—]?\s*$")
-_RE_TABLE_COL_NUMS = re.compile(r"^\s*1\s+2\s+3(?:\s+4)?(?:\s+5)?(?:\s+6)?(?:\s+7)?(?:\s+8)?(?:\s+9)?\s*$")
+_RE_TABLE_COL_NUMS = re.compile(r"^\s*1(?:\s+\d{1,2}){2,11}\s*$")
 _RE_PRAVO_FOOTER = re.compile(r"^\s*Национальный правовой Интернет-портал Республики Беларусь.*$", re.I)
 _RE_LONG_UNDERSCORES = re.compile(r"_{10,}")
 _RE_ICD_EXTRACT = re.compile(r"\b([A-Z]\d{2}(?:\.\d{1,2})?)\b")
@@ -148,7 +160,7 @@ def _convert_box_flowcharts(text: str) -> str:
         flush_box()
     return "\n".join(out)
 _RE_COVER_GARBLE = re.compile(r"(?:«_\{?\}?f_»|U'_w|ЗА\s+ГАД\s+/|Mr-r\s+№|^\s*\.[A-Za-z]_\.\s*$)")
-_RE_BEL_LETTERHEAD = re.compile(r"^\s*(?:МІНІСТЭРСТВА|МППСТЭРСТВА|АХО\s*ВЫ\s+ЗДАРО[УЎ]Я|РЭСПУБЛ[ІIЖ]К[ІI1]?\s*БЕЛАРУСЬ|ПАСТАНОВА|ЗАГАД|г\.\s*М[іi]нск)\s*$", re.I)
+_RE_BEL_LETTERHEAD = re.compile(r"^\s*(?:МІНІСТЭРСТВА|МППСТЭРСТВА|М[IІШ]{1,2}[IІ]?[CС]ТЭР[CС]ТВА|MIHICTЭPCTBA|АХО\s*ВЫ\s+ЗДАРО[УЎ]Я|РЭСПУБЛ[ІIЖ][KК][ІI1]?\s*БЕЛАРУСЬ|ПАСТАНОВА|ЗАГАД|ЗА\s+ГАД|ЗАГД|г\.\s*М[іi]нск|г\.\s*MiHck)\s*$", re.I)
 _RE_RUS_LETTERHEAD = re.compile(r"^\s*(?:МИНИСТЕРСТВО|ЗДРАВООХРАНЕНИЯ|РЕСПУБЛИ\s*КИ\s+БЕЛАРУСЬ|ПОСТАНОВЛЕНИЕ|ПРИКАЗ)\s*$", re.I)
 
 def _is_ocr_noise_line(line: str) -> bool:
@@ -188,7 +200,7 @@ _COMPOUND_HYPHEN_PREFIXES = (
 def _should_keep_hyphen(left: str, right: str) -> bool:
     l = left.lower()
     r = right.lower()
-    if any(ch.isdigit() or ch.isupper() for ch in left):
+    if any(ch.isdigit() for ch in left) or (left.isupper() and len(left) <= 5):
         return True
     if l.endswith(("о", "е")) and len(l) >= 5 and len(r) >= 5:
         for p in _COMPOUND_HYPHEN_PREFIXES:
@@ -211,7 +223,7 @@ def _fix_hyphenations(text: str) -> str:
     def repl_sp(m):
         left, right = m.group(1), m.group(2)
         return f"{left}-{right}" if _should_keep_hyphen(left, right) else f"{left}{right}"
-    text = re.sub(r"([а-яё]{2,})-[ \t]+([а-яё]{2,})", repl_sp, text)
+    text = re.sub(r"([А-Яа-яЁёA-Za-z0-9]{2,})-[ \t]+([а-яёa-z]{2,})", repl_sp, text)
     return text
 
 def _is_md_table_line(line: str) -> bool:
@@ -353,10 +365,22 @@ def _sanitize_markdown_tables(text: str) -> str:
                     continue
             compacted.append(r)
 
-        # 3. Detect broken/sparse fake tables (e.g. prose accidentally boxed into 3 empty columns)
+        # 3. Detect broken/sparse fake tables (e.g. prose accidentally boxed into 3 empty columns) or fake preamble boxes
         data_rows = compacted[1:]
         if not data_rows:
             out.append(" ".join(c for c in compacted[0] if c).strip())
+            continue
+
+        hdr_first = (compacted[0][0] or "").strip().lower()
+        is_fake_preamble = (
+            ncols == 2
+            and hdr_first.startswith(("на основании ", "в соответствии с ", "утверждено"))
+        )
+        if is_fake_preamble:
+            for r in compacted:
+                joined = " ".join(c for c in r if c).strip()
+                if joined:
+                    out.append(joined)
             continue
 
         one_cell_rows = sum(1 for r in data_rows if sum(1 for c in r if c) <= 1)
@@ -401,6 +425,17 @@ def clean_protocol_text(text: str) -> str:
     if not text:
         return ""
     text = text.translate(_PUA_TRANS)
+    text = (
+        text.replace("\u02c2", "<")
+        .replace("\u02c3", ">")
+        .replace("\u2212", "–")
+        .replace("\u201c", "«")
+        .replace("\u201d", "»")
+        .replace("\u00b7", "•")
+        .replace("\u0301", "")
+    )
+    text = re.sub(r"(?<!\w)\.N2\s*", "№ ", text)
+    text = re.sub(r"(?<!\w)N2(?=\s*\d)", "№", text)
     text = _RE_CTRL_AND_RESIDUAL_PUA.sub("", text)
     text = _convert_box_flowcharts(text)
     text = _RE_LONG_UNDERSCORES.sub("_____", text)
@@ -435,6 +470,7 @@ def clean_protocol_text(text: str) -> str:
         # Normalize formula multiplication ' 0,07 x ' -> ' 0,07 × '
         cleaned_line = re.sub(r"(?<=\d)\s+[xх]\s+(?=[А-ЯЁA-Z])", " × ", cleaned_line)
         if not cleaned_line.lstrip().startswith(("|", "[STEP]", "[ARROW]")):
+            cleaned_line = cleaned_line.replace("\\", "")
             cleaned_line = _RE_DUP_WORD.sub(r"\1", cleaned_line)
             # Skip consecutive verbatim duplicate non-empty lines (repeated PDF page headers)
             norm_l = cleaned_line.strip().lower()
@@ -609,7 +645,45 @@ def _format_protocol_prose(text: str) -> str:
         if out and out[-1] != "":
             out.append("")
 
-    res = "\n".join(out)
+    # Split overly long monolithic prose paragraphs (>500 chars) cleanly at sentence boundaries
+    _re_sent_split = re.compile(
+        r"(?<!\bг)(?<!\bгг)(?<!\bдр)(?<!\bт\.д)(?<!\bт\.п)(?<!\bсм)(?<!\bим)(?<!\bст)"
+        r"(?<!\bмл)(?<!\bмг)(?<!\bмкг)(?<!\bкг)(?<!\bсут)(?<!\bмин)(?<!\bч)"
+        r"(?<!\bтабл)(?<!\bкапс)(?<!\bп)(?<!\bпп)(?<!\bрис)(?<!\bутв)(?<!\bред)(?<!\bдоп)"
+        r"\.\s+(?=[А-ЯЁ«])"
+    )
+    final_out = []
+    for line in out:
+        if (
+            len(line) > 500
+            and not _is_md_table_line(line)
+            and not line.startswith(("[IMG]", "[STEP]", "[ARROW]", "___", "•"))
+            and not _RE_HEADING_LINE.match(line)
+        ):
+            parts = _re_sent_split.split(line)
+            if len(parts) >= 2:
+                # Re-attach trailing periods stripped by split (except last)
+                sentences = [p + "." for p in parts[:-1]] + [parts[-1]]
+                chunk = ""
+                emitted = []
+                for sent in sentences:
+                    if not chunk:
+                        chunk = sent
+                    elif len(chunk) + 1 + len(sent) <= 440:
+                        chunk = chunk + " " + sent
+                    else:
+                        emitted.append(chunk)
+                        chunk = sent
+                if chunk:
+                    emitted.append(chunk)
+                for e_idx, e_p in enumerate(emitted):
+                    final_out.append(e_p)
+                    if e_idx < len(emitted) - 1:
+                        final_out.append("")
+                continue
+        final_out.append(line)
+
+    res = "\n".join(final_out)
     res = re.sub(r"\n{3,}", "\n\n", res).strip()
     return res
 
@@ -627,6 +701,8 @@ _KEEP_UPPER_WORDS = {
     "МНО", "АЧТВ", "ФНО", "РФ", "АНЦА", "ЖТ", "ФЖ", "СВТ", "СССУ", "ХВН", "ПТФС", "ЗПА", "ОКИ",
     "ВБИ", "ВАП", "ДКА", "ТТГ", "ХГЧ", "ФСГ", "ЛГ", "АФП", "ПМСП", "ЦРБ", "ИТТ", "СЗП", "ОАЭ", "КСВП",
     "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "COVID-19", "SARS-CoV-2", "BI-RADS", "TNM",
+    "ЗТГК", "ОКН", "ТЖ", "УГ", "ОА", "ОХ", "ОП", "АП", "ПТ", "ИТ",
+    "ЭВЛК", "РЧА", "ЖКК", "ДПК", "ЯБЖ", "ЯБДПК", "ЭРХПГ", "ЭПСТ", "УЗДГ", "ЛХЭ", "ПХО", "ВХО", "ЧТХС", "ГВЗ",
 }
 
 def format_readable_title(title: str) -> str:
@@ -779,7 +855,7 @@ def _extract_appendix_subtitle(content: str) -> str:
             i += 1
             continue
         low = s.lower()
-        if low.startswith(("к клиническому протоколу", "к постановлению", "к приказу", "приложение", "утверждено", "форма")):
+        if low.startswith(("к клиническому протоколу", "к постановлению", "к приказу", "приложение", "утверждено", "форма", "разработчики", "государственное учреждение образования", "учреждение образования", "учреждение здравоохранения")):
             in_boilerplate = True
             i += 1
             continue
@@ -992,8 +1068,10 @@ def strip_leading_duplicate_title(section_title: str, content: str) -> str:
 def split_ocr_text_into_sections(raw_text: str):
     """Clean minor OCR quirks and split recovered Russian OCR text into chapters."""
     text = raw_text.replace("<<", "«").replace(">>", "»")
-    # Fix common Russian OCR 'З.' -> '3.' at line starts and 'Ell.7' -> 'E11.7'
+    # Fix common Russian OCR 'З.' -> '3.', 'ГЛАВА З' -> 'ГЛАВА 3', bare 'ГЛАВА\nОБЩИЕ ПОЛОЖЕНИЯ' -> 'ГЛАВА 1', 'Ell.7' -> 'E11.7'
     text = re.sub(r"(?m)^З\.\s+", "3. ", text)
+    text = re.sub(r"(?m)^(ГЛАВА|Глава|ПРИЛОЖЕНИЕ|Приложение)\s+З\b", r"\1 3", text)
+    text = re.sub(r"(?m)^(ГЛАВА|Глава)\s*\n+\s*(ОБЩИЕ\s+ПОЛОЖЕНИЯ)", r"\1 1\n\2", text)
     text = re.sub(r"\bEll\.(\d)\b", r"E11.\1", text)
     text = re.sub(r"\bЕ\s*(\d{2}\.\d)\b", r"E\1", text)
     text = clean_protocol_text(text)
@@ -1367,6 +1445,14 @@ def build_database():
             tables_cache = json.load(f_tc)
         print(f"Loaded structured tables for {len(tables_cache)} protocols.")
 
+    # Load structured nosology chapters for old multi-page tabular orders (v15)
+    old_tabular_cache = {}
+    if os.path.exists(OLD_TABULAR_SECTIONS_CACHE):
+        print(f"Loading old tabular nosology sections from {OLD_TABULAR_SECTIONS_CACHE}...")
+        with open(OLD_TABULAR_SECTIONS_CACHE, "r", encoding="utf-8") as f_ot:
+            old_tabular_cache = json.load(f_ot)
+        print(f"Loaded structured nosology sections for {len(old_tabular_cache)} old tabular orders.")
+
     # Load rendered diagram images manifest (Order 1030 algorithms + 36 graphic-only appendices)
     diagrams_manifest = {"order_1030_algorithms": {}, "graphic_appendices": {}}
     if os.path.exists(DIAGRAMS_MANIFEST):
@@ -1375,9 +1461,14 @@ def build_database():
         print(f"Loaded diagrams manifest: {len(diagrams_manifest.get('order_1030_algorithms', {}))} Order 1030 algs, {len(diagrams_manifest.get('graphic_appendices', {}))} graphic appendices.")
 
     tables_applied = 0
+    inserted_protocols = 0
     for doc in docs:
         pid = doc["id"]
-        # Replace the 3 PDFs that had broken Latin-garbled OCR layers with freshly OCR'd clean Russian text
+        if pid in SKIP_PROTOCOL_IDS:
+            print(f"Skipping duplicate protocol {pid}...")
+            continue
+        inserted_protocols += 1
+        # Replace scan/garbled PDFs with freshly OCR'd clean Russian text
         if pid in OCR_OVERRIDE_FILES and os.path.exists(OCR_OVERRIDE_FILES[pid]):
             with open(OCR_OVERRIDE_FILES[pid], "r", encoding="utf-8") as f_ocr:
                 ocr_raw = f_ocr.read()
@@ -1385,6 +1476,12 @@ def build_database():
             doc["sections"] = new_secs
             doc["char_count"] = sum(len(s["content"]) for s in new_secs)
             found_icds = sorted(set(doc.get("icd_codes", [])) | set(_RE_ICD_EXTRACT.findall("\n".join(s["content"] for s in new_secs))))
+            doc["icd_codes"] = found_icds
+        elif pid in old_tabular_cache and len(old_tabular_cache[pid]) >= 3:
+            new_secs = old_tabular_cache[pid]
+            doc["sections"] = new_secs
+            doc["char_count"] = sum(len(s["content"]) for s in new_secs)
+            found_icds = sorted(set(doc.get("icd_codes", [])) | set(_RE_ICD_EXTRACT.findall("\n".join(s["title"] + " " + s["content"] for s in new_secs))))
             doc["icd_codes"] = found_icds
         elif pid in tables_cache:
             tc_text = tables_cache[pid].get("text", "")
@@ -1543,9 +1640,9 @@ def build_database():
     """)
 
     meta = {
-        "schema_version": "14",
+        "schema_version": "15",
         "built_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "protocol_count": str(len(docs)),
+        "protocol_count": str(inserted_protocols),
         "section_count": str(total_sections),
         "icd_row_count": str(total_icd_rows),
         "synonym_count": str(len(syn_rows)),
