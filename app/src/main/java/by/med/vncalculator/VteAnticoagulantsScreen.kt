@@ -892,7 +892,7 @@ private fun VteDosesSection(
                             expanded = drugDropdownExpanded,
                             onDismissRequest = { drugDropdownExpanded = false }
                         ) {
-                            db.drugs.forEachIndexed { idx, d ->
+                            db.drugs.sortedBy { it.name.lowercase() }.forEachIndexed { idx, d ->
                                 if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                                 DropdownMenuItem(
                                     text = {

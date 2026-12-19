@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -308,59 +309,69 @@ fun Dispensary173Screen(
 
         item(key = "disp173_form2u") {
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 1.dp,
-                shadowElevation = 2.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                tonalElevation = 0.dp,
+                shadowElevation = 1.dp,
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().noRippleClickable { state.showForm2u = !state.showForm2u },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Форма 2/у-ДВ, факторы риска и примечания (Пост. № 173)",
-                            style = titleStyle,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f).padding(end = 8.dp)
-                        )
-                        Icon(
-                            imageVector = if (state.showForm2u) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    if (state.showForm2u) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .fillMaxHeight()
+                                .background(MaterialTheme.colorScheme.primary)
                         )
                     }
+                    Column(
+                        modifier = Modifier.weight(1f).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().noRippleClickable { state.showForm2u = !state.showForm2u },
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Форма 2/у-ДВ, факторы риска и примечания (Пост. № 173)",
+                                style = titleStyle,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            )
+                            Icon(
+                                imageVector = if (state.showForm2u) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
 
-                    val bodyBlock: @Composable () -> Unit = {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            db.physicalAndRiskForm2u.forEach { line ->
-                                Text("• $line", style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
-                            }
-                            if (db.notes.isNotEmpty()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                db.notes.forEach { note ->
-                                    Text("• $note", style = bodyStyle, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val bodyBlock: @Composable () -> Unit = {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                                db.physicalAndRiskForm2u.forEach { line ->
+                                    Text("• $line", style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
+                                }
+                                if (db.notes.isNotEmpty()) {
+                                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                                    db.notes.forEach { note ->
+                                        Text("• $note", style = bodyStyle, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    if (animMode == AnimationMode.OFF) {
-                        if (state.showForm2u) bodyBlock()
-                    } else {
-                        AnimatedVisibility(
-                            visible = state.showForm2u,
-                            enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                            exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                        ) { bodyBlock() }
+                        if (animMode == AnimationMode.OFF) {
+                            if (state.showForm2u) bodyBlock()
+                        } else {
+                            AnimatedVisibility(
+                                visible = state.showForm2u,
+                                enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
+                                exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
+                            ) { bodyBlock() }
+                        }
                     }
                 }
             }
@@ -430,27 +441,30 @@ fun Onco389Screen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
         ) {
             if (!hasSearch || db.deadlines.any { it.lowercase().contains(q) }) {
                 item(key = "onco_deadlines") {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 1.dp,
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
                                 text = "Сроки и порядок ранней диагностики (Приказ № 389 от 04.04.2025)",
                                 style = titleStyle,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.onSurface
                             )
+                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
                             db.deadlines.forEach { d ->
                                 Text("• $d", style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
                             }
@@ -465,82 +479,88 @@ fun Onco389Screen(
                         text = "Программы скрининга (Приказ МЗ РБ № 389)",
                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp * cardScale),
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
                     )
                 }
                 items(filteredPrograms, key = { "prog_${it.id}" }) { prog ->
                     var expanded by remember(prog.id, hasSearch) { mutableStateOf(hasSearch) }
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
-                        shadowElevation = 2.dp,
-                        border = BorderStroke(
-                            1.dp,
-                            if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                        ),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 1.dp,
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().noRippleClickable { expanded = !expanded },
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                    Text(prog.title, style = titleStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                    Text(prog.legalRef, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Icon(
-                                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                            if (expanded) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .fillMaxHeight()
+                                        .background(MaterialTheme.colorScheme.primary)
                                 )
                             }
+                            Column(
+                                modifier = Modifier.weight(1f).padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().noRippleClickable { expanded = !expanded },
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Text(prog.title, style = titleStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text(prog.legalRef, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Icon(
+                                        imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
 
-                            val progBody: @Composable () -> Unit = {
-                                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                    Text(
-                                        buildAnnotatedString {
-                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) { append("Целевая группа: ") }
-                                            append(prog.target)
-                                        },
-                                        style = bodyStyle
-                                    )
-                                    Text(
-                                        buildAnnotatedString {
-                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)) { append("Объём и подготовка: ") }
-                                            append(prog.workup)
-                                        },
-                                        style = bodyStyle
-                                    )
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Text("Тактика и маршрутизация:", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
-                                            Text(prog.routing, style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
+                                val progBody: @Composable () -> Unit = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                                        Text(
+                                            buildAnnotatedString {
+                                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) { append("Целевая группа: ") }
+                                                append(prog.target)
+                                            },
+                                            style = bodyStyle
+                                        )
+                                        Text(
+                                            buildAnnotatedString {
+                                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)) { append("Объём и подготовка: ") }
+                                                append(prog.workup)
+                                            },
+                                            style = bodyStyle
+                                        )
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Text("Тактика и маршрутизация:", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
+                                                Text(prog.routing, style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
+                                            }
                                         }
                                     }
                                 }
-                            }
 
-                            if (animMode == AnimationMode.OFF) {
-                                if (expanded) progBody()
-                            } else {
-                                AnimatedVisibility(
-                                    visible = expanded,
-                                    enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                                    exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                                ) { progBody() }
+                                if (animMode == AnimationMode.OFF) {
+                                    if (expanded) progBody()
+                                } else {
+                                    AnimatedVisibility(
+                                        visible = expanded,
+                                        enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
+                                        exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
+                                    ) { progBody() }
+                                }
                             }
                         }
                     }
@@ -565,23 +585,24 @@ fun Onco389Screen(
                 }
                 items(filteredRedFlags, key = { "rf_${it.id}" }) { rf ->
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
-                        shadowElevation = 2.dp,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 1.dp,
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(if (compact) 11.dp else 13.dp),
+                            modifier = Modifier.fillMaxWidth().padding(if (compact) 12.dp else 14.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
                                 text = rf.localization,
                                 style = titleStyle,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.error
+                                color = MaterialTheme.colorScheme.onSurface
                             )
+                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
                             rf.redFlags.forEach { flag ->
                                 Row(verticalAlignment = Alignment.Top) {
                                     Text("• ", style = bodyStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
@@ -621,64 +642,70 @@ fun Onco389Screen(
                         text = "Клинические протоколы (Постановления № 60, № 35, Приказ № 1018)",
                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp * cardScale),
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(start = 4.dp, top = 4.dp)
                     )
                 }
                 items(filteredProtocolNotes, key = { "pn_${it.id}" }) { note ->
                     var expanded by remember(note.id, hasSearch) { mutableStateOf(hasSearch) }
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
-                        shadowElevation = 2.dp,
-                        border = BorderStroke(
-                            1.dp,
-                            if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                        ),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 1.dp,
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().noRippleClickable { expanded = !expanded },
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                    Text(note.title, style = titleStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                    if (note.legalRef.isNotBlank()) {
-                                        Text(note.legalRef, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                                Icon(
-                                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                            if (expanded) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .fillMaxHeight()
+                                        .background(MaterialTheme.colorScheme.primary)
                                 )
                             }
-                            val noteBody: @Composable () -> Unit = {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                    note.items.forEach { line ->
-                                        Row(verticalAlignment = Alignment.Top) {
-                                            Text("• ", style = bodyStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                            Text(line, style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
+                            Column(
+                                modifier = Modifier.weight(1f).padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().noRippleClickable { expanded = !expanded },
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Text(note.title, style = titleStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        if (note.legalRef.isNotBlank()) {
+                                            Text(note.legalRef, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    Icon(
+                                        imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                val noteBody: @Composable () -> Unit = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                                        note.items.forEach { line ->
+                                            Row(verticalAlignment = Alignment.Top) {
+                                                Text("• ", style = bodyStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                                Text(line, style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
+                                            }
                                         }
                                     }
                                 }
-                            }
-                            if (animMode == AnimationMode.OFF) {
-                                if (expanded) noteBody()
-                            } else {
-                                AnimatedVisibility(
-                                    visible = expanded,
-                                    enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
-                                    exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
-                                ) { noteBody() }
+                                if (animMode == AnimationMode.OFF) {
+                                    if (expanded) noteBody()
+                                } else {
+                                    AnimatedVisibility(
+                                        visible = expanded,
+                                        enter = expandVertically(tween(animMode.durationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(animMode.durationMs)),
+                                        exit = shrinkVertically(tween((animMode.durationMs * 0.85f).toInt(), easing = FastOutSlowInEasing)) + fadeOut(tween((animMode.durationMs * 0.85f).toInt()))
+                                    ) { noteBody() }
+                                }
                             }
                         }
                     }

@@ -100,8 +100,23 @@ fun AntibioticsDoseCalculatorSection(
         }
     }
 
-    val gfrVal = state.gfrManualText.replace(',', '.').toDoubleOrNull()?.coerceIn(1.0, 250.0)
-    val hasRenalInput = !state.isChild && (state.scrText.isNotBlank() || state.gfrManualText.isNotBlank())
+    val pediatricSchwartzGfr = remember(state.isChild, heightCm, scrVal) {
+        if (state.isChild) {
+            calculateBedsideSchwartzGfr(heightCm = heightCm, scrMicromolPerL = scrVal)
+        } else {
+            null
+        }
+    }
+    val gfrVal = if (state.isChild) {
+        pediatricSchwartzGfr
+    } else {
+        state.gfrManualText.replace(',', '.').toDoubleOrNull()?.coerceIn(1.0, 250.0)
+    }
+    val hasRenalInput = if (state.isChild) {
+        pediatricSchwartzGfr != null
+    } else {
+        state.scrText.isNotBlank() || state.gfrManualText.isNotBlank()
+    }
 
     val computedRenalValue = remember(state.isChild, state.renalCalcMode, scrVal, ageYears, weightKg, heightCm, state.isFemale) {
         if (!state.isChild && scrVal != null && ageYears != null) {
@@ -223,7 +238,7 @@ fun AntibioticsDoseCalculatorSection(
                             cardScale = cardScale,
                             horizontalPadding = 16.dp
                         )
-                        if (!state.isChild) {
+                    if (!state.isChild) {
                             WebPillButton(
                                 text = "М",
                                 selected = !state.isFemale,
@@ -263,6 +278,66 @@ fun AntibioticsDoseCalculatorSection(
                         )
                     }
 
+                    if (state.isChild) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Необязательно — для расчёта детского СКФ (формула Шварца 2009)",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp * cardScale),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                WebLabeledInputField(
+                                    label = "Рост (см)",
+                                    value = state.heightText,
+                                    onValueChange = { state.heightText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                                    placeholder = "опционально",
+                                    cardScale = cardScale,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                WebLabeledInputField(
+                                    label = "Креатинин (мкмоль/л)",
+                                    value = state.scrText,
+                                    onValueChange = { state.scrText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                                    placeholder = "опционально",
+                                    cardScale = cardScale,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (pediatricSchwartzGfr != null) {
+                                val pStage = getCkdStageLabel(pediatricSchwartzGfr)
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "рСКФ (Шварц): ${formatDoseNumber(pediatricSchwartzGfr)} мл/мин/1.73 м² ($pStage)",
+                                            style = bodyStyle,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = if (pediatricSchwartzGfr < 60.0) {
+                                                "Сниженная функция почек — учтено в рекомендации ниже."
+                                            } else {
+                                                "Формула: 36,5 × Рост (см) / Креатинин (мкмоль/л)"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (!state.isChild) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -712,7 +787,7 @@ fun AntibioticsDoseCalculatorSection(
                             style = bodyStyle
                         )
 
-                        if (!state.isChild) {
+                    if (!state.isChild) {
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 shape = RoundedCornerShape(12.dp),

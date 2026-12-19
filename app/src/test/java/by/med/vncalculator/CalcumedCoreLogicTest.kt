@@ -11,6 +11,21 @@ import java.time.LocalDate
 class CalcumedCoreLogicTest {
 
     @Test
+    fun bedsideSchwartz_calculatesPediatricGfrAccurately() {
+        val gfr1 = calculateBedsideSchwartzGfr(heightCm = 120.0, scrMicromolPerL = 60.0)
+        assertNotNull(gfr1)
+        assertEquals(73.0, gfr1!!, 0.01)
+
+        val gfr2 = calculateBedsideSchwartzGfr(heightCm = 100.0, scrMicromolPerL = 100.0)
+        assertNotNull(gfr2)
+        assertEquals(36.5, gfr2!!, 0.01)
+
+        assertNull(calculateBedsideSchwartzGfr(heightCm = null, scrMicromolPerL = 60.0))
+        assertNull(calculateBedsideSchwartzGfr(heightCm = 120.0, scrMicromolPerL = null))
+        assertNull(calculateBedsideSchwartzGfr(heightCm = 120.0, scrMicromolPerL = 0.0))
+    }
+
+    @Test
     fun cockcroftGault_doesNotDoubleCountHeightBsa() {
         val withoutHeight = calculateCockcroftGaultCrCl(
             scrMicromolPerL = 95.0,

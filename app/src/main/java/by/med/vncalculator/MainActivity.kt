@@ -260,6 +260,7 @@ fun VnMainScreen() {
             currentSection == AppSection.ONCO_389 && searchOncoQuery.isNotBlank() -> searchOncoQuery = ""
             currentSection == AppSection.ANTIBIOTICS && searchAbxQuery.isNotBlank() -> searchAbxQuery = ""
             currentSection == AppSection.VTE_ANTICOAG && vteAnticoagMode == VteSubMode.PERIOP && vteUiState.periopSearch.isNotBlank() -> vteUiState.periopSearch = ""
+            currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.isProtocolFullscreen -> clinicalProtocolsState.isProtocolFullscreen = false
             currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.openedProtocol != null -> clinicalProtocolsState.openedProtocol = null
             currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.searchQuery.isNotBlank() -> clinicalProtocolsState.searchQuery = ""
             currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.showFavoritesOnly -> clinicalProtocolsState.showFavoritesOnly = false
@@ -674,10 +675,19 @@ fun VnMainScreen() {
             val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val collapsedHeight = 78.dp + navBarInset
             val expandedHeight = (maxHeight * 0.86f).coerceAtLeast(collapsedHeight + 260.dp)
+            val isProtocolFullscreenActive = currentSection == AppSection.CLINICAL_PROTOCOLS &&
+                clinicalProtocolsState.openedProtocol != null &&
+                clinicalProtocolsState.isProtocolFullscreen
+
+            LaunchedEffect(clinicalProtocolsState.openedProtocol) {
+                if (clinicalProtocolsState.openedProtocol == null) {
+                    clinicalProtocolsState.isProtocolFullscreen = false
+                }
+            }
 
             Scaffold(
                 topBar = {
-                    TopAppBar(
+                    if (!isProtocolFullscreenActive) TopAppBar(
                         navigationIcon = {
                             IconButton(onClick = { scope.launch { drawerState.open() } }) {
                                 Icon(Icons.Default.Menu, contentDescription = "Настройки")
@@ -694,7 +704,7 @@ fun VnMainScreen() {
                                         AppSection.DISPENSARY_173 -> "Диспансеризация"
                                         AppSection.ONCO_389 -> "Онконастороженность"
                                         AppSection.ANTIBIOTICS -> "Антибиотики"
-                                        AppSection.DOSE_CALC -> "Калькулятор СКФ и доз"
+                                        AppSection.DOSE_CALC -> "Калькулятор СКФ и доз АБ"
                                         AppSection.VTE_SCALES -> "Шкалы ВТЭО и риски"
                                         AppSection.VTE_ANTICOAG -> "Антикоагулянты и мост"
                                         AppSection.CLINICAL_PROTOCOLS -> "Клинические протоколы"
@@ -713,7 +723,7 @@ fun VnMainScreen() {
                                         val verPart = if (abxVer.isNotBlank()) " • v$abxVer" else ""
                                         val subTitle = when (abxSubMode) {
                                             AbxSubMode.PAP -> "Периоперационная антибиотикопрофилактика"
-                                            AbxSubMode.RULES -> "Правила назначения и препараты резерва"
+                                            AbxSubMode.RULES -> "Справка: правила назначения и препараты резерва"
                                             else -> "Эмпирическая терапия по нозологиям"
                                         }
                                         "$subTitle • № 522$verPart"
@@ -781,19 +791,34 @@ fun VnMainScreen() {
                                 }
                             }
                             if (currentSection == AppSection.VN_CALC) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                                     modifier = Modifier
-                                        .padding(end = 6.dp)
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null
-                                        ) { isMultiPeriodMode = !isMultiPeriodMode }
-                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                        .padding(end = 8.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { currentSection = AppSection.VN_MEMO }
                                 ) {
-                                    Text("Несколько\nпериодов", style = MaterialTheme.typography.labelSmall.copy(lineHeight = 12.sp), fontWeight = FontWeight.Medium, textAlign = TextAlign.End, maxLines = 2)
-                                    Spacer(Modifier.width(6.dp))
-                                    Switch(checked = isMultiPeriodMode, onCheckedChange = { isMultiPeriodMode = it }, modifier = Modifier.scale(0.82f))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_sec_vn_memo),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "Памятка ВН",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         },
@@ -805,12 +830,16 @@ fun VnMainScreen() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = paddingValues.calculateTopPadding(), bottom = collapsedHeight)
+                        .padding(
+                            top = paddingValues.calculateTopPadding(),
+                            bottom = if (isProtocolFullscreenActive) navBarInset else collapsedHeight
+                        )
                 ) {
                     val renderSection: @Composable (AppSection) -> Unit = { sec ->
                         SectionContent(
                             section = sec,
                             isMultiPeriodMode = isMultiPeriodMode,
+                            onMultiPeriodModeChange = { isMultiPeriodMode = it },
                             vnCalcState = vnCalcState,
                             doseCalcState = doseCalcState,
                             dispensary173State = dispensary173State,
@@ -908,29 +937,31 @@ fun VnMainScreen() {
             }
 
             // Единая вытягиваемая нижняя панель: поднимается сама, вслед за ней тянутся все разделы
-            UnifiedSwipeableBottomPanel(
-                panelProgress = panelProgress,
-                collapsedHeight = collapsedHeight,
-                expandedHeight = expandedHeight,
-                currentSection = currentSection,
-                pinnedSections = pinnedSections,
-                onAnimateTo = { target ->
-                    if (target > 0f) showSwipeHint = false
-                    animatePanelTo(target)
-                },
-                onSelectSection = { sec ->
-                    currentSection = sec
-                    showSwipeHint = false
-                    if (panelProgress.value > 0f) animatePanelTo(0f)
-                },
-                onUpdatePinnedSections = { updated ->
-                    AppSettings.applyPinnedSections(context, updated)
-                },
-                onOpenSettings = {
-                    animatePanelTo(0f)
-                    scope.launch { drawerState.open() }
-                }
-            )
+            if (!isProtocolFullscreenActive) {
+                UnifiedSwipeableBottomPanel(
+                    panelProgress = panelProgress,
+                    collapsedHeight = collapsedHeight,
+                    expandedHeight = expandedHeight,
+                    currentSection = currentSection,
+                    pinnedSections = pinnedSections,
+                    onAnimateTo = { target ->
+                        if (target > 0f) showSwipeHint = false
+                        animatePanelTo(target)
+                    },
+                    onSelectSection = { sec ->
+                        currentSection = sec
+                        showSwipeHint = false
+                        if (panelProgress.value > 0f) animatePanelTo(0f)
+                    },
+                    onUpdatePinnedSections = { updated ->
+                        AppSettings.applyPinnedSections(context, updated)
+                    },
+                    onOpenSettings = {
+                        animatePanelTo(0f)
+                        scope.launch { drawerState.open() }
+                    }
+                )
+            }
         }
     }
 }
@@ -1621,6 +1652,7 @@ private fun SectionIcon(section: AppSection, selected: Boolean) {
 private fun SectionContent(
     section: AppSection,
     isMultiPeriodMode: Boolean,
+    onMultiPeriodModeChange: (Boolean) -> Unit,
     vnCalcState: VnCalculatorUiState,
     doseCalcState: DoseCalculatorUiState,
     dispensary173State: Dispensary173UiState,
@@ -1655,6 +1687,7 @@ private fun SectionContent(
     when (section) {
         AppSection.VN_CALC -> CombinedCalculatorAndVkkTab(
             isMultiPeriodMode = isMultiPeriodMode,
+            onMultiPeriodModeChange = onMultiPeriodModeChange,
             order1657Ref = active1657Ref,
             onDismiss1657Ref = onDismiss1657Ref,
             state = vnCalcState
@@ -1704,7 +1737,7 @@ private fun SectionContent(
                         modifier = Modifier.weight(1.1f)
                     )
                     ModulePillToggle(
-                        text = "Правила",
+                        text = "Справка",
                         selected = activeMode == AbxSubMode.RULES,
                         onClick = { onAbxSubModeChange(AbxSubMode.RULES) },
                         cardScale = cardScale,

@@ -557,13 +557,33 @@ def _format_protocol_prose(text: str) -> str:
             prev_is_heading = bool(_RE_HEADING_LINE.match(prev)) and len(prev) < 120
             prev_ends_colon = prev.endswith(":")
             prev_ends_semi = prev.endswith(";")
+            prev_ends_hyphen = prev.endswith("-") and not prev.endswith(" -")
+            prev_ends_open = prev.endswith((",", "(", "–", "—", "/", " и", " или", " в", " на", " с", " со", " к", " от", " по", " при", " для", " без", " из", " о", " об"))
+            nxt_starts_lower = bool(b_ln) and b_ln[0].islower()
             prev_ends_period = prev.endswith((".", "!", "?")) and not re.search(
                 r"(?:^|\s)(?:г|гг|др|т\.д|т\.п|см|им|ст|мл|мг|мкг|кг|сут|мин|ч|табл|капс|п|пп|рис|утв|ред|доп|в/в|в/м)\.$",
                 prev,
                 re.I,
             )
 
-            if is_new_struct or prev_is_heading or prev_ends_colon or prev_ends_semi:
+            # Never break wrapped table/appendix/chapter captions (e.g. "Таблица 1 Режимы..., используемые при лечении вирусно-\nбактериальных пневмоний...")
+            if prev_is_heading and not is_new_struct and (prev_ends_hyphen or prev_ends_open or nxt_starts_lower):
+                if prev_ends_hyphen:
+                    lw = re.split(r"\s+", prev[:-1])[-1] if prev[:-1] else ""
+                    rw = re.split(r"[\s.,;)]+", b_ln)[0]
+                    merged_lines[-1] = (prev + b_ln) if _should_keep_hyphen(lw, rw) else (prev[:-1] + b_ln)
+                else:
+                    merged_lines[-1] = prev + " " + b_ln
+            elif not is_new_struct and not prev_ends_semi and not prev_ends_colon and (prev_ends_hyphen or prev_ends_open or nxt_starts_lower):
+                if prev_ends_hyphen:
+                    lw = re.split(r"\s+", prev[:-1])[-1] if prev[:-1] else ""
+                    rw = re.split(r"[\s.,;)]+", b_ln)[0]
+                    merged_lines[-1] = (prev + b_ln) if _should_keep_hyphen(lw, rw) else (prev[:-1] + b_ln)
+                else:
+                    merged_lines[-1] = prev + " " + b_ln
+                if merged_lines[-1].endswith(":"):
+                    in_colon_list = True
+            elif is_new_struct or prev_is_heading or prev_ends_colon or prev_ends_semi:
                 merged_lines.append(b_ln)
                 if prev_ends_colon:
                     in_colon_list = True
@@ -578,8 +598,10 @@ def _format_protocol_prose(text: str) -> str:
                     in_colon_list = True
             else:
                 # Reflow artificial PDF line break
-                if prev.endswith("-") and not prev.endswith(" -"):
-                    merged_lines[-1] = prev + b_ln
+                if prev_ends_hyphen:
+                    lw = re.split(r"\s+", prev[:-1])[-1] if prev[:-1] else ""
+                    rw = re.split(r"[\s.,;)]+", b_ln)[0]
+                    merged_lines[-1] = (prev + b_ln) if _should_keep_hyphen(lw, rw) else (prev[:-1] + b_ln)
                 else:
                     merged_lines[-1] = prev + " " + b_ln
                 if merged_lines[-1].endswith(":"):
@@ -1640,7 +1662,7 @@ def build_database():
     """)
 
     meta = {
-        "schema_version": "15",
+        "schema_version": "16",
         "built_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "protocol_count": str(inserted_protocols),
         "section_count": str(total_sections),

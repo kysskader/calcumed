@@ -38,6 +38,17 @@ fun expandMedicalAbbreviations(text: String): String {
         .replace(Regex("""\bч\b"""), "часов")
 }
 
+// Обновлённая прикроватная формула Шварца (Bedside Schwartz 2009) для детей (1–17 лет):
+// рСКФ (мл/мин/1.73 м²) = 36.5 × рост (см) / креатинин сыворотки (мкмоль/л)
+fun calculateBedsideSchwartzGfr(
+    heightCm: Double?,
+    scrMicromolPerL: Double?
+): Double? {
+    if (heightCm == null || heightCm <= 20.0 || heightCm > 260.0) return null
+    if (scrMicromolPerL == null || scrMicromolPerL <= 0.0) return null
+    return ((36.5 * heightCm) / scrMicromolPerL).coerceAtLeast(1.0)
+}
+
 // CKD-EPI 2021 (без расового коэффициента): рСКФ в мл/мин/1.73 м2
 fun calculateCkdEpi2021(
     scrMicromolPerL: Double,
@@ -576,7 +587,31 @@ fun buildExactCalculatedDoseLine(
     renalMode: RenalCalcMode
 ): String {
     if (isChild) {
-        return buildChildDoseLine(drug = drug, weightKg = weightKg, ageYears = ageYears)
+        val baseLine = buildChildDoseLine(drug = drug, weightKg = weightKg, ageYears = ageYears)
+        if (hasRenalInput && gfrValue != null) {
+            val gfrStr = formatDoseNumber(gfrValue)
+            val matched = extractMatchedRenalRegimen(drug.renalAdjustment, gfrValue)
+            if (matched != null) {
+                val concrete = expandMedicalAbbreviations(matched.trimEnd('.'))
+                return "$baseLine\n\nС учётом детского рСКФ (Шварц) = $gfrStr мл/мин/1.73 м²: требуется коррекция режима — $concrete."
+            }
+            val noAdj = drug.renalAdjustment.contains("не требуется", ignoreCase = true) ||
+                    drug.renalAdjustment.contains("не требует", ignoreCase = true)
+            if (noAdj) {
+                return "$baseLine\n\nДетский рСКФ (Шварц) = $gfrStr мл/мин/1.73 м²: коррекция дозы не требуется."
+            }
+            if (isAboveAllRenalAdjustmentThresholds(drug.renalAdjustment, gfrValue)) {
+                return "$baseLine\n\nДетский рСКФ (Шварц) = $gfrStr мл/мин/1.73 м² (выше порога коррекции): стандартная детская доза."
+            }
+            if (gfrValue < 60.0 && drug.renalAdjustment.isNotBlank()) {
+                val renalNote = expandMedicalAbbreviations(
+                    drug.renalAdjustment.replace("•", "").replace('\n', ' ').replace(Regex("""\s+"""), " ").trim()
+                ).trimEnd('.')
+                return "$baseLine\n\nВнимание: детский рСКФ (Шварц) = $gfrStr мл/мин/1.73 м² — требуется коррекция/контроль: $renalNote."
+            }
+            return "$baseLine\n\nДетский рСКФ (Шварц) = $gfrStr мл/мин/1.73 м²."
+        }
+        return baseLine
     }
 
     val w = weightKg ?: 75.0

@@ -149,14 +149,18 @@ fun AntibioticsNosologiesSection(
                     color = if (isExpanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
                     else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .noRippleClickable { isExpanded = !isExpanded }
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(if (compact) 12.dp else 14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .noRippleClickable { isExpanded = !isExpanded },
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -230,6 +234,7 @@ fun AntibioticsNosologiesSection(
                         maxLines = if (!isExpanded && compact) 2 else Int.MAX_VALUE,
                         overflow = TextOverflow.Ellipsis
                     )
+                    }
 
                     val expandedContent: @Composable () -> Unit = {
                         Column(
@@ -262,11 +267,9 @@ fun AntibioticsNosologiesSection(
                                             fontWeight = FontWeight.Medium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        ExposedDropdownMenuBox(
-                                            expanded = variantDropdownExpanded,
-                                            onExpandedChange = { variantDropdownExpanded = !variantDropdownExpanded }
-                                        ) {
+                                        Box(modifier = Modifier.fillMaxWidth()) {
                                             Surface(
+                                                onClick = { variantDropdownExpanded = !variantDropdownExpanded },
                                                 shape = RoundedCornerShape(12.dp),
                                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                                 border = BorderStroke(
@@ -275,7 +278,6 @@ fun AntibioticsNosologiesSection(
                                                     else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                                                 ),
                                                 modifier = Modifier
-                                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                                                     .fillMaxWidth()
                                                     .heightIn(min = 44.dp)
                                             ) {
@@ -302,9 +304,10 @@ fun AntibioticsNosologiesSection(
                                                     )
                                                 }
                                             }
-                                            ExposedDropdownMenu(
+                                            DropdownMenu(
                                                 expanded = variantDropdownExpanded,
-                                                onDismissRequest = { variantDropdownExpanded = false }
+                                                onDismissRequest = { variantDropdownExpanded = false },
+                                                modifier = Modifier.fillMaxWidth(0.84f)
                                             ) {
                                                 repeat(nos.variants.size) { vIdx ->
                                                     if (vIdx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))

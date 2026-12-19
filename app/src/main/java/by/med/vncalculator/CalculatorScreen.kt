@@ -71,6 +71,7 @@ class VnCalculatorUiState {
 @Composable
 fun CombinedCalculatorAndVkkTab(
     isMultiPeriodMode: Boolean,
+    onMultiPeriodModeChange: (Boolean) -> Unit = {},
     order1657Ref: Order1657Reference? = null,
     onDismiss1657Ref: () -> Unit = {},
     state: VnCalculatorUiState = remember { VnCalculatorUiState() }
@@ -386,6 +387,58 @@ fun CombinedCalculatorAndVkkTab(
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.primary
                         )
+                    }
+
+                    Surface(
+                        onClick = { onMultiPeriodModeChange(!isMultiPeriodMode) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isMultiPeriodMode) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                        else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isMultiPeriodMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Несколько периодов ВН",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp * cardScale),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isMultiPeriodMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                                if (state.periods.isNotEmpty()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = MaterialTheme.colorScheme.primary
+                                    ) {
+                                        Text(
+                                            text = "${state.periods.size}",
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    }
+                                }
+                            }
+                            Icon(
+                                imageVector = if (isMultiPeriodMode) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = if (isMultiPeriodMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
 
                     SectionBlock(visible = isMultiPeriodMode, animMode = animMode) {

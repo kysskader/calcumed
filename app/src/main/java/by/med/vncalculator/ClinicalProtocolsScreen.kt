@@ -27,9 +27,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -50,6 +52,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,8 +74,9 @@ class ClinicalProtocolsUiState {
     var showFavoritesOnly by mutableStateOf(false)
     var selectedSpecialty by mutableStateOf<String?>(null)
     var openedProtocol by mutableStateOf<ClinicalProtocolSummary?>(null)
-    var totalProtocolCount by mutableIntStateOf(412)
+    var totalProtocolCount by mutableIntStateOf(411)
     var readerFontOffset by mutableFloatStateOf(0f) // -0.15f .. +0.35f локальный масштаб шрифта в ридере
+    var isProtocolFullscreen by mutableStateOf(false)
 }
 
 private const val PROTO_FAV_PREFIX = "clinical_proto_"
@@ -1127,6 +1131,7 @@ private fun ClinicalProtocolReaderView(
     var sections by remember(protocol.id) { mutableStateOf<List<ProtocolSectionFull>>(emptyList()) }
     var isLoading by remember(protocol.id) { mutableStateOf(true) }
     var showTocSheet by remember { mutableStateOf(false) }
+    var showInDocSearch by remember(protocol.id) { mutableStateOf(false) }
     var isInlineTocExpanded by remember(protocol.id) { mutableStateOf(true) }
     var highlightedSectionId by remember(protocol.id) { mutableStateOf<Long?>(null) }
     var inDocQuery by remember(protocol.id) { mutableStateOf("") }
@@ -1240,6 +1245,33 @@ private fun ClinicalProtocolReaderView(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                        // Локальный поиск по текущему протоколу
+                        IconButton(
+                            onClick = {
+                                showInDocSearch = !showInDocSearch
+                                if (!showInDocSearch) inDocQuery = ""
+                            },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "Поиск в протоколе",
+                                tint = if (showInDocSearch || inDocQuery.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        // Полный экран (скрыть верхнюю и нижнюю панели приложения)
+                        IconButton(
+                            onClick = { state.isProtocolFullscreen = !state.isProtocolFullscreen },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (state.isProtocolFullscreen) Icons.Default.Close else Icons.Default.KeyboardArrowUp,
+                                contentDescription = if (state.isProtocolFullscreen) "Выйти из полного экрана" else "На весь экран",
+                                tint = if (state.isProtocolFullscreen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                         // Быстрый масштаб текста А- / А+
                         TextButton(
                             onClick = { state.readerFontOffset = (state.readerFontOffset - 0.08f).coerceAtLeast(-0.16f) },
@@ -1277,6 +1309,33 @@ private fun ClinicalProtocolReaderView(
                                 contentDescription = "Избранное",
                                 tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
                                 modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    // Выдвигающаяся строка локального поиска по открытому протоколу
+                    AnimatedVisibility(visible = showInDocSearch) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = inDocQuery,
+                                onValueChange = { inDocQuery = it },
+                                placeholder = { Text("Поиск внутри протокола...", fontSize = 13.sp) },
+                                singleLine = true,
+                                trailingIcon = {
+                                    if (inDocQuery.isNotEmpty()) {
+                                        IconButton(onClick = { inDocQuery = "" }, modifier = Modifier.size(28.dp)) {
+                                            Icon(Icons.Default.Clear, contentDescription = "Очистить", modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -1767,13 +1826,13 @@ private fun ClinicalProtocolReaderView(
                                                     style = MaterialTheme.typography.bodyMedium.copy(
                                                         fontFamily = protoFont,
                                                         fontSize = 13.5.sp * cardScale,
-                                                        lineHeight = 20.sp * cardScale,
+                                                        lineHeight = 22.sp * cardScale,
                                                         fontWeight = FontWeight.SemiBold
                                                     ),
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .padding(start = 4.dp, end = 4.dp, top = 5.dp)
+                                                        .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 3.dp)
                                                 )
                                             }
                                             BlockKind.NUMBERED_POINT -> {
@@ -1782,12 +1841,12 @@ private fun ClinicalProtocolReaderView(
                                                     style = MaterialTheme.typography.bodyMedium.copy(
                                                         fontFamily = protoFont,
                                                         fontSize = 13.5.sp * cardScale,
-                                                        lineHeight = 20.5.sp * cardScale
+                                                        lineHeight = 23.sp * cardScale
                                                     ),
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .padding(start = 4.dp, end = 4.dp, top = 2.dp)
+                                                        .padding(start = 10.dp, end = 4.dp, top = 7.dp, bottom = 3.dp)
                                                 )
                                             }
                                             BlockKind.BULLET_POINT -> {
@@ -1796,26 +1855,41 @@ private fun ClinicalProtocolReaderView(
                                                     style = MaterialTheme.typography.bodyMedium.copy(
                                                         fontFamily = protoFont,
                                                         fontSize = 13.5.sp * cardScale,
-                                                        lineHeight = 20.sp * cardScale
+                                                        lineHeight = 22.5.sp * cardScale
                                                     ),
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .padding(start = 16.dp, end = 4.dp)
+                                                        .padding(start = 20.dp, end = 4.dp, top = 3.dp, bottom = 3.dp)
                                                 )
                                             }
-                                            BlockKind.TABLE, BlockKind.DIVIDER, BlockKind.FLOW_STEP, BlockKind.FLOW_ARROW, BlockKind.IMAGE, BlockKind.BODY -> {
+                                            BlockKind.BODY -> {
                                                 Text(
                                                     text = displayText,
                                                     style = MaterialTheme.typography.bodyMedium.copy(
                                                         fontFamily = protoFont,
                                                         fontSize = 13.5.sp * cardScale,
-                                                        lineHeight = 20.5.sp * cardScale
+                                                        lineHeight = 23.sp * cardScale,
+                                                        textIndent = TextIndent(firstLine = 22.sp * cardScale)
                                                     ),
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .padding(horizontal = 4.dp)
+                                                        .padding(start = 4.dp, end = 4.dp, top = 5.dp, bottom = 5.dp)
+                                                )
+                                            }
+                                            BlockKind.TABLE, BlockKind.DIVIDER, BlockKind.FLOW_STEP, BlockKind.FLOW_ARROW, BlockKind.IMAGE -> {
+                                                Text(
+                                                    text = displayText,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontFamily = protoFont,
+                                                        fontSize = 13.5.sp * cardScale,
+                                                        lineHeight = 22.sp * cardScale
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 4.dp, vertical = 3.dp)
                                                 )
                                             }
                                         }
