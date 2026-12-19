@@ -353,11 +353,15 @@ fun VnMemoVkkScreen(
             items(filteredSections, key = { it.id }) { section ->
                 var expanded by remember(section.id, hasSearch) { mutableStateOf(hasSearch) }
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 1.dp,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                    tonalElevation = 1.dp,
+                    shadowElevation = 2.dp,
+                    border = BorderStroke(
+                        1.dp,
+                        if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -414,7 +418,7 @@ fun VnMemoVkkScreen(
                                         )
                                     }
                                     Surface(
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.28f),
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -464,6 +468,31 @@ fun VnMemoVkkScreen(
                 }
             }
         }
+    }
+}
+
+private val clinicalLegalRefRegex = Regex("\\((?:п\\.|пп\\.|подп\\.|Прил\\.|Пост\\.|гл\\.|Глава)[^)]*\\)")
+
+internal fun formatClinicalText(
+    text: String,
+    primaryColor: Color,
+    mutedColor: Color
+): AnnotatedString = buildAnnotatedString {
+    append(text)
+    val colonIdx = text.indexOf(':')
+    if (colonIdx in 2..62 && !text.startsWith("http")) {
+        addStyle(
+            style = SpanStyle(fontWeight = FontWeight.Bold, color = primaryColor),
+            start = 0,
+            end = colonIdx + 1
+        )
+    }
+    clinicalLegalRefRegex.findAll(text).forEach { m ->
+        addStyle(
+            style = SpanStyle(color = mutedColor, fontStyle = FontStyle.Italic),
+            start = m.range.first,
+            end = m.range.last + 1
+        )
     }
 }
 

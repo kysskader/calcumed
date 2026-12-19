@@ -774,28 +774,18 @@ private fun ClinicalProtocolsCatalogView(
             }
         }
 
-        // Фильтр по аудитории при просмотре списка протоколов
-        if (!showSpecialtiesGrid) {
+        // Счётчик найденных протоколов (кнопки Все / Взрослые / Дети убраны по запросу)
+        if (!showSpecialtiesGrid && !isSearching) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ProtocolAudienceFilter.entries.forEach { flt ->
-                    FilterChip(
-                        selected = audienceFilter == flt,
-                        onClick = { audienceFilter = flt },
-                        label = { Text(flt.label, fontSize = 12.sp * cardScale) }
-                    )
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                if (!isSearching) {
-                    Text(
-                        text = "Найдено: ${displayedProtocols.size}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = "Найдено: ${displayedProtocols.size}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 

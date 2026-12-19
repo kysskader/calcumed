@@ -310,6 +310,12 @@ class CalcumedCoreLogicTest {
         assertEquals(1.0, convBili, 0.01)
         val convUrea = MedicalCalculatorsEngine.convertMedicalUnit("urea_bun_conv", 10.0, true).first
         assertEquals(28.0, convUrea, 0.01)
+        val convGlu = MedicalCalculatorsEngine.convertMedicalUnit("glucose_conv", 5.5, true).first
+        assertEquals(99.1, convGlu, 0.2)
+        val convChol = MedicalCalculatorsEngine.convertMedicalUnit("cholesterol_conv", 5.0, true).first
+        assertEquals(193.35, convChol, 0.2)
+        val convCa = MedicalCalculatorsEngine.convertMedicalUnit("calcium_conv", 2.5, true).first
+        assertEquals(10.02, convCa, 0.05)
     }
 
     @Test

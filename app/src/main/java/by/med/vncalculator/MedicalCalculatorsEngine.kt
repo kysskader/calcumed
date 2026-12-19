@@ -167,15 +167,32 @@ object MedicalCalculatorsEngine {
         )
     }.getOrNull()
 
+    data class LabConvertParam(
+        val id: String,
+        val name: String,
+        val unitA: String,
+        val unitB: String,
+        val aToBFactor: Double,
+        val note: String
+    )
+
+    val universalLabParams: List<LabConvertParam> = listOf(
+        LabConvertParam("creatinine_conv", "Креатинин", "мкмоль/л", "мг/дл", 1.0 / 88.4, "мг/дл = мкмоль/л ÷ 88,4"),
+        LabConvertParam("bilirubin_conv", "Билирубин", "мкмоль/л", "мг/дл", 1.0 / 17.1, "мг/дл = мкмоль/л ÷ 17,1"),
+        LabConvertParam("glucose_conv", "Глюкоза", "ммоль/л", "мг/дл", 18.0182, "мг/дл = ммоль/л × 18,02"),
+        LabConvertParam("cholesterol_conv", "Холестерин", "ммоль/л", "мг/дл", 38.67, "мг/дл = ммоль/л × 38,67"),
+        LabConvertParam("triglycerides_conv", "Триглицериды", "ммоль/л", "мг/дл", 88.57, "мг/дл = ммоль/л × 88,57"),
+        LabConvertParam("albumin_conv", "Альбумин", "г/л", "г/дл", 0.1, "г/дл = г/л ÷ 10"),
+        LabConvertParam("urea_bun_conv", "Мочевина / BUN", "ммоль/л", "мг/дл BUN", 2.8, "BUN = мочевина × 2,8"),
+        LabConvertParam("calcium_conv", "Кальций", "ммоль/л", "мг/дл", 4.008, "мг/дл = ммоль/л × 4,01"),
+        LabConvertParam("iron_conv", "Железо", "мкмоль/л", "мкг/дл", 5.5845, "мкг/дл = мкмоль/л × 5,58"),
+        LabConvertParam("uric_acid_conv", "Мочевая кислота", "мкмоль/л", "мг/дл", 1.0 / 59.48, "мг/дл = мкмоль/л ÷ 59,48")
+    )
+
     fun convertMedicalUnit(converterId: String, value: Double, forward: Boolean): Pair<Double, String> {
-        return when (converterId) {
-            "creatinine_conv" -> if (forward) (value / 88.4) to "мг/дл" else (value * 88.4) to "мкмоль/л"
-            "bilirubin_conv" -> if (forward) (value / 17.1) to "мг/дл" else (value * 17.1) to "мкмоль/л"
-            "triglycerides_conv" -> if (forward) (value * 88.57) to "мг/дл" else (value / 88.57) to "ммоль/л"
-            "albumin_conv" -> if (forward) (value / 10.0) to "г/дл" else (value * 10.0) to "г/л"
-            "urea_bun_conv" -> if (forward) (value * 2.8) to "мг/дл BUN" else (value / 2.8) to "ммоль/л мочевины"
-            else -> value to ""
-        }
+        val param = universalLabParams.firstOrNull { it.id == converterId } ?: return value to ""
+        return if (forward) (value * param.aToBFactor) to param.unitB
+        else (value / param.aToBFactor) to param.unitA
     }
 
     private fun fmt(v: Double, dec: Int = 1): String {

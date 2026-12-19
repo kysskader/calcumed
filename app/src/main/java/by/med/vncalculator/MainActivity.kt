@@ -730,7 +730,7 @@ fun VnMainScreen() {
                                         "$subTitle • № 522$verPart"
                                     }
                                     AppSection.DOSE_CALC -> "CKD-EPI 2021, ОПП и подбор доз препаратов"
-                                    AppSection.VTE_SCALES -> "64 формулы, шкалы ВТЭО и 5 конвертеров"
+                                    AppSection.VTE_SCALES -> "64 расчёта, шкалы ВТЭО и конвертер"
                                     AppSection.VTE_ANTICOAG -> when (vteAnticoagMode) {
                                         VteSubMode.PERIOP -> "Периоперационная отмена и мост-терапия • № 17, № 55, № 57"
                                         else -> "Расчёт доз НМГ и ПОАК с учётом СКФ • Постановление № 17"
