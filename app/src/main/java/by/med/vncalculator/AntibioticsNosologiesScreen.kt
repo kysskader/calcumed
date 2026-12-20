@@ -130,7 +130,7 @@ fun AntibioticsNosologiesSection(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
     ) {
         items(count = filteredNos.size, key = { index -> filteredNos[index].id }) { index ->
@@ -146,6 +146,7 @@ fun AntibioticsNosologiesSection(
                 animMode = animMode,
                 cardScale = cardScale,
                 compact = compact,
+                groupPosition = ClinicalGroupPosition.of(index, filteredNos.size),
                 header = {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

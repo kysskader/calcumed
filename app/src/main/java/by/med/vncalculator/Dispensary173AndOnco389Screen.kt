@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -92,11 +94,11 @@ fun Dispensary173Screen(
     ) {
         item(key = "disp173_inputs") {
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 1.dp,
-                shadowElevation = 2.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -251,12 +253,12 @@ fun Dispensary173Screen(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = if (isScreening) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
-                    shadowElevation = 1.dp,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
                     border = BorderStroke(
                         1.dp,
                         if (isScreening) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
-                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.outlineVariant
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -348,6 +350,8 @@ private fun OncoCleanAccordionCard(
     titleStyle: androidx.compose.ui.text.TextStyle,
     cardScale: Float,
     animMode: AnimationMode,
+    groupPosition: ClinicalGroupPosition = ClinicalGroupPosition.SINGLE,
+    groupBottomSpacing: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     IosAccordionCard(
@@ -358,6 +362,8 @@ private fun OncoCleanAccordionCard(
         onToggle = onToggle,
         animMode = animMode,
         cardScale = cardScale,
+        groupPosition = groupPosition,
+        groupBottomSpacing = groupBottomSpacing,
         content = content
     )
 }
@@ -404,25 +410,14 @@ fun Onco389Screen(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // 2 вкладки: Скрининг | Диаг. минимум
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ModulePillToggle(
-                text = OncoSubMode.SCREENING.title,
-                selected = subMode == OncoSubMode.SCREENING,
-                onClick = { subModeName = OncoSubMode.SCREENING.name },
-                cardScale = cardScale,
-                modifier = Modifier.weight(1f)
-            )
-            ModulePillToggle(
-                text = OncoSubMode.DIAGNOSTIC_MIN.title,
-                selected = subMode == OncoSubMode.DIAGNOSTIC_MIN,
-                onClick = { subModeName = OncoSubMode.DIAGNOSTIC_MIN.name },
-                cardScale = cardScale,
-                modifier = Modifier.weight(1.2f)
-            )
-        }
+        val oncoModes = listOf(OncoSubMode.SCREENING, OncoSubMode.DIAGNOSTIC_MIN)
+        ClinicalSegmentedTrack(
+            options = oncoModes.map { it.title },
+            selectedIndex = oncoModes.indexOf(subMode).coerceAtLeast(0),
+            onSelect = { subModeName = oncoModes[it].name },
+            cardScale = cardScale,
+            modifier = Modifier.padding(horizontal = 12.dp)
+        )
 
         Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             ModuleSearchBar(
@@ -458,7 +453,7 @@ fun Onco389Screen(
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
                 ) {
                     if (filteredDispPoints.isNotEmpty()) {
@@ -472,7 +467,9 @@ fun Onco389Screen(
                                 onToggle = { expanded = !expanded },
                                 titleStyle = titleStyle,
                                 cardScale = cardScale,
-                                animMode = animMode
+                                animMode = animMode,
+                                groupPosition = ClinicalGroupPosition.SINGLE,
+                                groupBottomSpacing = 12.dp
                             ) {
                                 filteredDispPoints.forEach { pt ->
                                     Row(verticalAlignment = Alignment.Top) {
@@ -495,10 +492,10 @@ fun Onco389Screen(
                                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp * cardScale),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                                modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 6.dp)
                             )
                         }
-                        items(filteredPrograms, key = { "prog_${it.id}" }) { prog ->
+                        itemsIndexed(filteredPrograms, key = { _, it -> "prog_${it.id}" }) { index, prog ->
                             var expanded by remember(prog.id, hasSearch) { mutableStateOf(hasSearch) }
                             OncoCleanAccordionCard(
                                 title = prog.title,
@@ -507,7 +504,9 @@ fun Onco389Screen(
                                 onToggle = { expanded = !expanded },
                                 titleStyle = titleStyle,
                                 cardScale = cardScale,
-                                animMode = animMode
+                                animMode = animMode,
+                                groupPosition = ClinicalGroupPosition.of(index, filteredPrograms.size),
+                                groupBottomSpacing = 12.dp
                             ) {
                                 Text(
                                     buildAnnotatedString {
@@ -542,7 +541,7 @@ fun Onco389Screen(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                                modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 6.dp)
                             ) {
                                 Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                                 Text(
@@ -553,7 +552,7 @@ fun Onco389Screen(
                                 )
                             }
                         }
-                        items(filteredRedFlags, key = { "rf_${it.id}" }) { rf ->
+                        itemsIndexed(filteredRedFlags, key = { _, it -> "rf_${it.id}" }) { index, rf ->
                             var expanded by remember(rf.id, hasSearch) { mutableStateOf(hasSearch) }
                             OncoCleanAccordionCard(
                                 title = rf.localization,
@@ -562,7 +561,8 @@ fun Onco389Screen(
                                 onToggle = { expanded = !expanded },
                                 titleStyle = titleStyle,
                                 cardScale = cardScale,
-                                animMode = animMode
+                                animMode = animMode,
+                                groupPosition = ClinicalGroupPosition.of(index, filteredRedFlags.size)
                             ) {
                                 rf.redFlags.forEach { flag ->
                                     Row(verticalAlignment = Alignment.Top) {
@@ -651,10 +651,10 @@ fun Onco389Screen(
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
                 ) {
-                    items(filteredDm, key = { "dm_${it.id}" }) { dm ->
+                    itemsIndexed(filteredDm, key = { _, it -> "dm_${it.id}" }) { index, dm ->
                         var expanded by remember(dm.id, hasSearch) { mutableStateOf(hasSearch) }
                         OncoCleanAccordionCard(
                             title = dm.localization,
@@ -664,7 +664,8 @@ fun Onco389Screen(
                             onToggle = { expanded = !expanded },
                             titleStyle = titleStyle,
                             cardScale = cardScale,
-                            animMode = animMode
+                            animMode = animMode,
+                            groupPosition = ClinicalGroupPosition.of(index, filteredDm.size)
                         ) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),

@@ -298,7 +298,7 @@ fun AntibioticsTab(
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
                 ) {
                     if (db.pap.pediatricPapCalc != null) {
@@ -317,7 +317,8 @@ fun AntibioticsTab(
                                 onToggle = { showPediatricPapCalc = !showPediatricPapCalc },
                                 animMode = animMode,
                                 cardScale = cardScale,
-                                compact = compact
+                                compact = compact,
+                                groupBottomSpacing = 12.dp
                             ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -440,13 +441,8 @@ fun AntibioticsTab(
 
                     items(count = filteredProcs.size, key = { index -> filteredProcs[index].id }) { index ->
                         val proc = filteredProcs[index]
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 1.dp,
-                            shadowElevation = 2.dp,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth()
+                        ClinicalSheetSurface(
+                            groupPosition = ClinicalGroupPosition.of(index, filteredProcs.size)
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(if (compact) 12.dp else 14.dp),
@@ -683,9 +679,20 @@ fun AntibioticsTab(
                             matchesQueryList(searchQuery, orgRulesList)
                 }
 
+                val visibleRuleKeys = buildList {
+                    if (papMatches) add("pap")
+                    if (pedMatches && (pCalc != null || db.pap.pediatricDoses.isNotEmpty())) add("ped")
+                    if (renalHepaticMatches) add("renal")
+                    if (stepDownMatches) add("stepdown")
+                    if (microMatches) add("micro")
+                    if (pitfallsMatches) add("pitfalls")
+                    if (resistanceMatches) add("resistance")
+                    if (reserveOrgMatches) add("reserve")
+                }
+
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp)
                 ) {
                     if (papMatches) {
@@ -695,7 +702,8 @@ fun AntibioticsTab(
                                 footerNote = "Приказ МЗ РБ № 522",
                                 titleColor = MaterialTheme.colorScheme.primary,
                                 titleStyle = rulesTitleStyle,
-                                initiallyExpanded = hasSearch
+                                initiallyExpanded = hasSearch,
+                                groupPosition = ClinicalGroupPosition.of(visibleRuleKeys.indexOf("pap"), visibleRuleKeys.size)
                             ) {
                                 if (db.pap.timing.isNotBlank()) {
                                     Text(
@@ -766,7 +774,8 @@ fun AntibioticsTab(
                                 footerNote = "Приказ МЗ РБ № 522",
                                 titleColor = MaterialTheme.colorScheme.tertiary,
                                 titleStyle = rulesTitleStyle,
-                                initiallyExpanded = hasSearch
+                                initiallyExpanded = hasSearch,
+                                groupPosition = ClinicalGroupPosition.of(visibleRuleKeys.indexOf("ped"), visibleRuleKeys.size)
                             ) {
                                 if (generalRulesText.isNotBlank()) {
                                     Text("Общие правила у детей", style = rulesSubheadingStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -812,7 +821,8 @@ fun AntibioticsTab(
                                 footerNote = "Приказ МЗ РБ № 522; Постановления № 93, № 85",
                                 titleColor = MaterialTheme.colorScheme.primary,
                                 titleStyle = rulesTitleStyle,
-                                initiallyExpanded = expandRenalSection
+                                initiallyExpanded = expandRenalSection,
+                                groupPosition = ClinicalGroupPosition.of(visibleRuleKeys.indexOf("renal"), visibleRuleKeys.size)
                             ) {
                                 if (db.renalHepaticSummary.cockcroftGaultAndCkdEpiNote.isNotBlank()) {
                                     Text(db.renalHepaticSummary.cockcroftGaultAndCkdEpiNote, style = rulesBodyStyle, fontStyle = FontStyle.Italic)
@@ -872,7 +882,8 @@ fun AntibioticsTab(
                                 footerNote = "Приказ МЗ РБ № 522",
                                 titleColor = MaterialTheme.colorScheme.primary,
                                 titleStyle = rulesTitleStyle,
-                                initiallyExpanded = hasSearch
+                                initiallyExpanded = hasSearch,
+                                groupPosition = ClinicalGroupPosition.of(visibleRuleKeys.indexOf("stepdown"), visibleRuleKeys.size)
                             ) {
                                 if (db.efficacyEvaluationWindow.isNotBlank()) {
                                     Text(
@@ -948,7 +959,8 @@ fun AntibioticsTab(
                                 footerNote = "Приложение 1 к Приказу МЗ РБ № 522",
                                 titleColor = MaterialTheme.colorScheme.primary,
                                 titleStyle = rulesTitleStyle,
-                                initiallyExpanded = hasSearch
+                                initiallyExpanded = hasSearch,
+                                groupPosition = ClinicalGroupPosition.of(visibleRuleKeys.indexOf("micro"), visibleRuleKeys.size)
                             ) {
                                 if (db.microbiologyRules.bloodCulture.isNotBlank()) {
                                     Text("Гемокультура", style = rulesSubheadingStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -985,7 +997,8 @@ fun AntibioticsTab(
                                 footerNote = "Приказ МЗ РБ № 522",
                                 titleColor = MaterialTheme.colorScheme.primary,
                                 titleStyle = rulesTitleStyle,
-                                initiallyExpanded = hasSearch
+                                initiallyExpanded = hasSearch,
+                                groupPosition = ClinicalGroupPosition.of(visibleRuleKeys.indexOf("pitfalls"), visibleRuleKeys.size)
                             ) {
                                 if (db.forbiddenCombinations.isNotEmpty()) {
                                     Text("Нерациональные или нежелательные комбинации", style = rulesSubheadingStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
@@ -1022,7 +1035,8 @@ fun AntibioticsTab(
                                 footerNote = "Приложение 7 к Приказу МЗ РБ № 522",
                                 titleColor = MaterialTheme.colorScheme.primary,
                                 titleStyle = rulesTitleStyle,
-                                initiallyExpanded = hasSearch
+                                initiallyExpanded = hasSearch,
+                                groupPosition = ClinicalGroupPosition.of(visibleRuleKeys.indexOf("resistance"), visibleRuleKeys.size)
                             ) {
                                 if (db.resistanceApp7.generalNote.isNotBlank()) {
                                     Text(db.resistanceApp7.generalNote, style = rulesBodyStyle, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1081,7 +1095,8 @@ fun AntibioticsTab(
                                 footerNote = "Приложение 4 к Приказу МЗ РБ № 522; Приказ № 251",
                                 titleColor = MaterialTheme.colorScheme.primary,
                                 titleStyle = rulesTitleStyle,
-                                initiallyExpanded = hasSearch
+                                initiallyExpanded = hasSearch,
+                                groupPosition = ClinicalGroupPosition.of(visibleRuleKeys.indexOf("reserve"), visibleRuleKeys.size)
                             ) {
                                 Text("Порядок согласования препаратов резерва", style = rulesSubheadingStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
                                 Text(
@@ -1194,6 +1209,7 @@ private fun CollapsibleReferenceSection(
     initiallyExpanded: Boolean = false,
     trailingLabel: String? = null,
     footerNote: String = "",
+    groupPosition: ClinicalGroupPosition = ClinicalGroupPosition.SINGLE,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var expanded by remember(initiallyExpanded) { mutableStateOf(initiallyExpanded) }
@@ -1203,6 +1219,7 @@ private fun CollapsibleReferenceSection(
         onToggle = { expanded = !expanded },
         trailingLabel = trailingLabel,
         footerNote = footerNote,
+        groupPosition = groupPosition,
         content = content
     )
 }
@@ -1210,11 +1227,11 @@ private fun CollapsibleReferenceSection(
 @Composable
 private fun AbxSearchBar(value: String, onValueChange: (String) -> Unit, placeholder: String) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth().height(46.dp)
     ) {
         Row(

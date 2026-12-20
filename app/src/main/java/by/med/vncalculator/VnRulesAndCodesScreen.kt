@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -93,11 +94,11 @@ fun VnCentralCodesScreen(
         ) {
             items(filteredCodes, key = { it.code }) { entry ->
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
-                    shadowElevation = 2.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -347,10 +348,10 @@ fun VnMemoVkkScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
         ) {
-            items(filteredSections, key = { it.id }) { section ->
+            itemsIndexed(filteredSections, key = { _, it -> it.id }) { index, section ->
                 var expanded by remember(section.id, hasSearch) { mutableStateOf(hasSearch) }
                 IosAccordionCard(
                     title = section.title,
@@ -359,7 +360,8 @@ fun VnMemoVkkScreen(
                     animMode = animMode,
                     cardScale = cardScale,
                     footerNote = section.legalRef,
-                    compact = compact
+                    compact = compact,
+                    groupPosition = ClinicalGroupPosition.of(index, filteredSections.size)
                 ) {
                     section.items.forEach { itemText ->
                         val formatted = remember(itemText, primaryColor, errorColor, tertiaryColor, mutedColor) {
@@ -529,11 +531,11 @@ private fun formatVnMemoItem(
 @Composable
 internal fun ModuleSearchBar(value: String, onValueChange: (String) -> Unit, placeholder: String) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth().height(46.dp)
     ) {
         Row(

@@ -797,7 +797,7 @@ private fun ClinicalProtocolsCatalogView(
         if (showSpecialtiesGrid) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 9.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 18.dp)
             ) {
                 // Недавно открытые протоколы
@@ -814,6 +814,7 @@ private fun ClinicalProtocolsCatalogView(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(bottom = 10.dp)
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -859,19 +860,13 @@ private fun ClinicalProtocolsCatalogView(
                         text = "Медицинские специальности (${specialties.size}):",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp)
+                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 8.dp)
                     )
                 }
-                items(specialties, key = { it.first }) { (specialtyName, count) ->
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
-                        shadowElevation = 1.5.dp,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .noRippleClickable { state.selectedSpecialty = specialtyName }
+                itemsIndexed(specialties, key = { _, it -> it.first }) { index, (specialtyName, count) ->
+                    ClinicalSheetSurface(
+                        groupPosition = ClinicalGroupPosition.of(index, specialties.size),
+                        onClick = { state.selectedSpecialty = specialtyName }
                     ) {
                         Row(
                             modifier = Modifier
@@ -944,10 +939,10 @@ private fun ClinicalProtocolsCatalogView(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 18.dp)
             ) {
-                items(displayedProtocols, key = { it.id }) { proto ->
+                itemsIndexed(displayedProtocols, key = { _, it -> it.id }) { index, proto ->
                     val favKey = PROTO_FAV_PREFIX + proto.id
                     val isFav = AppSettings.isFavorite(favKey)
                     ProtocolSummaryCard(
@@ -957,6 +952,7 @@ private fun ClinicalProtocolsCatalogView(
                         compact = compact,
                         cardScale = cardScale,
                         showSpecialtyBadge = state.selectedSpecialty == null,
+                        groupPosition = ClinicalGroupPosition.of(index, displayedProtocols.size),
                         onToggleFavorite = { AppSettings.toggleFavorite(context, favKey) },
                         onClick = { onOpenProtocol(proto) }
                     )
@@ -975,6 +971,7 @@ private fun ProtocolSummaryCard(
     compact: Boolean,
     cardScale: Float,
     showSpecialtyBadge: Boolean,
+    groupPosition: ClinicalGroupPosition = ClinicalGroupPosition.SINGLE,
     onToggleFavorite: () -> Unit,
     onClick: () -> Unit
 ) {
@@ -984,15 +981,9 @@ private fun ProtocolSummaryCard(
         highlightQueryInText(protocol.title, highlightQuery, hlBg, hlFg)
     }
 
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .noRippleClickable(onClick = onClick)
+    ClinicalSheetSurface(
+        groupPosition = groupPosition,
+        onClick = onClick
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(if (compact) 11.dp else 14.dp),
@@ -1242,9 +1233,9 @@ private fun ClinicalProtocolReaderView(
         Column(modifier = Modifier.fillMaxSize()) {
             // Верхняя панель управления протоколом (2 просторные строки)
             Surface(
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
-                shadowElevation = 2.dp,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {

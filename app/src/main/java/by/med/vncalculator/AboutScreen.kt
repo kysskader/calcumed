@@ -277,11 +277,11 @@ fun AboutAndAuthorPage(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 1.dp,
-                shadowElevation = 2.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -419,10 +419,10 @@ fun AboutAndAuthorPage(
 
             val featuresBorder = rememberIosCardBorderColor(showAppFeatures, MaterialTheme.colorScheme.primary, animMode)
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 1.dp,
-                shadowElevation = 2.dp,
+                shape = RoundedCornerShape(16.dp),
+                color = rememberClinicalRowContainerColor(showAppFeatures, MaterialTheme.colorScheme.primary, animMode),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 border = BorderStroke(1.dp, featuresBorder),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -434,7 +434,6 @@ fun AboutAndAuthorPage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .iosLeftAccentBar(showAppFeatures, MaterialTheme.colorScheme.primary, animMode)
                         .padding(14.dp)
                 ) {
                     Column(
@@ -503,10 +502,10 @@ fun AboutAndAuthorPage(
 
             val faqBorder = rememberIosCardBorderColor(showFaq, MaterialTheme.colorScheme.primary, animMode)
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 1.dp,
-                shadowElevation = 2.dp,
+                shape = RoundedCornerShape(16.dp),
+                color = rememberClinicalRowContainerColor(showFaq, MaterialTheme.colorScheme.primary, animMode),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 border = BorderStroke(1.dp, faqBorder),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -518,7 +517,6 @@ fun AboutAndAuthorPage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .iosLeftAccentBar(showFaq, MaterialTheme.colorScheme.primary, animMode)
                         .padding(14.dp)
                 ) {
                     Row(
@@ -552,14 +550,13 @@ fun AboutAndAuthorPage(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .iosLeftAccentBar(isFaqExpanded, MaterialTheme.colorScheme.primary, animMode)
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null
                                         ) {
                                             expandedFaqIndex = if (isFaqExpanded) null else idx
                                         }
-                                        .padding(start = if (isFaqExpanded) 10.dp else 0.dp, top = 8.dp, bottom = 8.dp)
+                                        .padding(top = 8.dp, bottom = 8.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -596,11 +593,11 @@ fun AboutAndAuthorPage(
             }
 
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 1.dp,
-                shadowElevation = 2.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -731,14 +728,13 @@ fun AboutAndAuthorPage(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .iosLeftAccentBar(isExpanded, MaterialTheme.colorScheme.primary, animMode)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
                             ) {
                                 expandedChangelogVersion = if (isExpanded) null else entry.version
                             }
-                            .padding(start = if (isExpanded) 10.dp else 0.dp, top = 6.dp, bottom = 6.dp)
+                            .padding(top = 6.dp, bottom = 6.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

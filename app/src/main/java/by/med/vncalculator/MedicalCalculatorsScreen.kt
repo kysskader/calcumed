@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -251,23 +252,17 @@ fun MedicalCalculatorsHubScreen(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
             ) {
-                items(matchedVte, key = { "vte_${it.scale.name}" }) { item ->
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
-                        shadowElevation = 2.dp,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable {
-                                vteState.selectedScale = item.scale
-                                state.showVteScales = true
-                            }
+                val totalFlat = matchedVte.size + filteredFormulas.size
+                itemsIndexed(matchedVte, key = { _, it -> "vte_${it.scale.name}" }) { index, item ->
+                    ClinicalSheetSurface(
+                        groupPosition = ClinicalGroupPosition.of(index, totalFlat),
+                        onClick = {
+                            vteState.selectedScale = item.scale
+                            state.showVteScales = true
+                        }
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
@@ -279,13 +274,14 @@ fun MedicalCalculatorsHubScreen(
                         }
                     }
                 }
-                items(filteredFormulas, key = { "flat_${it.id}" }) { calc ->
+                itemsIndexed(filteredFormulas, key = { _, it -> "flat_${it.id}" }) { index, calc ->
                     CalculatorListRowCard(
                         calc = calc,
                         isFav = favSnapshot.contains("med_calc_${calc.id}"),
                         titleStyle = titleStyle,
                         bodyStyle = bodyStyle,
                         cardScale = cardScale,
+                        groupPosition = ClinicalGroupPosition.of(matchedVte.size + index, totalFlat),
                         onOpen = { state.activeCalculatorId = calc.id },
                         onToggleFav = { AppSettings.toggleFavorite(context, "med_calc_${calc.id}") }
                     )
@@ -312,9 +308,10 @@ fun MedicalCalculatorsHubScreen(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 11.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
             ) {
+                val totalGroups = 1 + grouped.size
                 // First accordion group: Шкалы ВТЭО и риски кровотечений (4)
                 item(key = "sp_vte_scales") {
                     val expanded = state.expandedSpecialties["vte_scales_group"] == true
@@ -325,7 +322,8 @@ fun MedicalCalculatorsHubScreen(
                         animMode = animMode,
                         cardScale = cardScale,
                         trailingLabel = "${vteScaleItems.size}",
-                        compact = compact
+                        compact = compact,
+                        groupPosition = ClinicalGroupPosition.of(0, totalGroups)
                     ) {
                         Column {
                             vteScaleItems.forEachIndexed { idx, item ->
@@ -360,7 +358,7 @@ fun MedicalCalculatorsHubScreen(
                 }
 
                 // 10 specialty accordion groups
-                items(grouped, key = { "sp_${it.first.id}" }) { (sp, itemsInSp) ->
+                itemsIndexed(grouped, key = { _, it -> "sp_${it.first.id}" }) { index, (sp, itemsInSp) ->
                     val expanded = state.expandedSpecialties[sp.id] == true
                     IosAccordionCard(
                         title = sp.name,
@@ -369,7 +367,8 @@ fun MedicalCalculatorsHubScreen(
                         animMode = animMode,
                         cardScale = cardScale,
                         trailingLabel = "${itemsInSp.size}",
-                        compact = compact
+                        compact = compact,
+                        groupPosition = ClinicalGroupPosition.of(index + 1, totalGroups)
                     ) {
                         Column {
                             itemsInSp.forEachIndexed { idx, calc ->
@@ -431,19 +430,13 @@ private fun CalculatorListRowCard(
     titleStyle: androidx.compose.ui.text.TextStyle,
     bodyStyle: androidx.compose.ui.text.TextStyle,
     cardScale: Float,
+    groupPosition: ClinicalGroupPosition = ClinicalGroupPosition.SINGLE,
     onOpen: () -> Unit,
     onToggleFav: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onOpen)
+    ClinicalSheetSurface(
+        groupPosition = groupPosition,
+        onClick = onOpen
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
@@ -550,11 +543,11 @@ private fun MedicalCalculatorDetailScreen(
 
             item(key = "inputs") {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
-                    shadowElevation = 2.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -628,76 +621,70 @@ private fun MedicalCalculatorDetailScreen(
 
             item(key = "result") {
                 val resColor = if (result?.isWarning == true) errorColor else primaryColor
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
-                    shadowElevation = 2.dp,
-                    border = BorderStroke(1.dp, if (result != null) resColor.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth()
+                ClinicalReadoutPanel(
+                    accentColor = primaryColor,
+                    isWarning = result?.isWarning == true
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (result == null) {
+                    if (result == null) {
+                        Text(
+                            text = "Введите параметры выше для расчёта",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = mutedColor
+                        )
+                    } else {
+                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(result.primaryValue, fontSize = 30.sp * cardScale, fontWeight = FontWeight.ExtraBold, color = resColor)
                             Text(
-                                text = "Введите параметры выше для расчёта",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = mutedColor
+                                text = result.unit,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = mutedColor,
+                                modifier = Modifier.padding(bottom = 4.dp)
                             )
-                        } else {
-                            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(result.primaryValue, fontSize = 30.sp * cardScale, fontWeight = FontWeight.ExtraBold, color = resColor)
-                                Text(
-                                    text = result.unit,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = mutedColor,
-                                    modifier = Modifier.padding(bottom = 4.dp)
-                                )
-                            }
-                            if (result.details.isNotBlank()) {
-                                Text(result.details, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp * cardScale), color = MaterialTheme.colorScheme.onSurface)
-                            }
-                            if (result.interpretation.isNotBlank()) {
-                                Text(
-                                    text = result.interpretation,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
-                                    fontWeight = FontWeight.Bold,
-                                    color = resColor
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    val txt = "${calc.name}: ${result.primaryValue} ${result.unit}" +
-                                        (if (result.details.isNotBlank()) "\n${result.details}" else "") +
-                                        (if (result.interpretation.isNotBlank()) "\n${result.interpretation}" else "")
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    cm.setPrimaryClip(ClipData.newPlainText(calc.name, txt))
-                                    Toast.makeText(context, "Результат скопирован", Toast.LENGTH_SHORT).show()
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Default.Share, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Скопировать результат", fontWeight = FontWeight.SemiBold)
-                            }
                         }
-
-                        if (calc.interpretationLines.isNotEmpty()) {
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                        if (result.details.isNotBlank()) {
+                            Text(result.details, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp * cardScale), color = MaterialTheme.colorScheme.onSurface)
+                        }
+                        if (result.interpretation.isNotBlank()) {
                             Text(
-                                text = "Подробная интерпретация и пороги:",
-                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp * cardScale),
+                                text = result.interpretation,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
                                 fontWeight = FontWeight.Bold,
+                                color = resColor
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val txt = "${calc.name}: ${result.primaryValue} ${result.unit}" +
+                                    (if (result.details.isNotBlank()) "\n${result.details}" else "") +
+                                    (if (result.interpretation.isNotBlank()) "\n${result.interpretation}" else "")
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText(calc.name, txt))
+                                Toast.makeText(context, "Результат скопирован", Toast.LENGTH_SHORT).show()
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Share, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Скопировать результат", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    if (calc.interpretationLines.isNotEmpty()) {
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                        Text(
+                            text = "Подробная интерпретация и пороги:",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp * cardScale),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        calc.interpretationLines.forEach { line ->
+                            Text(
+                                text = formatClinicalText("• $line", primaryColor, mutedColor, errorColor, tertiaryColor),
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.8.sp * cardScale, lineHeight = 18.sp * cardScale),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            calc.interpretationLines.forEach { line ->
-                                Text(
-                                    text = formatClinicalText("• $line", primaryColor, mutedColor, errorColor, tertiaryColor),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.8.sp * cardScale, lineHeight = 18.sp * cardScale),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
                         }
                     }
                 }

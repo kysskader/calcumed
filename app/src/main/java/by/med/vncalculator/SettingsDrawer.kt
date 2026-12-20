@@ -900,28 +900,24 @@ private fun SettingsCardSurface(
     val accent = MaterialTheme.colorScheme.primary
     val borderColor = rememberIosCardBorderColor(expanded, accent, AppSettings.animationMode)
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = 2.dp,
+        shape = RoundedCornerShape(16.dp),
+        color = rememberClinicalRowContainerColor(expanded, accent, AppSettings.animationMode),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(1.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
             .then(
                 if (onClick != null) {
                     Modifier
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .clickable(onClick = onClick)
                 } else {
                     Modifier
                 }
             )
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .iosLeftAccentBar(expanded, accent, AppSettings.animationMode)
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
             content()
         }
     }

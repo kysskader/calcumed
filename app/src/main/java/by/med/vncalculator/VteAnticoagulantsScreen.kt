@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -38,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
@@ -312,19 +316,19 @@ private fun VteScalesSection(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 9.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp)
         ) {
             item(key = "scale_result") {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = if (isHighRisk) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
                     border = BorderStroke(
                         1.dp,
                         if (isHighRisk) MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
                         else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
                     ),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -415,7 +419,8 @@ private fun VteScalesSection(
                         onToggle = { historyExpanded = !historyExpanded },
                         animMode = animMode,
                         cardScale = cardScale,
-                        compact = compact
+                        compact = compact,
+                        groupBottomSpacing = 10.dp
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     scaleHistory.forEachIndexed { idx, rec ->
@@ -483,7 +488,7 @@ private fun VteScalesSection(
                     val selectedCount = groupItems.count { state.selectedCriteria[it.id] == true }
                     item(key = "caprini_hdr_${pts.toInt()}") {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp, bottom = 2.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -503,26 +508,30 @@ private fun VteScalesSection(
                             }
                         }
                     }
-                    items(groupItems, key = { it.id }) { item ->
+                    itemsIndexed(groupItems, key = { _, it -> it.id }) { index, item ->
                         val checked = state.selectedCriteria[item.id] == true
                         ScaleCriterionRow(
                             item = item,
                             checked = checked,
                             onToggle = { state.selectedCriteria[item.id] = it },
                             bodyStyle = bodyStyle,
-                            cardScale = cardScale
+                            cardScale = cardScale,
+                            groupPosition = ClinicalGroupPosition.of(index, groupItems.size),
+                            groupBottomSpacing = 10.dp
                         )
                     }
                 }
             } else {
-                items(criteria, key = { it.id }) { item ->
+                itemsIndexed(criteria, key = { _, it -> it.id }) { index, item ->
                     val checked = state.selectedCriteria[item.id] == true
                     ScaleCriterionRow(
                         item = item,
                         checked = checked,
                         onToggle = { state.selectedCriteria[item.id] = it },
                         bodyStyle = bodyStyle,
-                        cardScale = cardScale
+                        cardScale = cardScale,
+                        groupPosition = ClinicalGroupPosition.of(index, criteria.size),
+                        groupBottomSpacing = 12.dp
                     )
                 }
             }
@@ -557,20 +566,16 @@ private fun ScaleCriterionRow(
     checked: Boolean,
     onToggle: (Boolean) -> Unit,
     bodyStyle: androidx.compose.ui.text.TextStyle,
-    cardScale: Float
+    cardScale: Float,
+    groupPosition: ClinicalGroupPosition = ClinicalGroupPosition.SINGLE,
+    groupBottomSpacing: Dp = 0.dp
 ) {
     val ptsLabel = if (item.points > 0) "+${formatDoseNumber(item.points)}" else formatDoseNumber(item.points)
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = if (checked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            1.dp,
-            if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .noRippleClickable { onToggle(!checked) }
+    ClinicalSheetSurface(
+        groupPosition = groupPosition,
+        highlighted = checked,
+        groupBottomSpacing = groupBottomSpacing,
+        onClick = { onToggle(!checked) }
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
@@ -653,11 +658,11 @@ private fun VteDosesSection(
     ) {
         item(key = "vte_patient_card") {
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 1.dp,
-                shadowElevation = 2.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -799,14 +804,14 @@ private fun VteDosesSection(
                 )
 
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
-                    shadowElevation = 2.dp,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
                     border = BorderStroke(
                         1.dp,
                         if (calc.isContraindicated) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.outlineVariant
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -932,12 +937,13 @@ private fun VtePerioperativeSection(
             )
         }
 
+        val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
         Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp,
-            shadowElevation = 2.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            shape = RoundedCornerShape(16.dp),
+            color = lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, if (isDark) 0.12f else 0.05f),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
@@ -972,10 +978,10 @@ private fun VtePerioperativeSection(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp)
         ) {
-            items(filtered, key = { it.drug }) { item ->
+            itemsIndexed(filtered, key = { _, it -> it.drug }) { index, item ->
                 var expanded by remember(item.drug, hasSearch) { mutableStateOf(hasSearch) }
                 IosAccordionCardCustomHeader(
                     expanded = expanded,
@@ -984,6 +990,8 @@ private fun VtePerioperativeSection(
                     cardScale = cardScale,
                     footerNote = item.legalRef,
                     compact = compact,
+                    groupPosition = ClinicalGroupPosition.of(index, filtered.size),
+                    groupBottomSpacing = 12.dp,
                     header = {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

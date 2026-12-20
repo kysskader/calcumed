@@ -135,21 +135,16 @@ fun Directory1657Tab(
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
         ) {
             itemsIndexed(
                 items = filteredList,
                 key = { index, entry -> "${index}_${entry.favoriteKey}" }
-            ) { _, entry ->
+            ) { index, entry ->
                 val isFav = AppSettings.isFavorite(entry.favoriteKey)
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
-                    shadowElevation = 2.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth()
+                ClinicalSheetSurface(
+                    groupPosition = ClinicalGroupPosition.of(index, filteredList.size)
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(if (compact) 12.dp else 14.dp),
@@ -378,18 +373,19 @@ fun Dispensary1201Tab(
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
         ) {
             itemsIndexed(
                 items = filteredList,
                 key = { index, entry -> "${index}_${entry.favoriteKey}" }
-            ) { _, entry ->
+            ) { index, entry ->
                 val isExpanded = expandedKey == entry.favoriteKey
                 ExpandableDispensaryCard(
                     entry = entry,
                     expanded = isExpanded,
                     cardScale = cardScale,
+                    groupPosition = ClinicalGroupPosition.of(index, filteredList.size),
                     onToggleExpand = {
                         onExpandedKeyChange(if (isExpanded) null else entry.favoriteKey)
                     },
@@ -413,6 +409,7 @@ private fun ExpandableDispensaryCard(
     entry: DispensaryEntry,
     expanded: Boolean,
     cardScale: Float,
+    groupPosition: ClinicalGroupPosition = ClinicalGroupPosition.SINGLE,
     onToggleExpand: () -> Unit,
     onNavigateTo1657: (String) -> Unit
 ) {
@@ -431,19 +428,15 @@ private fun ExpandableDispensaryCard(
     )
 
     val accentColor = MaterialTheme.colorScheme.primary
-    val borderColor = rememberIosCardBorderColor(expanded, accentColor, animMode)
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = Modifier.fillMaxWidth()
+    ClinicalSheetSurface(
+        groupPosition = groupPosition,
+        highlighted = expanded,
+        accentColor = accentColor,
+        animMode = animMode
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .iosLeftAccentBar(expanded, accentColor, animMode)
                 .padding(if (compact) 12.dp else 14.dp)
         ) {
             Column(
@@ -728,11 +721,11 @@ private fun DirectoryPillFilter(
 @Composable
 private fun CompactSearchBar(value: String, onValueChange: (String) -> Unit, placeholder: String) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth().height(46.dp)
     ) {
         Row(

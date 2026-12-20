@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -102,6 +103,26 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private val ClinicalTypography = Typography().let { base ->
+    base.copy(
+        displayLarge = base.displayLarge.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.2).sp),
+        displayMedium = base.displayMedium.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.2).sp),
+        displaySmall = base.displaySmall.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.2).sp),
+        headlineLarge = base.headlineLarge.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.2).sp),
+        headlineMedium = base.headlineMedium.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.2).sp),
+        headlineSmall = base.headlineSmall.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.2).sp),
+        titleLarge = base.titleLarge.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.2).sp),
+        titleMedium = base.titleMedium.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.2).sp),
+        titleSmall = base.titleSmall.copy(fontFeatureSettings = "tnum"),
+        bodyLarge = base.bodyLarge.copy(fontFeatureSettings = "tnum"),
+        bodyMedium = base.bodyMedium.copy(fontFeatureSettings = "tnum"),
+        bodySmall = base.bodySmall.copy(fontFeatureSettings = "tnum"),
+        labelLarge = base.labelLarge.copy(fontFeatureSettings = "tnum"),
+        labelMedium = base.labelMedium.copy(fontFeatureSettings = "tnum"),
+        labelSmall = base.labelSmall.copy(fontFeatureSettings = "tnum")
+    )
+}
+
 @Composable
 fun VnAppTheme(content: @Composable () -> Unit) {
     val activity = LocalContext.current as? ComponentActivity
@@ -121,6 +142,7 @@ fun VnAppTheme(content: @Composable () -> Unit) {
     }
 
     val accent = AppSettings.accentColor
+    val darkShellTint = lerp(Color(0xFF151B23), accent.darkPrimary, 0.06f)
     val softDarkScheme = darkColorScheme(
         primary = accent.darkPrimary,
         onPrimary = accent.darkOnPrimary,
@@ -128,21 +150,41 @@ fun VnAppTheme(content: @Composable () -> Unit) {
         onPrimaryContainer = accent.darkOnPrimaryContainer,
         secondaryContainer = accent.darkSecondaryContainer,
         onSecondaryContainer = accent.darkOnSecondaryContainer,
-        background = Color(0xFF1A1D21),
-        surface = Color(0xFF1A1D21),
-        surfaceContainerLowest = Color(0xFF171A1E),
-        surfaceContainerLow = Color(0xFF202429),
-        surfaceContainer = Color(0xFF24282E),
-        surfaceContainerHigh = Color(0xFF2A2F36),
-        surfaceContainerHighest = Color(0xFF31373F)
+        background = Color(0xFF11151A),
+        onBackground = Color(0xFFEBF0F5),
+        surface = Color(0xFF181E25),
+        onSurface = Color(0xFFEBF0F5),
+        surfaceVariant = Color(0xFF242D37),
+        onSurfaceVariant = Color(0xFF96A4B5),
+        surfaceContainerLowest = Color(0xFF0D1115),
+        surfaceContainerLow = Color(0xFF141920),
+        surfaceContainer = darkShellTint,
+        surfaceContainerHigh = Color(0xFF202832),
+        surfaceContainerHighest = Color(0xFF28323E),
+        outline = Color(0xFF5D6B7C),
+        outlineVariant = Color(0xFF2A3440)
     )
+    val lightShellTint = lerp(Color(0xFFF0F4F8), accent.lightPrimary, 0.05f)
     val customLightScheme = lightColorScheme(
         primary = accent.lightPrimary,
         onPrimary = accent.lightOnPrimary,
         primaryContainer = accent.lightPrimaryContainer,
         onPrimaryContainer = accent.lightOnPrimaryContainer,
         secondaryContainer = accent.lightSecondaryContainer,
-        onSecondaryContainer = accent.lightOnSecondaryContainer
+        onSecondaryContainer = accent.lightOnSecondaryContainer,
+        background = Color(0xFFF4F6F9),
+        onBackground = Color(0xFF121820),
+        surface = Color(0xFFFFFFFF),
+        onSurface = Color(0xFF121820),
+        surfaceVariant = Color(0xFFE7ECF2),
+        onSurfaceVariant = Color(0xFF526071),
+        surfaceContainerLowest = Color(0xFFFFFFFF),
+        surfaceContainerLow = Color(0xFFF0F4F8),
+        surfaceContainer = lightShellTint,
+        surfaceContainerHigh = lerp(Color(0xFFE8EEF5), accent.lightPrimary, 0.06f),
+        surfaceContainerHighest = Color(0xFFE1E7EF),
+        outline = Color(0xFF8A97A6),
+        outlineVariant = Color(0xFFD6DFE9)
     )
 
     val dynamicColor = AppSettings.dynamicColor
@@ -160,7 +202,7 @@ fun VnAppTheme(content: @Composable () -> Unit) {
     }
 
     CompositionLocalProvider(LocalDensity provides scaledDensity) {
-        MaterialTheme(colorScheme = colorScheme, content = content)
+        MaterialTheme(colorScheme = colorScheme, typography = ClinicalTypography, content = content)
     }
 }
 
@@ -305,10 +347,10 @@ fun VnMainScreen() {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 2.dp,
-                    shadowElevation = 4.dp,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -389,10 +431,10 @@ fun VnMainScreen() {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 2.dp,
-                    shadowElevation = 4.dp,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -690,7 +732,8 @@ fun VnMainScreen() {
 
             Scaffold(
                 topBar = {
-                    if (!isProtocolFullscreenActive) TopAppBar(
+                    if (!isProtocolFullscreenActive) Column(modifier = Modifier.fillMaxWidth()) {
+                        TopAppBar(
                         navigationIcon = {
                             IconButton(onClick = { scope.launch { drawerState.open() } }) {
                                 Icon(Icons.Default.Menu, contentDescription = "Настройки")
@@ -825,6 +868,8 @@ fun VnMainScreen() {
                         },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer, titleContentColor = MaterialTheme.colorScheme.onSurface)
                     )
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    }
                 }
             ) { paddingValues ->
                 val animMode = AppSettings.animationMode
@@ -1256,8 +1301,9 @@ private fun UnifiedSwipeableBottomPanel(
         Surface(
             shape = RoundedCornerShape(topStart = topCorner, topEnd = topCorner),
             color = MaterialTheme.colorScheme.surfaceContainer,
-            tonalElevation = (3f + 4f * progress).dp,
-            shadowElevation = (4f + 10f * progress).dp,
+            tonalElevation = 0.dp,
+            shadowElevation = (12f * progress).dp,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
@@ -1718,33 +1764,15 @@ private fun SectionContent(
         )
         AppSection.ANTIBIOTICS -> {
             val activeMode = if (abxSubMode == AbxSubMode.DOSES) AbxSubMode.NOSOLOGIES else abxSubMode
+            val abxModes = listOf(AbxSubMode.NOSOLOGIES, AbxSubMode.PAP, AbxSubMode.RULES)
             Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ModulePillToggle(
-                        text = "Нозологии",
-                        selected = activeMode == AbxSubMode.NOSOLOGIES,
-                        onClick = { onAbxSubModeChange(AbxSubMode.NOSOLOGIES) },
-                        cardScale = cardScale,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ModulePillToggle(
-                        text = "Профилактика",
-                        selected = activeMode == AbxSubMode.PAP,
-                        onClick = { onAbxSubModeChange(AbxSubMode.PAP) },
-                        cardScale = cardScale,
-                        modifier = Modifier.weight(1.1f)
-                    )
-                    ModulePillToggle(
-                        text = "Справка",
-                        selected = activeMode == AbxSubMode.RULES,
-                        onClick = { onAbxSubModeChange(AbxSubMode.RULES) },
-                        cardScale = cardScale,
-                        modifier = Modifier.weight(0.85f)
-                    )
-                }
+                ClinicalSegmentedTrack(
+                    options = listOf("Нозологии", "Профилактика", "Справка"),
+                    selectedIndex = abxModes.indexOf(activeMode).coerceAtLeast(0),
+                    onSelect = { onAbxSubModeChange(abxModes[it]) },
+                    cardScale = cardScale,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp)
+                )
                 AntibioticsTab(
                     searchQuery = searchAbxQuery,
                     onSearchQueryChange = onSearchAbxQueryChange,
@@ -1768,26 +1796,15 @@ private fun SectionContent(
         )
         AppSection.VTE_ANTICOAG -> {
             val activeMode = if (vteAnticoagMode == VteSubMode.SCALES) VteSubMode.DOSES else vteAnticoagMode
+            val vteModes = listOf(VteSubMode.DOSES, VteSubMode.PERIOP)
             Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ModulePillToggle(
-                        text = "Дозы НМГ / ПОАК",
-                        selected = activeMode == VteSubMode.DOSES,
-                        onClick = { onVteAnticoagModeChange(VteSubMode.DOSES) },
-                        cardScale = cardScale,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ModulePillToggle(
-                        text = "Отмена и мост",
-                        selected = activeMode == VteSubMode.PERIOP,
-                        onClick = { onVteAnticoagModeChange(VteSubMode.PERIOP) },
-                        cardScale = cardScale,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                ClinicalSegmentedTrack(
+                    options = listOf("Дозы НМГ / ПОАК", "Отмена и мост"),
+                    selectedIndex = vteModes.indexOf(activeMode).coerceAtLeast(0),
+                    onSelect = { onVteAnticoagModeChange(vteModes[it]) },
+                    cardScale = cardScale,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp)
+                )
                 VteAnticoagulantsTab(
                     subMode = activeMode,
                     vteState = vteUiState,
