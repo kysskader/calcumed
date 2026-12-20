@@ -72,10 +72,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.ExperimentalTextApi
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -108,32 +105,24 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalTextApi::class)
-private val ClinicalInterFontFamily = FontFamily(
-    Font(R.font.inter_variable, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
-    Font(R.font.inter_variable, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-    Font(R.font.inter_variable, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-    Font(R.font.inter_variable, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
-    Font(R.font.inter_variable, FontWeight.ExtraBold, variationSettings = FontVariation.Settings(FontVariation.weight(800)))
-)
-
-private val ClinicalTypography = Typography().let { base ->
-    base.copy(
-        displayLarge = base.displayLarge.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
-        displayMedium = base.displayMedium.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
-        displaySmall = base.displaySmall.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
-        headlineLarge = base.headlineLarge.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
-        headlineMedium = base.headlineMedium.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
-        headlineSmall = base.headlineSmall.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
-        titleLarge = base.titleLarge.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
-        titleMedium = base.titleMedium.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
-        titleSmall = base.titleSmall.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.1).sp),
-        bodyLarge = base.bodyLarge.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum"),
-        bodyMedium = base.bodyMedium.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum"),
-        bodySmall = base.bodySmall.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum"),
-        labelLarge = base.labelLarge.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum"),
-        labelMedium = base.labelMedium.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum"),
-        labelSmall = base.labelSmall.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum")
+private fun buildClinicalTypography(fontFamily: FontFamily): Typography {
+    val base = Typography()
+    return base.copy(
+        displayLarge = base.displayLarge.copy(fontFamily = fontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
+        displayMedium = base.displayMedium.copy(fontFamily = fontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
+        displaySmall = base.displaySmall.copy(fontFamily = fontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
+        headlineLarge = base.headlineLarge.copy(fontFamily = fontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
+        headlineMedium = base.headlineMedium.copy(fontFamily = fontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
+        headlineSmall = base.headlineSmall.copy(fontFamily = fontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
+        titleLarge = base.titleLarge.copy(fontFamily = fontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
+        titleMedium = base.titleMedium.copy(fontFamily = fontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
+        titleSmall = base.titleSmall.copy(fontFamily = fontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.1).sp),
+        bodyLarge = base.bodyLarge.copy(fontFamily = fontFamily, fontFeatureSettings = "tnum"),
+        bodyMedium = base.bodyMedium.copy(fontFamily = fontFamily, fontFeatureSettings = "tnum"),
+        bodySmall = base.bodySmall.copy(fontFamily = fontFamily, fontFeatureSettings = "tnum"),
+        labelLarge = base.labelLarge.copy(fontFamily = fontFamily, fontFeatureSettings = "tnum"),
+        labelMedium = base.labelMedium.copy(fontFamily = fontFamily, fontFeatureSettings = "tnum"),
+        labelSmall = base.labelSmall.copy(fontFamily = fontFamily, fontFeatureSettings = "tnum")
     )
 }
 
@@ -248,8 +237,12 @@ fun VnAppTheme(content: @Composable () -> Unit) {
         Density(density = baseDensity.density, fontScale = baseDensity.fontScale * uiScale)
     }
 
+    val typography = remember(AppSettings.uiFontFamily) {
+        buildClinicalTypography(AppSettings.uiFontFamily.fontFamily)
+    }
+
     CompositionLocalProvider(LocalDensity provides scaledDensity) {
-        MaterialTheme(colorScheme = colorScheme, typography = ClinicalTypography, content = content)
+        MaterialTheme(colorScheme = colorScheme, typography = typography, content = content)
     }
 }
 
