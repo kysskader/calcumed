@@ -320,93 +320,85 @@ private fun VteScalesSection(
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp)
         ) {
             item(key = "scale_result") {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isHighRisk) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isHighRisk) MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
-                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                    ),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                ClinicalReadoutPanel(
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    isWarning = isHighRisk,
+                    headerLabel = state.selectedScale.title.uppercase(),
+                    statusBadge = if (isHighRisk) "Высокий риск" else "Оценка риска",
+                    modifier = Modifier.padding(bottom = 10.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f).padding(end = 4.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f).padding(end = 4.dp)
+                            Surface(
+                                color = if (isHighRisk) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(10.dp)
                             ) {
-                                Surface(
-                                    color = if (isHighRisk) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text(
-                                        text = "$scoreStr б.",
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp * cardScale),
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = if (isHighRisk) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
-                                    )
-                                }
                                 Text(
-                                    text = riskTitle,
-                                    style = titleStyle.copy(fontSize = 15.5.sp * cardScale),
+                                    text = "$scoreStr б.",
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp * cardScale),
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = if (isHighRisk) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary
+                                    color = if (isHighRisk) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
                                 )
                             }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            Text(
+                                text = riskTitle,
+                                style = titleStyle.copy(fontSize = 15.sp * cardScale),
+                                fontWeight = FontWeight.Bold,
+                                color = if (isHighRisk) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    val selectedIds = criteria.filter { state.selectedCriteria[it.id] == true }.map { it.id }
+                                    AppSettings.saveVteScaleHistory(
+                                        context = context,
+                                        scale = state.selectedScale,
+                                        scoreText = scoreStr,
+                                        riskTitle = "$riskTitle ($scoreStr б.)",
+                                        selectedIds = selectedIds
+                                    )
+                                    Toast.makeText(context, "Расчёт сохранён (${state.selectedScale.title})", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.size(36.dp)
                             ) {
-                                IconButton(
-                                    onClick = {
-                                        val selectedIds = criteria.filter { state.selectedCriteria[it.id] == true }.map { it.id }
-                                        AppSettings.saveVteScaleHistory(
-                                            context = context,
-                                            scale = state.selectedScale,
-                                            scoreText = scoreStr,
-                                            riskTitle = "$riskTitle ($scoreStr б.)",
-                                            selectedIds = selectedIds
-                                        )
-                                        Toast.makeText(context, "Расчёт сохранён (${state.selectedScale.title})", Toast.LENGTH_SHORT).show()
-                                    },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = "Сохранить расчёт",
-                                        tint = if (isHighRisk) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { criteria.forEach { state.selectedCriteria.remove(it.id) } },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = "Сбросить",
-                                        tint = if (isHighRisk) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Сохранить расчёт",
+                                    tint = if (isHighRisk) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { criteria.forEach { state.selectedCriteria.remove(it.id) } },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Сбросить",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
-                        Text(
-                            text = riskAdvice,
-                            style = bodyStyle,
-                            color = if (isHighRisk) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
-                        )
                     }
+                    Text(
+                        text = riskAdvice,
+                        style = bodyStyle,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
             }
 
@@ -822,32 +814,27 @@ private fun VteDosesSection(
                         Text(selectedDrug.name, style = titleStyle, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
                         Text(selectedDrug.group, style = bodyStyle, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-                        Surface(
-                            color = if (calc.isContraindicated) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(
-                                1.dp,
-                                if (calc.isContraindicated) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                            ),
-                            modifier = Modifier.fillMaxWidth()
+                        ClinicalReadoutPanel(
+                            accentColor = MaterialTheme.colorScheme.primary,
+                            isWarning = calc.isContraindicated,
+                            headerLabel = if (vteState.isTherapeutic) "ЛЕЧЕБНАЯ ДОЗА" else "ПРОФИЛАКТИКА",
+                            statusBadge = if (calc.isContraindicated) "Противопоказано" else "По весу и СКФ"
                         ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = calc.headline,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale, lineHeight = 19.sp * cardScale),
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (calc.isContraindicated) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
-                                )
-                                if (calc.warning != null) {
-                                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp).padding(top = 2.dp))
-                                        Text(
-                                            text = calc.warning,
-                                            style = bodyStyle,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (calc.isContraindicated) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.error
-                                        )
-                                    }
+                            Text(
+                                text = calc.headline,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale, lineHeight = 19.sp * cardScale),
+                                fontWeight = FontWeight.Bold,
+                                color = if (calc.isContraindicated) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                            )
+                            if (calc.warning != null) {
+                                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp).padding(top = 2.dp))
+                                    Text(
+                                        text = calc.warning,
+                                        style = bodyStyle,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
                                 }
                             }
                         }
@@ -998,31 +985,27 @@ private fun VtePerioperativeSection(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = item.drug,
-                                style = titleStyle,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f).padding(end = 6.dp)
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            Column(
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
-                                    Text(
-                                        text = item.category,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Icon(
-                                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                Text(
+                                    text = item.drug,
+                                    style = titleStyle.copy(fontSize = 14.5.sp * cardScale),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = item.category,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp * cardScale),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            Icon(
+                                imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 ) {

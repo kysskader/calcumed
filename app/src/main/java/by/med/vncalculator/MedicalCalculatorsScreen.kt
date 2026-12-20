@@ -623,7 +623,13 @@ private fun MedicalCalculatorDetailScreen(
                 val resColor = if (result?.isWarning == true) errorColor else primaryColor
                 ClinicalReadoutPanel(
                     accentColor = primaryColor,
-                    isWarning = result?.isWarning == true
+                    isWarning = result?.isWarning == true,
+                    headerLabel = "РЕЗУЛЬТАТ РАСЧЁТА",
+                    statusBadge = when {
+                        result == null -> "Ожидание"
+                        result.isWarning -> "Внимание"
+                        else -> "Готово"
+                    }
                 ) {
                     if (result == null) {
                         Text(

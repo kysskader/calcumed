@@ -389,63 +389,69 @@ fun AntibioticsDoseCalculatorSection(
 
                             if (gfrVal != null) {
                                 val ckdSummary = getCkdStatusSummary(gfrVal)
-                                Surface(
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-                                    modifier = Modifier.fillMaxWidth()
+                                val isLowGfr = gfrVal < 45.0
+                                ClinicalReadoutPanel(
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                    isWarning = isLowGfr,
+                                    headerLabel = "CKD-EPI 2021",
+                                    statusBadge = ckdSummary.headline
                                 ) {
-                                    Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    Row(
+                                        verticalAlignment = Alignment.Bottom,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(
-                                            text = ckdSummary.headline,
-                                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp * cardScale),
+                                            text = formatDoseNumber(gfrVal),
+                                            fontSize = 28.sp * cardScale,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = if (isLowGfr) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                                         )
                                         Text(
-                                            text = if (ckdDeindexedGfr != null) {
-                                                "рСКФ: ${formatDoseNumber(gfrVal)} мл/мин/1.73 м² (с учётом ППТ: ${formatDoseNumber(ckdDeindexedGfr)} мл/мин)"
-                                            } else {
-                                                "рСКФ: ${formatDoseNumber(gfrVal)} мл/мин/1.73 м²"
-                                            },
+                                            text = "мл/мин/1,73 м²",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp * cardScale),
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(bottom = 4.dp)
+                                        )
+                                    }
+                                    if (ckdDeindexedGfr != null) {
+                                        Text(
+                                            text = "С учётом ППТ: ${formatDoseNumber(ckdDeindexedGfr)} мл/мин",
                                             style = bodyStyle,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                    Text(
+                                        text = ckdSummary.caveatNote,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
+                                        fontStyle = FontStyle.Italic,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) { onOpenRulesWithQuery("ХБП") }
+                                            .padding(top = 2.dp)
+                                    ) {
                                         Text(
-                                            text = ckdSummary.caveatNote,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
-                                            fontStyle = FontStyle.Italic,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            text = "Подробнее в справке (ХБП, А1–А3, правила)",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            textDecoration = TextDecoration.Underline
                                         )
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            modifier = Modifier
-                                                .clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
-                                                    indication = null
-                                                ) { onOpenRulesWithQuery("ХБП") }
-                                                .padding(top = 2.dp)
-                                        ) {
-                                            Text(
-                                                text = "Подробнее в справке (ХБП, А1–А3, правила)",
-                                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                textDecoration = TextDecoration.Underline
-                                            )
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        }
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
                                     }
                                 }
                             }

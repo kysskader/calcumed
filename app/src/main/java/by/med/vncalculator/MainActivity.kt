@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -71,6 +72,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -103,23 +108,32 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalTextApi::class)
+private val ClinicalInterFontFamily = FontFamily(
+    Font(R.font.inter_variable, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+    Font(R.font.inter_variable, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+    Font(R.font.inter_variable, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+    Font(R.font.inter_variable, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+    Font(R.font.inter_variable, FontWeight.ExtraBold, variationSettings = FontVariation.Settings(FontVariation.weight(800)))
+)
+
 private val ClinicalTypography = Typography().let { base ->
     base.copy(
-        displayLarge = base.displayLarge.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.2).sp),
-        displayMedium = base.displayMedium.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.2).sp),
-        displaySmall = base.displaySmall.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.2).sp),
-        headlineLarge = base.headlineLarge.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.2).sp),
-        headlineMedium = base.headlineMedium.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.2).sp),
-        headlineSmall = base.headlineSmall.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.2).sp),
-        titleLarge = base.titleLarge.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.2).sp),
-        titleMedium = base.titleMedium.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.2).sp),
-        titleSmall = base.titleSmall.copy(fontFeatureSettings = "tnum"),
-        bodyLarge = base.bodyLarge.copy(fontFeatureSettings = "tnum"),
-        bodyMedium = base.bodyMedium.copy(fontFeatureSettings = "tnum"),
-        bodySmall = base.bodySmall.copy(fontFeatureSettings = "tnum"),
-        labelLarge = base.labelLarge.copy(fontFeatureSettings = "tnum"),
-        labelMedium = base.labelMedium.copy(fontFeatureSettings = "tnum"),
-        labelSmall = base.labelSmall.copy(fontFeatureSettings = "tnum")
+        displayLarge = base.displayLarge.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
+        displayMedium = base.displayMedium.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
+        displaySmall = base.displaySmall.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
+        headlineLarge = base.headlineLarge.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
+        headlineMedium = base.headlineMedium.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
+        headlineSmall = base.headlineSmall.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
+        titleLarge = base.titleLarge.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
+        titleMedium = base.titleMedium.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.3).sp),
+        titleSmall = base.titleSmall.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum", letterSpacing = (-0.1).sp),
+        bodyLarge = base.bodyLarge.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum"),
+        bodyMedium = base.bodyMedium.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum"),
+        bodySmall = base.bodySmall.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum"),
+        labelLarge = base.labelLarge.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum"),
+        labelMedium = base.labelMedium.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum"),
+        labelSmall = base.labelSmall.copy(fontFamily = ClinicalInterFontFamily, fontFeatureSettings = "tnum")
     )
 }
 
@@ -142,7 +156,7 @@ fun VnAppTheme(content: @Composable () -> Unit) {
     }
 
     val accent = AppSettings.accentColor
-    val darkShellTint = lerp(Color(0xFF151B23), accent.darkPrimary, 0.06f)
+    val darkShellTint = lerp(Color(0xFF151C24), accent.darkPrimary, 0.04f)
     val softDarkScheme = darkColorScheme(
         primary = accent.darkPrimary,
         onPrimary = accent.darkOnPrimary,
@@ -150,21 +164,21 @@ fun VnAppTheme(content: @Composable () -> Unit) {
         onPrimaryContainer = accent.darkOnPrimaryContainer,
         secondaryContainer = accent.darkSecondaryContainer,
         onSecondaryContainer = accent.darkOnSecondaryContainer,
-        background = Color(0xFF11151A),
-        onBackground = Color(0xFFEBF0F5),
-        surface = Color(0xFF181E25),
-        onSurface = Color(0xFFEBF0F5),
-        surfaceVariant = Color(0xFF242D37),
-        onSurfaceVariant = Color(0xFF96A4B5),
-        surfaceContainerLowest = Color(0xFF0D1115),
-        surfaceContainerLow = Color(0xFF141920),
+        background = Color(0xFF0E1217),
+        onBackground = Color(0xFFEEF3F8),
+        surface = Color(0xFF181F28),
+        onSurface = Color(0xFFEEF3F8),
+        surfaceVariant = Color(0xFF232D3A),
+        onSurfaceVariant = Color(0xFF93A3B8),
+        surfaceContainerLowest = Color(0xFF0A0D11),
+        surfaceContainerLow = Color(0xFF131921),
         surfaceContainer = darkShellTint,
-        surfaceContainerHigh = Color(0xFF202832),
-        surfaceContainerHighest = Color(0xFF28323E),
-        outline = Color(0xFF5D6B7C),
-        outlineVariant = Color(0xFF2A3440)
+        surfaceContainerHigh = Color(0xFF1F2834),
+        surfaceContainerHighest = Color(0xFF283342),
+        outline = Color(0xFF5A6A7E),
+        outlineVariant = Color(0xFF2B3645)
     )
-    val lightShellTint = lerp(Color(0xFFF0F4F8), accent.lightPrimary, 0.05f)
+    val lightShellTint = lerp(Color(0xFFFFFFFF), accent.lightPrimary, 0.03f)
     val customLightScheme = lightColorScheme(
         primary = accent.lightPrimary,
         onPrimary = accent.lightOnPrimary,
@@ -172,25 +186,58 @@ fun VnAppTheme(content: @Composable () -> Unit) {
         onPrimaryContainer = accent.lightOnPrimaryContainer,
         secondaryContainer = accent.lightSecondaryContainer,
         onSecondaryContainer = accent.lightOnSecondaryContainer,
-        background = Color(0xFFF4F6F9),
-        onBackground = Color(0xFF121820),
+        background = Color(0xFFECEFF4),
+        onBackground = Color(0xFF101720),
         surface = Color(0xFFFFFFFF),
-        onSurface = Color(0xFF121820),
-        surfaceVariant = Color(0xFFE7ECF2),
-        onSurfaceVariant = Color(0xFF526071),
+        onSurface = Color(0xFF101720),
+        surfaceVariant = Color(0xFFE0E6EF),
+        onSurfaceVariant = Color(0xFF4B596A),
         surfaceContainerLowest = Color(0xFFFFFFFF),
-        surfaceContainerLow = Color(0xFFF0F4F8),
+        surfaceContainerLow = Color(0xFFF3F6FA),
         surfaceContainer = lightShellTint,
-        surfaceContainerHigh = lerp(Color(0xFFE8EEF5), accent.lightPrimary, 0.06f),
-        surfaceContainerHighest = Color(0xFFE1E7EF),
-        outline = Color(0xFF8A97A6),
-        outlineVariant = Color(0xFFD6DFE9)
+        surfaceContainerHigh = Color(0xFFE5ECF4),
+        surfaceContainerHighest = Color(0xFFDCE4EE),
+        outline = Color(0xFF7B8B9E),
+        outlineVariant = Color(0xFFCFD8E3)
     )
 
     val dynamicColor = AppSettings.dynamicColor
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (useDarkTheme) dynamicDarkColorScheme(LocalContext.current) else dynamicLightColorScheme(LocalContext.current)
+            val dyn = if (useDarkTheme) dynamicDarkColorScheme(LocalContext.current) else dynamicLightColorScheme(LocalContext.current)
+            if (useDarkTheme) {
+                dyn.copy(
+                    background = Color(0xFF0E1217),
+                    onBackground = Color(0xFFEEF3F8),
+                    surface = Color(0xFF181F28),
+                    onSurface = Color(0xFFEEF3F8),
+                    surfaceVariant = Color(0xFF232D3A),
+                    onSurfaceVariant = Color(0xFF93A3B8),
+                    surfaceContainerLowest = Color(0xFF0A0D11),
+                    surfaceContainerLow = Color(0xFF131921),
+                    surfaceContainer = lerp(Color(0xFF151C24), dyn.primary, 0.04f),
+                    surfaceContainerHigh = Color(0xFF1F2834),
+                    surfaceContainerHighest = Color(0xFF283342),
+                    outline = Color(0xFF5A6A7E),
+                    outlineVariant = Color(0xFF2B3645)
+                )
+            } else {
+                dyn.copy(
+                    background = Color(0xFFECEFF4),
+                    onBackground = Color(0xFF101720),
+                    surface = Color(0xFFFFFFFF),
+                    onSurface = Color(0xFF101720),
+                    surfaceVariant = Color(0xFFE0E6EF),
+                    onSurfaceVariant = Color(0xFF4B596A),
+                    surfaceContainerLowest = Color(0xFFFFFFFF),
+                    surfaceContainerLow = Color(0xFFF3F6FA),
+                    surfaceContainer = lerp(Color(0xFFFFFFFF), dyn.primary, 0.03f),
+                    surfaceContainerHigh = Color(0xFFE5ECF4),
+                    surfaceContainerHighest = Color(0xFFDCE4EE),
+                    outline = Color(0xFF7B8B9E),
+                    outlineVariant = Color(0xFFCFD8E3)
+                )
+            }
         }
         useDarkTheme -> softDarkScheme
         else -> customLightScheme
@@ -754,6 +801,7 @@ fun VnMainScreen() {
                                         AppSection.VTE_ANTICOAG -> "Антикоагулянты и мост"
                                         AppSection.CLINICAL_PROTOCOLS -> "Клинические протоколы"
                                     },
+                                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.5.sp, letterSpacing = (-0.3).sp),
                                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
                                 val subtitleText = when (currentSection) {
@@ -783,7 +831,7 @@ fun VnMainScreen() {
                                 if (subtitleText.isNotBlank()) {
                                     Text(
                                         text = subtitleText,
-                                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp), fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -868,7 +916,7 @@ fun VnMainScreen() {
                         },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer, titleContentColor = MaterialTheme.colorScheme.onSurface)
                     )
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             ) { paddingValues ->
@@ -1338,10 +1386,10 @@ private fun UnifiedSwipeableBottomPanel(
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(40.dp)
-                                .height(4.dp)
+                                .width(36.dp)
+                                .height(3.5.dp)
                                 .clip(RoundedCornerShape(2.dp))
-                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f))
+                                .background(MaterialTheme.colorScheme.outlineVariant)
                         )
                     }
 
@@ -1412,29 +1460,44 @@ private fun UnifiedSwipeableBottomPanel(
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (slotSec != null) {
-                                    val iconTint = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                    val isDarkDock = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+                                    val iconTint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .width(56.dp)
-                                                .height(30.dp)
-                                                .clip(RoundedCornerShape(15.dp))
-                                                .background(if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),
+                                                .width(24.dp)
+                                                .height(2.5.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .width(42.dp)
+                                                .height(28.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(
+                                                    if (isSelected) {
+                                                        MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkDock) 0.20f else 0.11f)
+                                                    } else {
+                                                        Color.Transparent
+                                                    }
+                                                ),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             CompositionLocalProvider(LocalContentColor provides iconTint) {
                                                 SectionIcon(section = slotSec, selected = isSelected)
                                             }
                                         }
-                                        Spacer(Modifier.height(3.dp))
+                                        Spacer(Modifier.height(2.dp))
                                         Text(
                                             text = slotSec.shortLabel,
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             softWrap = false,
                                             overflow = TextOverflow.Ellipsis

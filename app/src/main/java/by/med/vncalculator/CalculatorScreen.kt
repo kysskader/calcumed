@@ -367,25 +367,46 @@ fun CombinedCalculatorAndVkkTab(
                     }
 
                     ClinicalReadoutPanel(
-                        accentColor = MaterialTheme.colorScheme.primary
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        headerLabel = "ДЛИТЕЛЬНОСТЬ ВН",
+                        statusBadge = if (state.calcMode == 0) "2 даты" else "+ дни"
                     ) {
-                        Column(
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Дней ВН",
-                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.5.sp * cardScale),
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "$effectiveDaysCount",
-                                fontSize = (if (compact) 32.sp else 36.sp) * cardScale,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = "$effectiveDaysCount",
+                                    fontSize = (if (compact) 34.sp else 38.sp) * cardScale,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "дн.",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp * cardScale),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 5.dp)
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "${state.calcStartDate.format(VnCalculatorEngine.dateFormatter)} — ${effectiveEndDate.format(VnCalculatorEngine.dateFormatter)}",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Период расчёта",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
 

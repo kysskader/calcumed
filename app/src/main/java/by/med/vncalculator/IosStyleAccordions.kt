@@ -92,7 +92,7 @@ fun rememberClinicalRowContainerColor(
 ): Color {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val target = if (active) {
-        lerp(MaterialTheme.colorScheme.surface, accentColor, if (isDark) 0.13f else 0.06f)
+        lerp(MaterialTheme.colorScheme.surface, accentColor, if (isDark) 0.16f else 0.08f)
     } else {
         MaterialTheme.colorScheme.surface
     }
@@ -253,23 +253,70 @@ fun ClinicalReadoutPanel(
     modifier: Modifier = Modifier,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     isWarning: Boolean = false,
+    headerLabel: String = "",
+    statusBadge: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val statusColor = if (isWarning) MaterialTheme.colorScheme.error else accentColor
+    val badgeContentColor = if (isWarning) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val hasHeader = headerLabel.isNotBlank() || !statusBadge.isNullOrBlank()
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = lerp(MaterialTheme.colorScheme.surface, statusColor, if (isDark) 0.14f else 0.065f),
+        shape = RoundedCornerShape(14.dp),
+        color = if (hasHeader) {
+            MaterialTheme.colorScheme.surface
+        } else {
+            lerp(MaterialTheme.colorScheme.surface, statusColor, if (isDark) 0.14f else 0.065f)
+        },
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f)),
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            content = content
-        )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (hasHeader) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(lerp(MaterialTheme.colorScheme.surface, statusColor, if (isDark) 0.20f else 0.10f))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = headerLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = statusColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    )
+                    if (!statusBadge.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = statusColor
+                        ) {
+                            Text(
+                                text = statusBadge,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                fontWeight = FontWeight.Bold,
+                                color = badgeContentColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = statusColor.copy(alpha = 0.28f))
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                content = content
+            )
+        }
     }
 }
 
@@ -406,8 +453,8 @@ fun IosAccordionCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val titleStyle = MaterialTheme.typography.titleSmall.copy(
-        fontSize = 15.sp * cardScale,
-        lineHeight = 20.5.sp * cardScale
+        fontSize = 14.5.sp * cardScale,
+        lineHeight = 20.sp * cardScale
     )
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -440,8 +487,8 @@ fun IosAccordionCard(
                     Text(
                         text = title,
                         style = titleStyle,
-                        fontWeight = FontWeight.Bold,
-                        color = titleColor
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (expanded && titleColor != MaterialTheme.colorScheme.error) accentColor else titleColor
                     )
                     if (subtitle.isNotBlank()) {
                         Text(
@@ -452,18 +499,24 @@ fun IosAccordionCard(
                     }
                 }
                 if (!trailingLabel.isNullOrBlank()) {
-                    Text(
-                        text = trailingLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor,
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (expanded) accentColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.padding(end = 6.dp)
-                    )
+                    ) {
+                        Text(
+                            text = trailingLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp * cardScale),
+                            fontWeight = FontWeight.Bold,
+                            color = if (expanded) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
                 }
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowDown,
                     contentDescription = if (expanded) "Свернуть" else "Развернуть",
-                    tint = if (titleColor == MaterialTheme.colorScheme.error) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (expanded) accentColor else if (titleColor == MaterialTheme.colorScheme.error) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.graphicsLayer { rotationZ = chevronRotation }
                 )
             }

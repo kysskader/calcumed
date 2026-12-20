@@ -1024,7 +1024,7 @@ private fun ProtocolSummaryCard(
             ) {
                 if (showSpecialtyBadge) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(6.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer
                     ) {
                         Text(
@@ -1039,7 +1039,7 @@ private fun ProtocolSummaryCard(
                 }
                 if (protocol.audience.isNotBlank() && protocol.audience != "Общий") {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(6.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         Text(
