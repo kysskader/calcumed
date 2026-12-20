@@ -1229,7 +1229,7 @@ private fun ClinicalProtocolReaderView(
     val hlBg = MaterialTheme.colorScheme.tertiaryContainer
     val hlFg = MaterialTheme.colorScheme.onTertiaryContainer
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Верхняя панель управления протоколом (2 просторные строки)
             Surface(

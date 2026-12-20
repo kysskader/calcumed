@@ -487,7 +487,7 @@ fun IosAccordionCard(
                     Text(
                         text = title,
                         style = titleStyle,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         color = if (expanded && titleColor != MaterialTheme.colorScheme.error) accentColor else titleColor
                     )
                     if (subtitle.isNotBlank()) {

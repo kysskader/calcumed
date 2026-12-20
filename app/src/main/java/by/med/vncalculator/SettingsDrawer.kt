@@ -75,7 +75,6 @@ fun SettingsDrawerContent(
     val enabledTabs = AppSettings.enabledTabs.toList()
     val animMode = AppSettings.animationMode
     var accentExpanded by remember { mutableStateOf(false) }
-    var uiFontFamilyExpanded by remember { mutableStateOf(false) }
     var fontFamilyExpanded by remember { mutableStateOf(false) }
     var interfaceFontExpanded by remember { mutableStateOf(false) }
     var cardFontExpanded by remember { mutableStateOf(false) }
@@ -243,77 +242,6 @@ fun SettingsDrawerContent(
                                         )
                                     }
                                     if (isCurrent) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = "Выбрано",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Выбор шрифта интерфейса приложения
-            SettingsCardSurface(expanded = uiFontFamilyExpanded) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { uiFontFamilyExpanded = !uiFontFamilyExpanded }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Шрифт интерфейса", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            Text(
-                                text = AppSettings.uiFontFamily.title,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppSettings.uiFontFamily.fontFamily),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Icon(
-                            imageVector = if (uiFontFamilyExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                            contentDescription = if (uiFontFamilyExpanded) "Свернуть" else "Развернуть",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    ExpandableSettingsBlock(visible = uiFontFamilyExpanded, animMode = animMode) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
-                            UiFontFamily.entries.forEach { family ->
-                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                                val isSelected = AppSettings.uiFontFamily == family
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            AppSettings.updateUiFontFamily(context, family)
-                                            uiFontFamilyExpanded = false
-                                        }
-                                        .padding(vertical = 6.dp, horizontal = 4.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                        Text(
-                                            text = family.title,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = family.fontFamily),
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = family.previewSample,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = family.fontFamily),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    if (isSelected) {
                                         Icon(
                                             imageVector = Icons.Default.Check,
                                             contentDescription = "Выбрано",

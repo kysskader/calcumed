@@ -9,9 +9,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -32,51 +30,6 @@ enum class AppFontFamily(
         "Компактный (Roboto Condensed)",
         "Клинический протокол • 120/80 мм рт. ст.",
         FontFamily(Typeface.create("sans-serif-condensed", Typeface.NORMAL))
-    )
-}
-
-enum class UiFontFamily(
-    val title: String,
-    val previewSample: String,
-    val fontFamily: FontFamily
-) {
-    IBM_PLEX_SANS(
-        "IBM Plex Sans",
-        "рСКФ 48 мл/мин · Длительность 14 дн.",
-        FontFamily(
-            Font(R.font.ibm_plex_sans_regular, FontWeight.Normal),
-            Font(R.font.ibm_plex_sans_medium, FontWeight.Medium),
-            Font(R.font.ibm_plex_sans_semibold, FontWeight.SemiBold),
-            Font(R.font.ibm_plex_sans_bold, FontWeight.Bold),
-            Font(R.font.ibm_plex_sans_bold, FontWeight.ExtraBold)
-        )
-    ),
-    PT_SANS(
-        "PT Sans",
-        "рСКФ 48 мл/мин · Длительность 14 дн.",
-        FontFamily(
-            Font(R.font.pt_sans_regular, FontWeight.Normal),
-            Font(R.font.pt_sans_regular, FontWeight.Medium),
-            Font(R.font.pt_sans_bold, FontWeight.SemiBold),
-            Font(R.font.pt_sans_bold, FontWeight.Bold),
-            Font(R.font.pt_sans_bold, FontWeight.ExtraBold)
-        )
-    ),
-    GOLOS_TEXT(
-        "Golos Text",
-        "рСКФ 48 мл/мин · Длительность 14 дн.",
-        FontFamily(
-            Font(R.font.golos_text_regular, FontWeight.Normal),
-            Font(R.font.golos_text_medium, FontWeight.Medium),
-            Font(R.font.golos_text_semibold, FontWeight.SemiBold),
-            Font(R.font.golos_text_bold, FontWeight.Bold),
-            Font(R.font.golos_text_bold, FontWeight.ExtraBold)
-        )
-    ),
-    SYSTEM(
-        "Системный (Roboto)",
-        "рСКФ 48 мл/мин · Длительность 14 дн.",
-        FontFamily.SansSerif
     )
 }
 
@@ -454,7 +407,6 @@ object AppSettings {
     private const val KEY_INTERFACE_FONT_PRESET = "interface_font_size_preset"
     private const val KEY_CARD_FONT_PRESET = "card_font_size_preset"
     private const val KEY_APP_FONT_FAMILY = "protocol_font_family_v21"
-    private const val KEY_UI_FONT_FAMILY = "ui_font_family"
     private const val KEY_ANIM = "animation_mode"
     private const val KEY_COMPACT = "compact_cards"
     private const val KEY_SMART_BACK = "smart_back_navigation"
@@ -490,9 +442,6 @@ object AppSettings {
         private set
 
     var appFontFamily by mutableStateOf(AppFontFamily.TIMES_NEW_ROMAN)
-        private set
-
-    var uiFontFamily by mutableStateOf(UiFontFamily.IBM_PLEX_SANS)
         private set
 
     var animationMode by mutableStateOf(AnimationMode.LIGHT)
@@ -587,9 +536,6 @@ object AppSettings {
             "MONOSPACE" -> AppFontFamily.CONDENSED
             else -> runCatching { AppFontFamily.valueOf(savedFontFamily ?: "") }.getOrDefault(AppFontFamily.TIMES_NEW_ROMAN)
         }
-
-        val savedUiFontFamily = prefs.getString(KEY_UI_FONT_FAMILY, UiFontFamily.IBM_PLEX_SANS.name)
-        uiFontFamily = runCatching { UiFontFamily.valueOf(savedUiFontFamily ?: "") }.getOrDefault(UiFontFamily.IBM_PLEX_SANS)
 
         val savedAnim = prefs.getString(KEY_ANIM, AnimationMode.LIGHT.name)
         animationMode = runCatching { AnimationMode.valueOf(savedAnim ?: "") }.getOrDefault(AnimationMode.LIGHT)
@@ -687,14 +633,6 @@ object AppSettings {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_APP_FONT_FAMILY, family.name)
-            .apply()
-    }
-
-    fun updateUiFontFamily(context: Context, family: UiFontFamily) {
-        uiFontFamily = family
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_UI_FONT_FAMILY, family.name)
             .apply()
     }
 
@@ -933,7 +871,6 @@ object AppSettings {
         updateAccentColor(context, AccentColor.SKY)
         updateInterfaceFontSize(context, FontSizePreset.STANDARD)
         updateCardFontSize(context, FontSizePreset.STANDARD)
-        updateUiFontFamily(context, UiFontFamily.IBM_PLEX_SANS)
         updateDynamicColor(context, true)
         updateAnimationMode(context, AnimationMode.LIGHT)
         updateCompactCards(context, false)

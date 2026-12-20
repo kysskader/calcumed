@@ -992,7 +992,7 @@ private fun VtePerioperativeSection(
                                 Text(
                                     text = item.drug,
                                     style = titleStyle.copy(fontSize = 14.5.sp * cardScale),
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     color = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(

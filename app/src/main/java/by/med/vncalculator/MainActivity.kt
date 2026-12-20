@@ -72,7 +72,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -104,6 +106,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+private val IbmPlexSansFontFamily = FontFamily(
+    Font(R.font.ibm_plex_sans_regular, FontWeight.Normal, FontStyle.Normal),
+    Font(R.font.ibm_plex_sans_italic, FontWeight.Normal, FontStyle.Italic),
+    Font(R.font.ibm_plex_sans_medium, FontWeight.Medium, FontStyle.Normal),
+    Font(R.font.ibm_plex_sans_italic, FontWeight.Medium, FontStyle.Italic),
+    Font(R.font.ibm_plex_sans_semibold, FontWeight.SemiBold, FontStyle.Normal),
+    Font(R.font.ibm_plex_sans_bold_italic, FontWeight.SemiBold, FontStyle.Italic),
+    Font(R.font.ibm_plex_sans_bold, FontWeight.Bold, FontStyle.Normal),
+    Font(R.font.ibm_plex_sans_bold_italic, FontWeight.Bold, FontStyle.Italic),
+    Font(R.font.ibm_plex_sans_bold, FontWeight.ExtraBold, FontStyle.Normal),
+    Font(R.font.ibm_plex_sans_bold_italic, FontWeight.ExtraBold, FontStyle.Italic),
+    Font(R.font.ibm_plex_sans_bold, FontWeight.Black, FontStyle.Normal),
+    Font(R.font.ibm_plex_sans_bold_italic, FontWeight.Black, FontStyle.Italic)
+)
+
+private val ClinicalTypography = buildClinicalTypography(IbmPlexSansFontFamily)
 
 private fun buildClinicalTypography(fontFamily: FontFamily): Typography {
     val base = Typography()
@@ -237,12 +256,8 @@ fun VnAppTheme(content: @Composable () -> Unit) {
         Density(density = baseDensity.density, fontScale = baseDensity.fontScale * uiScale)
     }
 
-    val typography = remember(AppSettings.uiFontFamily) {
-        buildClinicalTypography(AppSettings.uiFontFamily.fontFamily)
-    }
-
     CompositionLocalProvider(LocalDensity provides scaledDensity) {
-        MaterialTheme(colorScheme = colorScheme, typography = typography, content = content)
+        MaterialTheme(colorScheme = colorScheme, typography = ClinicalTypography, content = content)
     }
 }
 

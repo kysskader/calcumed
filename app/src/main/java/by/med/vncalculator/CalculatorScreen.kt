@@ -373,40 +373,23 @@ fun CombinedCalculatorAndVkkTab(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.Bottom
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.Bottom,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Text(
-                                    text = "$effectiveDaysCount",
-                                    fontSize = (if (compact) 34.sp else 38.sp) * cardScale,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = "дн.",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp * cardScale),
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(bottom = 5.dp)
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "${state.calcStartDate.format(VnCalculatorEngine.dateFormatter)} — ${effectiveEndDate.format(VnCalculatorEngine.dateFormatter)}",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp * cardScale),
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Период расчёта",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Text(
+                                text = "$effectiveDaysCount",
+                                fontSize = (if (compact) 34.sp else 38.sp) * cardScale,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "дн.",
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp * cardScale),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(bottom = 5.dp)
+                            )
                         }
                     }
 
