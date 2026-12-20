@@ -89,7 +89,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private const val APP_CHANNEL_URL = DEFAULT_APP_TELEGRAM_URL
-private const val APP_VERSION_NAME = "2.1-test"
+private const val APP_VERSION_NAME = "2.1"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1354,9 +1354,15 @@ private fun UnifiedSwipeableBottomPanel(
 
         // Единая физическая нижняя панель, которая сама поднимается вверх, а вслед за ней тянутся разделы
         val topCorner = (22f * progress).dp
+        val isDarkDockSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+        val dockSurfaceColor = if (isDarkDockSurface) {
+            lerp(Color(0xFF141B23), MaterialTheme.colorScheme.primary, 0.11f)
+        } else {
+            lerp(Color(0xFFF3F6FA), MaterialTheme.colorScheme.primary, 0.09f)
+        }
         Surface(
             shape = RoundedCornerShape(topStart = topCorner, topEnd = topCorner),
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = dockSurfaceColor,
             tonalElevation = 0.dp,
             shadowElevation = (12f * progress).dp,
             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),

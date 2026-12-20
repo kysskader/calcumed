@@ -92,7 +92,7 @@ fun rememberClinicalRowContainerColor(
 ): Color {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val target = if (active) {
-        lerp(MaterialTheme.colorScheme.surface, accentColor, if (isDark) 0.16f else 0.08f)
+        lerp(MaterialTheme.colorScheme.surface, accentColor, if (isDark) 0.08f else 0.035f)
     } else {
         MaterialTheme.colorScheme.surface
     }
@@ -266,7 +266,7 @@ fun ClinicalReadoutPanel(
         color = if (hasHeader) {
             MaterialTheme.colorScheme.surface
         } else {
-            lerp(MaterialTheme.colorScheme.surface, statusColor, if (isDark) 0.14f else 0.065f)
+            lerp(MaterialTheme.colorScheme.surface, statusColor, if (isDark) 0.08f else 0.035f)
         },
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -278,7 +278,7 @@ fun ClinicalReadoutPanel(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(lerp(MaterialTheme.colorScheme.surface, statusColor, if (isDark) 0.20f else 0.10f))
+                        .background(lerp(MaterialTheme.colorScheme.surface, statusColor, if (isDark) 0.12f else 0.06f))
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically

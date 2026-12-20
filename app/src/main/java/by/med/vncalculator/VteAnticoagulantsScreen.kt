@@ -927,7 +927,7 @@ private fun VtePerioperativeSection(
         val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, if (isDark) 0.12f else 0.05f),
+            color = lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, if (isDark) 0.07f else 0.03f),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
