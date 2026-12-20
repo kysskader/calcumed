@@ -102,6 +102,63 @@ class ClinicalProtocolsRepository(private val context: Context) {
             return w
         }
 
+        fun extractSearchStems(query: String): List<String> {
+            return TOKEN_REGEX.findAll(query.lowercase().replace('ё', 'е'))
+                .map { stemRussianWord(it.value) }
+                .filter { it.length >= 2 }
+                .distinct()
+                .toList()
+        }
+
+        fun containsWordPrefix(normText: String, stem: String): Boolean {
+            if (stem.isEmpty()) return false
+            var idx = normText.indexOf(stem)
+            while (idx >= 0) {
+                if (idx == 0 || !normText[idx - 1].isLetterOrDigit()) {
+                    return true
+                }
+                idx = normText.indexOf(stem, idx + 1)
+            }
+            return false
+        }
+
+        fun paragraphContainsAllStems(paragraph: String, stems: List<String>): Boolean {
+            if (stems.isEmpty()) return false
+            val norm = paragraph.lowercase().replace('ё', 'е')
+            return stems.all { containsWordPrefix(norm, it) }
+        }
+
+        fun findMatchingParagraphs(content: String, stems: List<String>): List<String> {
+            if (stems.isEmpty()) return emptyList()
+            return content
+                .split(Regex("\\r?\\n+"))
+                .map { it.trim() }
+                .filter { it.isNotBlank() && paragraphContainsAllStems(it, stems) }
+        }
+
+        fun buildParagraphSnippet(paragraph: String, stems: List<String>, maxLen: Int = 150): String {
+            val clean = paragraph.replace(Regex("\\s+"), " ").trim()
+            if (clean.length <= maxLen) return clean
+            val norm = clean.lowercase().replace('ё', 'е')
+            val firstIdx = stems.mapNotNull { st ->
+                var idx = norm.indexOf(st)
+                var found: Int? = null
+                while (idx >= 0) {
+                    if (idx == 0 || !norm[idx - 1].isLetterOrDigit()) {
+                        found = idx
+                        break
+                    }
+                    idx = norm.indexOf(st, idx + 1)
+                }
+                found
+            }.minOrNull() ?: 0
+            val start = (firstIdx - maxLen / 3).coerceAtLeast(0)
+            val end = (start + maxLen).coerceAtMost(clean.length)
+            val prefix = if (start > 0) "…" else ""
+            val suffix = if (end < clean.length) "…" else ""
+            return "$prefix${clean.substring(start, end).trim()}$suffix"
+        }
+
         private fun levenshtein(a: String, b: String): Int {
             if (a == b) return 0
             if (a.isEmpty()) return b.length
@@ -294,35 +351,41 @@ class ClinicalProtocolsRepository(private val context: Context) {
         return out
     }
 
-    /** Поиск внутри конкретного открытого протокола (возвращает главы, где найдено совпадение). */
+    /** Поиск внутри конкретного открытого протокола (возвращает главы, где все искомые слова есть в одном абзаце или заголовке). */
     fun searchWithinProtocol(protocolId: String, query: String): List<ProtocolSectionHit> {
-        val tokens = TOKEN_REGEX.findAll(query.lowercase().replace('ё', 'е'))
-            .map { stemRussianWord(it.value) }
-            .filter { it.length >= 2 }
-            .toList()
-        if (tokens.isEmpty()) return emptyList()
-        val ftsExpr = tokens.joinToString(" ") { "$it*" }
+        val stems = extractSearchStems(query)
+        if (stems.isEmpty()) return emptyList()
+        val ftsExpr = stems.joinToString(" ") { "$it*" }
         val out = ArrayList<ProtocolSectionHit>()
         try {
             openDb().rawQuery(
                 """
-                SELECT ps.id, ps.section_order, ps.title,
-                       snippet(sections_fts, '«', '»', '…', -1, 18)
+                SELECT ps.id, ps.section_order, ps.title, ps.content
                 FROM sections_fts sf
                 JOIN protocol_sections ps ON ps.id = sf.docid
                 WHERE ps.protocol_id = ? AND sections_fts MATCH ?
                 ORDER BY ps.section_order
-                LIMIT 30
+                LIMIT 100
                 """.trimIndent(),
                 arrayOf(protocolId, ftsExpr)
             ).use { c ->
                 while (c.moveToNext()) {
+                    val secId = c.getLong(0)
+                    val secOrder = c.getInt(1)
+                    val secTitle = c.getString(2) ?: ""
+                    val secContent = c.getString(3) ?: ""
+                    val titleMatches = paragraphContainsAllStems(secTitle, stems)
+                    val matchedParas = findMatchingParagraphs(secContent, stems)
+                    if (stems.size >= 2 && !titleMatches && matchedParas.isEmpty()) {
+                        continue
+                    }
+                    val snippetSource = matchedParas.firstOrNull() ?: secTitle
                     out.add(
                         ProtocolSectionHit(
-                            sectionId = c.getLong(0),
-                            sectionOrder = c.getInt(1),
-                            sectionTitle = c.getString(2),
-                            snippet = c.getString(3) ?: ""
+                            sectionId = secId,
+                            sectionOrder = secOrder,
+                            sectionTitle = secTitle,
+                            snippet = buildParagraphSnippet(snippetSource, stems)
                         )
                     )
                 }
@@ -385,7 +448,9 @@ class ClinicalProtocolsRepository(private val context: Context) {
 
         val synCandidates = ArrayList<String>()
         synCandidates.add(qNorm)
-        tokens.filter { it.length >= 2 }.forEach { synCandidates.add(it) }
+        if (tokens.size == 1) {
+            tokens.filter { it.length >= 2 }.forEach { synCandidates.add(it) }
+        }
 
         for (cand in synCandidates) {
             database.rawQuery(
@@ -443,7 +508,7 @@ class ClinicalProtocolsRepository(private val context: Context) {
         }
 
         // 3. FTS4 stemmed prefix search on protocols_fts
-        val stems = tokens.filter { it.length >= 2 }.map { stemRussianWord(it) }
+        val stems = extractSearchStems(qNorm)
         if (stems.isNotEmpty()) {
             val ftsQ = stems.joinToString(" ") { "$it*" }
             try {
@@ -453,17 +518,21 @@ class ClinicalProtocolsRepository(private val context: Context) {
                 ).use { c ->
                     while (c.moveToNext()) {
                         val pid = c.getString(0)
-                        val titleLow = c.getString(1).lowercase().replace('ё', 'е')
-                        val inTitle = stems.all { titleLow.contains(it) }
-                        addScore(pid, if (inTitle) 130 else 65, if (inTitle) "название" else "содержание")
+                        val title = c.getString(1) ?: ""
+                        val inTitle = paragraphContainsAllStems(title, stems)
+                        if (stems.size == 1) {
+                            addScore(pid, if (inTitle) 130 else 65, if (inTitle) "название" else "содержание")
+                        } else if (inTitle) {
+                            addScore(pid, 130, "название")
+                        }
                     }
                 }
             } catch (_: Exception) {
             }
         }
 
-        // 4. Expanded terms OR search & full-text fallback in sections_fts
-        if (scoreMap.size < limit && expandedTerms.isNotEmpty()) {
+        // 4. Expanded terms OR search (single-word or exact multi-word thesaurus phrase)
+        if (scoreMap.size < limit && expandedTerms.isNotEmpty() && (tokens.size == 1 || expandedIcds.isNotEmpty())) {
             val orQ = expandedTerms.take(8).joinToString(" OR ") { "${stemRussianWord(it)}*" }
             try {
                 database.rawQuery(
@@ -478,21 +547,37 @@ class ClinicalProtocolsRepository(private val context: Context) {
             }
         }
 
+        // 4b. Paragraph-level full-text search in sections_fts
         if (scoreMap.size < limit && stems.isNotEmpty()) {
             val ftsQ = stems.joinToString(" ") { "$it*" }
             try {
+                val seenPids = HashSet<String>()
                 database.rawQuery(
                     """
-                    SELECT DISTINCT ps.protocol_id
+                    SELECT ps.protocol_id, ps.title, ps.content
                     FROM sections_fts sf
                     JOIN protocol_sections ps ON ps.id = sf.docid
                     WHERE sections_fts MATCH ?
-                    LIMIT 40
+                    LIMIT 180
                     """.trimIndent(),
                     arrayOf(ftsQ)
                 ).use { c ->
                     while (c.moveToNext()) {
-                        addScore(c.getString(0), 25, "в тексте протокола")
+                        val pid = c.getString(0)
+                        if (pid in seenPids) continue
+                        val secTitle = c.getString(1) ?: ""
+                        val secContent = c.getString(2) ?: ""
+                        val matches = stems.size == 1 ||
+                                paragraphContainsAllStems(secTitle, stems) ||
+                                findMatchingParagraphs(secContent, stems).isNotEmpty()
+                        if (matches) {
+                            seenPids.add(pid)
+                            addScore(
+                                pid,
+                                if (stems.size >= 2) 50 else 25,
+                                if (stems.size >= 2) "в одном абзаце" else "в тексте протокола"
+                            )
+                        }
                     }
                 }
             } catch (_: Exception) {

@@ -307,7 +307,8 @@ private fun buildFormattedAnnotatedText(
     query: String,
     accentColor: Color,
     highlightBg: Color,
-    highlightFg: Color
+    highlightFg: Color,
+    requireAllTermsInBlock: Boolean = true
 ): AnnotatedString {
     val text = block.text
     return buildAnnotatedString {
@@ -360,32 +361,35 @@ private fun buildFormattedAnnotatedText(
             )
         }
 
-        // 3. Подсветка поискового запроса поверх форматирования
+        // 3. Подсветка поискового запроса поверх форматирования (все слова должны быть в одном абзаце)
         val cleanQuery = query.trim()
         if (cleanQuery.length >= 2) {
-            val terms = Regex("[а-яА-ЯёЁa-zA-Z0-9]+")
-                .findAll(cleanQuery.lowercase().replace('ё', 'е'))
-                .map { ClinicalProtocolsRepository.stemRussianWord(it.value) }
-                .filter { it.length >= 2 }
-                .distinct()
-                .toList()
+            val terms = ClinicalProtocolsRepository.extractSearchStems(cleanQuery)
             if (terms.isNotEmpty()) {
                 val normText = text.lowercase().replace('ё', 'е')
-                for (term in terms) {
-                    var idx = normText.indexOf(term)
-                    while (idx >= 0) {
-                        var end = idx + term.length
-                        while (end < normText.length && normText[end].isLetterOrDigit()) end++
-                        addStyle(
-                            SpanStyle(
-                                background = highlightBg,
-                                color = highlightFg,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            start = idx,
-                            end = end
-                        )
-                        idx = normText.indexOf(term, end)
+                val shouldHighlight = !requireAllTermsInBlock || terms.size == 1 ||
+                    ClinicalProtocolsRepository.paragraphContainsAllStems(text, terms)
+                if (shouldHighlight) {
+                    for (term in terms) {
+                        var idx = normText.indexOf(term)
+                        while (idx >= 0) {
+                            if (idx == 0 || !normText[idx - 1].isLetterOrDigit()) {
+                                var end = idx + term.length
+                                while (end < normText.length && normText[end].isLetterOrDigit()) end++
+                                addStyle(
+                                    SpanStyle(
+                                        background = highlightBg,
+                                        color = highlightFg,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    start = idx,
+                                    end = end
+                                )
+                                idx = normText.indexOf(term, end)
+                            } else {
+                                idx = normText.indexOf(term, idx + 1)
+                            }
+                        }
                     }
                 }
             }
@@ -1176,6 +1180,36 @@ private fun ClinicalProtocolReaderView(
     val sectionIdToRowIndex = readerModel.second
     val sectionById = remember(sections) { sections.associateBy { it.id } }
 
+    // Точные индексы абзацев / строк таблиц / заголовков, где ВСЕ искомые слова присутствуют одновременно
+    val inDocRowHits = remember(readerRows, inDocQuery) {
+        val qStems = ClinicalProtocolsRepository.extractSearchStems(inDocQuery)
+        if (qStems.isEmpty()) {
+            emptyList()
+        } else {
+            val hits = ArrayList<Int>()
+            readerRows.forEachIndexed { idx, row ->
+                val matched = when (row) {
+                    is ReaderRowItem.SectionHeader ->
+                        ClinicalProtocolsRepository.paragraphContainsAllStems(row.section.title, qStems)
+                    is ReaderRowItem.SectionBlock -> {
+                        if (row.block.kind == BlockKind.TABLE) {
+                            row.block.text.lines().any { line ->
+                                ClinicalProtocolsRepository.paragraphContainsAllStems(line, qStems)
+                            }
+                        } else {
+                            ClinicalProtocolsRepository.paragraphContainsAllStems(row.block.text, qStems)
+                        }
+                    }
+                }
+                if (matched) hits.add(headerItemsOffset + idx)
+            }
+            hits
+        }
+    }
+    LaunchedEffect(inDocQuery, inDocRowHits) {
+        activeHitIndex = 0
+    }
+
     // Текущая видимая глава при прокрутке
     val currentSectionId by remember(readerRows) {
         derivedStateOf {
@@ -1361,8 +1395,8 @@ private fun ClinicalProtocolReaderView(
                         }
                     }
 
-                    // Панель перехода между найденными совпадениями внутри протокола
-                    if (inDocHits.isNotEmpty()) {
+                    // Панель перехода между найденными абзацами внутри протокола
+                    if (inDocRowHits.isNotEmpty()) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                         Row(
                             modifier = Modifier
@@ -1371,17 +1405,18 @@ private fun ClinicalProtocolReaderView(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            val safeIdx = activeHitIndex.coerceIn(0, inDocRowHits.lastIndex)
                             Text(
-                                text = "Найдено глав: ${inDocHits.size} (${activeHitIndex + 1}/${inDocHits.size})",
+                                text = "Найдено совпадений: ${inDocRowHits.size} (${safeIdx + 1}/${inDocRowHits.size})",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.weight(1f)
                             )
                             FilledTonalIconButton(
                                 onClick = {
-                                    val prevIdx = if (activeHitIndex > 0) activeHitIndex - 1 else inDocHits.lastIndex
+                                    val prevIdx = if (activeHitIndex > 0) activeHitIndex - 1 else inDocRowHits.lastIndex
                                     activeHitIndex = prevIdx
-                                    jumpToSection(inDocHits[prevIdx].sectionId)
+                                    scope.launch { listState.animateScrollToItem(inDocRowHits[prevIdx]) }
                                 },
                                 modifier = Modifier.size(30.dp)
                             ) {
@@ -1389,15 +1424,23 @@ private fun ClinicalProtocolReaderView(
                             }
                             FilledTonalIconButton(
                                 onClick = {
-                                    val nextIdx = (activeHitIndex + 1) % inDocHits.size
+                                    val nextIdx = (activeHitIndex + 1) % inDocRowHits.size
                                     activeHitIndex = nextIdx
-                                    jumpToSection(inDocHits[nextIdx].sectionId)
+                                    scope.launch { listState.animateScrollToItem(inDocRowHits[nextIdx]) }
                                 },
                                 modifier = Modifier.size(30.dp)
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Следующее совпадение", modifier = Modifier.size(18.dp))
                             }
                         }
+                    } else if (showInDocSearch && inDocQuery.trim().length >= 2 && !isLoading) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Text(
+                            text = "Совпадений в одном абзаце не найдено",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
                     }
                 }
             }
@@ -2057,8 +2100,15 @@ private fun ProtocolMarkdownTable(
                     .horizontalScroll(rememberScrollState())
             ) {
                 Column(modifier = Modifier.width(IntrinsicSize.Max)) {
+                    val queryTerms = remember(inDocQuery) {
+                        ClinicalProtocolsRepository.extractSearchStems(inDocQuery)
+                    }
                     rows.forEachIndexed { rowIdx, cells ->
                         val isHeader = rowIdx == 0
+                        val rowMatches = queryTerms.isNotEmpty() && (
+                            queryTerms.size == 1 ||
+                                ClinicalProtocolsRepository.paragraphContainsAllStems(cells.joinToString(" "), queryTerms)
+                        )
                         val rowBg = when {
                             isHeader -> headerBg
                             rowIdx % 2 == 0 -> zebraBg
@@ -2071,13 +2121,15 @@ private fun ProtocolMarkdownTable(
                                 .height(IntrinsicSize.Min)
                         ) {
                             cells.forEachIndexed { colIdx, cellText ->
-                                val cellDisplay = remember(cellText, inDocQuery, accentColor, highlightBg, highlightFg) {
+                                val cellQuery = if (rowMatches) inDocQuery else ""
+                                val cellDisplay = remember(cellText, cellQuery, accentColor, highlightBg, highlightFg) {
                                     buildFormattedAnnotatedText(
                                         block = FormattedBlock(BlockKind.BODY, cellText),
-                                        query = inDocQuery,
+                                        query = cellQuery,
                                         accentColor = accentColor,
                                         highlightBg = highlightBg,
-                                        highlightFg = highlightFg
+                                        highlightFg = highlightFg,
+                                        requireAllTermsInBlock = false
                                     )
                                 }
                                 Box(

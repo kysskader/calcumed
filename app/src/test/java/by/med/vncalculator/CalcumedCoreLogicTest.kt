@@ -260,6 +260,24 @@ class CalcumedCoreLogicTest {
     }
 
     @Test
+    fun clinicalProtocolsSearch_matchesAllWordsInSameParagraphOnly() {
+        val stems = ClinicalProtocolsRepository.extractSearchStems("лечение гипертензии")
+        assertEquals(2, stems.size)
+
+        val sameParagraph = "Для лечения артериальной гипертензии назначаются ингибиторы АПФ."
+        val otherParagraph = "Лечение проводится в амбулаторных условиях.\n\nФакторы риска гипертензии включают курение."
+
+        assertTrue(ClinicalProtocolsRepository.paragraphContainsAllStems(sameParagraph, stems))
+        assertTrue(ClinicalProtocolsRepository.findMatchingParagraphs(otherParagraph, stems).isEmpty())
+        assertEquals(1, ClinicalProtocolsRepository.findMatchingParagraphs(sameParagraph, stems).size)
+
+        // Word-start boundary check: 'астм' must not match inside 'пластмасса'
+        val astmaStems = ClinicalProtocolsRepository.extractSearchStems("астма")
+        assertFalse(ClinicalProtocolsRepository.paragraphContainsAllStems("изделие из пластмассы", astmaStems))
+        assertTrue(ClinicalProtocolsRepository.paragraphContainsAllStems("бронхиальная астма", astmaStems))
+    }
+
+    @Test
     fun medicalCalculators_keyFormulasAndConvertersAreAccurate() {
         val ckd = MedicalCalculatorsEngine.evaluateMedicalCalculator(
             "ckd_epi_creatinine",
