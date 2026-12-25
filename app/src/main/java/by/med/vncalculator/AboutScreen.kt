@@ -710,17 +710,17 @@ fun AboutAndAuthorPage(
                     }
                     ExpandableSettingsBlock(visible = showRegulationsCard, animMode = animMode) {
                         val links = listOf(
-                            "Пост. МЗ и Минтруда № 1/1 (оформление ЛН и справок)" to "https://pravo.by/document/?guid=3871&p0=W21832807",
-                            "Пост. МЗ РБ № 104 (экспертиза ВН)" to "https://pravo.by/document/?guid=3871&p0=W21529880",
-                            "Приказ МЗ РБ № 1657 (ориентировочные сроки ВН)" to "https://minzdrav.gov.by/ru/",
-                            "Приказ МЗ РБ № 1201 (динамическое наблюдение)" to "https://minzdrav.gov.by/ru/",
-                            "Пост. МЗ РБ № 173 (диспансеризация населения)" to "https://pravo.by/document/?guid=3871&p0=W22442619",
-                            "Приказ МЗ РБ № 389 (раннее выявление ЗНО)" to "https://minzdrav.gov.by/ru/",
-                            "Пост. МЗ РБ № 60 (онконастороженность / колопроктология)" to "https://pravo.by/search/?q=%D0%9F%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5+%D0%9C%D0%B8%D0%BD%D0%B7%D0%B4%D1%80%D0%B0%D0%B2%D0%B0+%E2%84%96+60",
-                            "Приказ МЗ РБ № 522 (антибактериальная терапия и ПАП)" to "https://minzdrav.gov.by/ru/",
-                            "Пост. МЗ РБ № 93 (ХБП и ОПП)" to "https://pravo.by/search/?q=%D0%9F%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5+%D0%9C%D0%B8%D0%BD%D0%B7%D0%B4%D1%80%D0%B0%D0%B2%D0%B0+%E2%84%96+93",
-                            "Пост. МЗ РБ № 17 (антикоагулянты и ВТЭО)" to "https://pravo.by/search/?q=%D0%9F%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5+%D0%9C%D0%B8%D0%BD%D0%B7%D0%B4%D1%80%D0%B0%D0%B2%D0%B0+%E2%84%96+17",
-                            "Пост. МЗ РБ № 55 и № 57 (периоперационная тактика и анестезия)" to "https://minzdrav.gov.by/ru/dlya-spetsialistov/standarty-obsledovaniya-i-lecheniya/index.php"
+                            "Пост. МЗ и Минтруда № 1/1 (оформление ЛН и справок)" to "https://minzdrav.gov.by/upload/lcfiles/%D0%BF%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5_%D0%9C%D0%97_%D0%9C%D0%A2%D0%A1_2018_1-1.pdf",
+                            "Пост. МЗ РБ № 104 (экспертиза ВН)" to "https://minzdrav.gov.by/upload/lcfiles/%D0%BF%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5_%D0%9C%D0%97_2014_104.pdf",
+                            "Приказ МЗ РБ № 1657 (ориентировочные сроки ВН)" to "https://bymed.top/docs/by-regulatory/%D0%BE%D1%80%D0%B8%D0%B5%D0%BD%D1%82%D0%B8%D1%80%D0%BE%D0%B2%D0%BE%D1%87%D0%BD%D1%8B%D0%B5-%D1%81%D1%80%D0%BE%D0%BA%D0%B8-%D0%B2%D0%BD-2536",
+                            "Приказ МЗ РБ № 1201 (динамическое наблюдение)" to "https://minzdrav.gov.by/upload/lcfiles/%D0%BF%D1%80%D0%B8%D0%BA%D0%B0%D0%B7_%D0%9C%D0%97_2022_1201.pdf",
+                            "Пост. МЗ РБ № 173 (диспансеризация населения)" to "https://minzdrav.gov.by/upload/lcfiles/%D0%BF%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5_%D0%9C%D0%97_2024_173.pdf",
+                            "Приказ МЗ РБ № 389 (раннее выявление ЗНО)" to "https://bymed.top/docs/by-regulatory/protocols/%D0%B4%D0%B8%D0%B0%D0%B3%D0%BD%D0%BE%D1%81%D1%82%D0%B8%D0%BA%D0%B0-%D0%BE%D0%BD%D0%BA%D0%BE%D0%BB%D0%BE%D0%B3%D0%B8%D1%8F-2579",
+                            "Пост. МЗ РБ № 60 (онконастороженность / колопроктология)" to "https://minzdrav.gov.by/upload/lcfiles/%D0%BF%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5_%D0%9C%D0%97_2018_60.pdf",
+                            "Приказ МЗ РБ № 522 (антибактериальная терапия и ПАП)" to "https://www.grsmu.by/files/file/university/cafedry/anesteziologii-reanimatologii/files/metod-anestez-antibakt-therapy-2026.pdf",
+                            "Пост. МЗ РБ № 93 (ХБП и ОПП)" to "https://minzdrav.gov.by/upload/dadvfiles/CProtokol/%D0%9A%D0%9F%20%D0%94%D0%B8%D0%B0%D0%B3%D0%BD%D0%BE%D1%81%D1%82%D0%B8%D0%BA%D0%B0%20%D0%B8%20%D0%BB%D0%B5%D1%87%D0%B5%D0%BD%D0%B8%D0%B5%20%D0%BF%D0%B0%D1%86%D0%B8%D0%B5%D0%BD%D1%82%D0%BE%D0%B2%20%D1%81%20%D0%BE%D1%81%D1%82%D1%80%D1%8B%D0%BC%20%D0%BF%D0%BE%D1%87%D0%B5%D1%87%D0%BD%D1%8B%D0%BC%20%D0%BF%D0%BE%D0%B2%D1%80%D0%B5%D0%B6%D0%B4%D0%B5%D0%BD%D0%B8%D0%B5%D0%BC%C2%BB_02.08.2021_%E2%84%96%2093.pdf",
+                            "Пост. МЗ РБ № 17 (антикоагулянты и ВТЭО)" to "https://minzdrav.gov.by/upload/lcfiles/%D0%BF%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5_%D0%9C%D0%97_2022_17.pdf",
+                            "Пост. МЗ РБ № 55 и № 57 (периоперационная тактика и анестезия)" to "https://minzdrav.gov.by/upload/lcfiles/%D0%BF%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5_%D0%9C%D0%97_2023_57.pdf"
                         )
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),

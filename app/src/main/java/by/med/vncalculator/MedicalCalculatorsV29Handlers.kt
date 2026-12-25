@@ -15,7 +15,75 @@ internal object MedicalCalculatorsV29Handlers {
 
     private fun fmtInt(v: Double): String = if (!v.isFinite()) "—" else v.roundToInt().toString()
 
-    fun calculate(calcId: String, vals: Map<String, String>): MedicalCalcOutput? {
+    private val SPLIT_ALIASES: Map<String, Pair<String, String>> = mapOf(
+        "ckd_epi_mdrd" to ("gfr_and_ccr_calculator" to "stable_ckd_epi"),
+        "aki_jelliffe" to ("gfr_and_ccr_calculator" to "aki_jelliffe"),
+        "rehberg_tareev" to ("gfr_and_ccr_calculator" to "rehberg_tareev"),
+        "abg_interpret" to ("acid_base_suite" to "abg_interpret"),
+        "anion_gap" to ("acid_base_suite" to "anion_gap"),
+        "acid_base_correction" to ("acid_base_suite" to "correction"),
+        "burn_shock_prognosis" to ("burn_management_suite" to "shock_and_prognosis"),
+        "burn_post_shock" to ("burn_management_suite" to "post_shock"),
+        "burn_energy_adult" to ("burn_energy_needs" to "adult_toronto_hb"),
+        "burn_energy_pediatric" to ("burn_energy_needs" to "pediatric_schofield"),
+        "liver_fibrosis_fib4_nfs" to ("liver_steatosis_fibrosis_panel" to "fibrosis"),
+        "liver_steatosis_hsi_fli" to ("liver_steatosis_fibrosis_panel" to "steatosis"),
+        "liver_ald_vs_nafld_ani" to ("liver_steatosis_fibrosis_panel" to "ald_vs_nafld"),
+        "dic_sic_stage1" to ("dic_and_sic_suite" to "stage1_sic"),
+        "dic_isth_stage2" to ("dic_and_sic_suite" to "stage2_isth"),
+        "gcs_adult" to ("coma_scales_gcs_four" to "gcs_adult"),
+        "gcs_pediatric" to ("coma_scales_gcs_four" to "gcs_pediatric"),
+        "four_adult" to ("coma_scales_gcs_four" to "four_adult"),
+        "nihss_adult" to ("nihss_universal" to "adults"),
+        "nihss_ped_2_18" to ("nihss_universal" to "ped_2_18"),
+        "nihss_ped_4m_2y" to ("nihss_universal" to "ped_4m_2y"),
+        "wells_pe" to ("wells_dvt_and_pe" to "wells_pe"),
+        "wells_dvt" to ("wells_dvt_and_pe" to "wells_dvt"),
+        "apache2" to ("apache2_and_saps2" to "apache2"),
+        "saps2" to ("apache2_and_saps2" to "saps2"),
+        "fluid_phys_requirement" to ("fluid_balance_and_losses" to "phys_req_only"),
+        "fluid_dehydration_pct" to ("fluid_balance_and_losses" to "dehydration_percent"),
+    )
+
+    fun calculate(calcId: String, rawVals: Map<String, String>): MedicalCalcOutput? {
+        // Handle split fluid calculators with quick toggles / method switch
+        if (calcId == "fluid_water_deficit") {
+            val method = rawVals["deficit_method"]?.takeIf { it.isNotBlank() } ?: "ht_randall"
+            val tab = if (method == "na_plasma") "water_deficit_sodium" else "water_deficit_randall"
+            return calculate("fluid_balance_and_losses", rawVals + ("tab_mode" to tab))
+        }
+        if (calcId == "fluid_icu_balance") {
+            val hasFever = rawVals["has_fever"]?.lowercase() in setOf("true", "1", "да", "yes")
+            val hasGi = rawVals["has_gi_losses"]?.lowercase() in setOf("true", "1", "да", "yes")
+            val hasThird = rawVals["has_third_space"]?.lowercase() in setOf("true", "1", "да", "yes")
+            val hasIntake = rawVals["has_actual_intake"]?.lowercase() in setOf("true", "1", "да", "yes")
+            val adjusted = rawVals.toMutableMap().apply {
+                this["tab_mode"] = "icu_balance_and_losses"
+                if (!hasFever) {
+                    this["temp_c"] = "36.6"
+                    this["rr_min"] = "16"
+                    this["sweating_level"] = "none"
+                }
+                if (!hasGi) {
+                    listOf("gastric_loss_ml", "small_bowel_loss_ml", "diarrhea_loss_ml", "bile_loss_ml", "pancreatic_loss_ml", "polyuria_excess_ml", "other_losses_ml").forEach {
+                        this[it] = "0"
+                    }
+                }
+                if (!hasThird) {
+                    this["third_space_level"] = "none"
+                }
+                if (!hasIntake) {
+                    remove("actual_intake_ml")
+                    this["hidden_volume_ml"] = "0"
+                }
+            }
+            return calculate("fluid_balance_and_losses", adjusted)
+        }
+
+        val alias = SPLIT_ALIASES[calcId]
+        val effectiveId = alias?.first ?: calcId
+        val vals = if (alias != null) rawVals + ("tab_mode" to alias.second) else rawVals
+
         fun d(k: String, def: Double? = null): Double? {
             val raw = vals[k]?.trim()?.replace(',', '.')
             if (raw.isNullOrBlank()) return def
@@ -29,7 +97,7 @@ internal object MedicalCalculatorsV29Handlers {
         }
         fun i(k: String, def: Int = 0): Int = s(k, "").replace(',', '.').toDoubleOrNull()?.toInt() ?: def
 
-        return when (calcId) {
+        return when (effectiveId) {
             "gfr_and_ccr_calculator" -> {
                 val tab = s("tab_mode", "stable_ckd_epi")
                 val age = req("age_years")

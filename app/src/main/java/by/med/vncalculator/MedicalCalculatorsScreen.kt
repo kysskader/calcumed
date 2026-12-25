@@ -164,6 +164,7 @@ fun MedicalCalculatorsHubScreen(
             inputMap = state.getInputMap(activeCalc),
             onReset = { state.resetCalculator(activeCalc) },
             onBack = { state.activeCalculatorId = null },
+            onOpenCalculator = { state.activeCalculatorId = it },
             cardScale = cardScale,
             animMode = animMode,
             context = context
@@ -693,6 +694,7 @@ private fun MedicalCalculatorDetailScreen(
     inputMap: MutableMap<String, String>,
     onReset: () -> Unit,
     onBack: () -> Unit,
+    onOpenCalculator: (String) -> Unit,
     cardScale: Float,
     animMode: AnimationMode,
     context: Context
@@ -725,6 +727,8 @@ private fun MedicalCalculatorDetailScreen(
     val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     var showRef by remember(calc.id) { mutableStateOf(false) }
+    var showLimitations by remember(calc.id) { mutableStateOf(false) }
+    val enumExpandedMap = remember(calc.id) { mutableStateMapOf<String, Boolean>() }
 
     val writeShared: (MedicalCalcInput, String) -> Unit = { inp, newVal ->
         if (inp.sharedKey.isNotBlank()) {
@@ -746,6 +750,9 @@ private fun MedicalCalculatorDetailScreen(
         val pid = inputMap["drug_preset_id"].orEmpty()
         calc.drugPresets.firstOrNull { it.id == pid }
     } else null
+    val relatedDefs = remember(calc.relatedCalculators, db.formulas) {
+        calc.relatedCalculators.mapNotNull { rid -> db.formulas.firstOrNull { it.id == rid } }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         HubBackBar(title = calc.displayShortName, onBack = onBack) {
@@ -791,13 +798,29 @@ private fun MedicalCalculatorDetailScreen(
                 }
             }
 
-            if (calc.description.isNotBlank()) {
+            val purposeText = calc.whenToUse.ifBlank { calc.description }
+            if (purposeText.isNotBlank()) {
                 item(key = "desc") {
-                    Text(
-                        text = calc.description,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.8.sp * cardScale, lineHeight = 17.5.sp * cardScale),
-                        color = mutedColor
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = "Для чего калькулятор",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.2.sp * cardScale),
+                                fontWeight = FontWeight.Bold,
+                                color = primaryColor
+                            )
+                            Text(
+                                text = purposeText,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.6.sp * cardScale, lineHeight = 17.5.sp * cardScale),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
                 }
             }
 
@@ -832,12 +855,15 @@ private fun MedicalCalculatorDetailScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        // Group consecutive number inputs into 2-column rows (matching SKF calculator style)
                         var idx = 0
                         while (idx < visibleInputs.size) {
                             val inp = visibleInputs[idx]
                             val next = visibleInputs.getOrNull(idx + 1)
-                            if (inp.type == "number" && next != null && next.type == "number") {
+                            val canPair = inp.type == "number" &&
+                                next != null && next.type == "number" &&
+                                inp.label.length <= 18 && inp.help.isBlank() &&
+                                next.label.length <= 18 && next.help.isBlank()
+                            if (canPair && next != null) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -876,6 +902,20 @@ private fun MedicalCalculatorDetailScreen(
                                         }
                                     }
                                     "enum" -> {
+                                        val applyEnum: (String) -> Unit = { opt ->
+                                            inputMap[inp.key] = opt
+                                            writeShared(inp, opt)
+                                            if (calc.id == "infusomat_calculator" && inp.key == "drug_preset_id" && opt != "custom") {
+                                                calc.drugPresets.firstOrNull { it.id == opt }?.let { preset ->
+                                                    inputMap["prep_mode"] = "from_amount"
+                                                    inputMap["drug_amount"] = SharedIndicatorsState.formatNumberCompact(preset.defaultAmount, 2)
+                                                    inputMap["final_volume_ml"] = SharedIndicatorsState.formatNumberCompact(preset.defaultVolMl, 1)
+                                                    inputMap["dose_unit"] = preset.doseUnit
+                                                }
+                                            }
+                                        }
+                                        val labels = inp.enumValues.map { enumDisplayLabel(inp, it) }
+                                        val isShortBinary = inp.enumValues.size == 2 && labels.all { it.length <= 12 }
                                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(
                                                 text = inp.label,
@@ -883,40 +923,45 @@ private fun MedicalCalculatorDetailScreen(
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = mutedColor
                                             )
-                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                items(inp.enumValues) { opt ->
-                                                    val sel = curVal == opt
-                                                    Surface(
-                                                        shape = RoundedCornerShape(10.dp),
-                                                        color = if (sel) primaryColor else MaterialTheme.colorScheme.surfaceContainerLow,
-                                                        border = if (sel) null else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                                                        modifier = Modifier.noRippleClickable {
-                                                            inputMap[inp.key] = opt
-                                                            writeShared(inp, opt)
-                                                            if (calc.id == "infusomat_calculator" && inp.key == "drug_preset_id" && opt != "custom") {
-                                                                calc.drugPresets.firstOrNull { it.id == opt }?.let { preset ->
-                                                                    inputMap["prep_mode"] = "from_amount"
-                                                                    inputMap["drug_amount"] = SharedIndicatorsState.formatNumberCompact(preset.defaultAmount, 2)
-                                                                    inputMap["final_volume_ml"] = SharedIndicatorsState.formatNumberCompact(preset.defaultVolMl, 1)
-                                                                    inputMap["dose_unit"] = preset.doseUnit
-                                                                }
-                                                            }
-                                                        }
-                                                    ) {
-                                                        Text(
-                                                            text = enumDisplayLabel(inp, opt),
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                                                            color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                                                        )
-                                                    }
-                                                }
+                                            if (isShortBinary) {
+                                                ClinicalSegmentedTrack(
+                                                    options = labels,
+                                                    selectedIndex = inp.enumValues.indexOf(curVal).coerceAtLeast(0),
+                                                    onSelect = { applyEnum(inp.enumValues[it]) },
+                                                    cardScale = cardScale,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            } else {
+                                                val isExp = enumExpandedMap[inp.key] == true
+                                                IosInlineDropdownSelector(
+                                                    items = inp.enumValues,
+                                                    selectedItem = inp.enumValues.firstOrNull { it == curVal } ?: inp.enumValues.firstOrNull(),
+                                                    itemLabel = { enumDisplayLabel(inp, it) },
+                                                    onSelect = { applyEnum(it) },
+                                                    expanded = isExp,
+                                                    onExpandedChange = { enumExpandedMap[inp.key] = it },
+                                                    nested = true,
+                                                    animMode = animMode,
+                                                    cardScale = cardScale
+                                                )
+                                            }
+                                            if (inp.help.isNotBlank()) {
+                                                Text(inp.help, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp * cardScale), color = mutedColor)
                                             }
                                         }
                                     }
                                     else -> {
-                                        NumberInputBox(inp, db, inputMap, cardScale, { writeShared(inp, it) }, Modifier.fillMaxWidth())
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            NumberInputBox(inp, db, inputMap, cardScale, { writeShared(inp, it) }, Modifier.fillMaxWidth())
+                                            if (inp.help.isNotBlank()) {
+                                                Text(
+                                                    text = inp.help,
+                                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp * cardScale),
+                                                    color = mutedColor,
+                                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                                 idx += 1
@@ -1001,10 +1046,57 @@ private fun MedicalCalculatorDetailScreen(
                 }
             }
 
+            // Immediately expanded clinical recommendations & actions
+            if (calc.clinicalPearls.isNotBlank()) {
+                item(key = "pearls") {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.28f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Рекомендации и действия",
+                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp * cardScale),
+                                fontWeight = FontWeight.Bold,
+                                color = primaryColor
+                            )
+                            Text(
+                                text = formatClinicalText(calc.clinicalPearls, primaryColor, mutedColor, errorColor, tertiaryColor),
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.8.sp * cardScale, lineHeight = 18.2.sp * cardScale),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (calc.limitations.isNotBlank()) {
+                item(key = "limitations") {
+                    IosAccordionCard(
+                        title = "Ограничения и нюансы",
+                        expanded = showLimitations,
+                        onToggle = { showLimitations = !showLimitations },
+                        animMode = animMode,
+                        cardScale = cardScale
+                    ) {
+                        Text(
+                            text = formatClinicalText(calc.limitations, primaryColor, mutedColor, errorColor, tertiaryColor),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.8.sp * cardScale, lineHeight = 18.sp * cardScale),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
             if (calc.sourceProtocol.isNotBlank() || calc.referenceGuide.isNotBlank()) {
                 item(key = "ref") {
                     IosAccordionCard(
-                        title = "Справка",
+                        title = "Справка и источник",
                         expanded = showRef,
                         onToggle = { showRef = !showRef },
                         animMode = animMode,
@@ -1017,6 +1109,48 @@ private fun MedicalCalculatorDetailScreen(
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp * cardScale, lineHeight = 18.5.sp * cardScale),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                        }
+                    }
+                }
+            }
+
+            if (relatedDefs.isNotEmpty()) {
+                item(key = "related") {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Связанные калькуляторы",
+                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp * cardScale),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            relatedDefs.forEachIndexed { rIdx, rel ->
+                                if (rIdx > 0) {
+                                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onOpenCalculator(rel.id) }
+                                        .padding(vertical = 7.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = rel.displayShortName,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp * cardScale),
+                                        fontWeight = FontWeight.Medium,
+                                        color = primaryColor,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    Text("→", color = primaryColor, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }

@@ -569,4 +569,31 @@ class CalcumedCoreLogicTest {
         state.clearAll()
         assertTrue(state.entries.isEmpty())
     }
+
+    @Test
+    fun splitCalculators_zeroTabsAndHandlersWork() {
+        val file = java.io.File("src/main/assets/medical_calculators.json")
+        val content = if (file.exists()) file.readText() else java.io.File("app/src/main/assets/medical_calculators.json").readText()
+        assertFalse("Expected zero remaining tabs arrays", content.contains("\"tabs\":"))
+
+        assertEquals("4,5", MedicalCalculatorsEngine.evaluateMedicalCalculator("wells_pe", mapOf("pe_dvt_signs" to "true", "pe_hr_gt_100" to "true"))?.primaryValue)
+        assertEquals("2", MedicalCalculatorsEngine.evaluateMedicalCalculator("wells_dvt", mapOf("active_cancer" to "true", "dvt_tenderness" to "true"))?.primaryValue)
+        assertNotNull(MedicalCalculatorsEngine.evaluateMedicalCalculator("ckd_epi_mdrd", mapOf("age_years" to "50", "sex" to "male", "creatinine_umol_l" to "88.4")))
+        assertNotNull(MedicalCalculatorsEngine.evaluateMedicalCalculator("dic_sic_stage1", mapOf("platelets" to "90", "inr" to "1.5", "sofa_total" to "2")))
+        assertNotNull(MedicalCalculatorsEngine.evaluateMedicalCalculator("dic_isth_stage2", mapOf("platelets" to "40", "fibrin_marker_level" to "2", "pt_prolongation_sec" to "4", "fibrinogen" to "0.8")))
+
+        val icuOff = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "fluid_icu_balance",
+            mapOf("weight_kg" to "70", "base_profile" to "icu_adult", "diuresis_ml" to "1500", "has_gi_losses" to "false", "gastric_loss_ml" to "1000")
+        )
+        val icuOn = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "fluid_icu_balance",
+            mapOf("weight_kg" to "70", "base_profile" to "icu_adult", "diuresis_ml" to "1500", "has_gi_losses" to "true", "gastric_loss_ml" to "1000")
+        )
+        assertNotNull(icuOff); assertNotNull(icuOn)
+        assertTrue(icuOn!!.primaryValue.toInt() > icuOff!!.primaryValue.toInt())
+
+        assertNotNull(MedicalCalculatorsEngine.evaluateMedicalCalculator("fluid_water_deficit", mapOf("deficit_method" to "na_plasma", "weight_kg" to "70", "sex" to "male", "na_plasma" to "154")))
+        assertNotNull(MedicalCalculatorsEngine.evaluateMedicalCalculator("fluid_water_deficit", mapOf("deficit_method" to "ht_randall", "weight_kg" to "70", "sex" to "male", "ht" to "55")))
+    }
 }

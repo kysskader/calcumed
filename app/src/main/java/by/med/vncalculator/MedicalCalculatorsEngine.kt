@@ -104,6 +104,10 @@ data class MedicalCalculatorDef(
     val population: String,
     val sourceProtocol: String,
     val description: String,
+    val whenToUse: String = "",
+    val clinicalPearls: String = "",
+    val limitations: String = "",
+    val relatedCalculators: List<String> = emptyList(),
     val defaultTab: String = "",
     val tabs: List<MedicalCalcTab> = emptyList(),
     val inputs: List<MedicalCalcInput>,
@@ -250,6 +254,13 @@ object MedicalCalculatorsEngine {
                     diluent = po.optString("diluent", "")
                 )
             } else emptyList()
+            val relArr = o.optJSONArray("related_calculators")
+            val relatedCalcs = if (relArr != null) List(relArr.length()) { r -> relArr.optString(r, "") }.filter { it.isNotBlank() } else emptyList()
+            fun JSONObject.flexField(key: String): String = when (val raw = opt(key)) {
+                is String -> raw.trim()
+                is JSONArray -> List(raw.length()) { k -> raw.optString(k, "").trim() }.filter { it.isNotBlank() }.joinToString("\n• ", prefix = "• ")
+                else -> ""
+            }
             MedicalCalculatorDef(
                 id = o.optString("id", "calc_$i"),
                 name = o.optString("name", ""),
@@ -261,6 +272,10 @@ object MedicalCalculatorsEngine {
                 population = o.optString("population", "adults"),
                 sourceProtocol = o.optString("source_protocol", ""),
                 description = o.optString("description", ""),
+                whenToUse = o.flexField("when_to_use"),
+                clinicalPearls = o.flexField("clinical_pearls"),
+                limitations = o.flexField("limitations"),
+                relatedCalculators = relatedCalcs,
                 defaultTab = o.optString("default_tab", ""),
                 tabs = tabs,
                 inputs = inputs,
