@@ -475,4 +475,98 @@ class CalcumedCoreLogicTest {
         val content = if (file.exists()) file.readText() else java.io.File("app/src/main/assets/antibiotics_522.json").readText()
         assertTrue("Expected парапроктит in antibiotics_522.json", content.lowercase().contains("парапроктит"))
     }
+
+    @Test
+    fun sharedIndicators_unitConversionsAutoBmiStaleAndConflictsWork() {
+        val creatGroup = UnitGroupDef(
+            id = "creatinine",
+            name = "Креатинин",
+            baseUnitKey = "umol_L",
+            units = listOf(
+                UnitOptionDef("umol_L", "мкмоль/л", 1.0, 1),
+                UnitOptionDef("mg_dL", "мг/дл", 88.4, 2)
+            )
+        )
+        val bilGroup = UnitGroupDef(
+            id = "bilirubin",
+            name = "Билирубин",
+            baseUnitKey = "umol_L",
+            units = listOf(
+                UnitOptionDef("umol_L", "мкмоль/л", 1.0, 1),
+                UnitOptionDef("mg_dL", "мг/дл", 17.1, 2)
+            )
+        )
+        val albGroup = UnitGroupDef(
+            id = "albumin",
+            name = "Альбумин",
+            baseUnitKey = "g_L",
+            units = listOf(
+                UnitOptionDef("g_L", "г/л", 1.0, 1),
+                UnitOptionDef("g_dL", "г/дл", 10.0, 2)
+            )
+        )
+        val heightGroup = UnitGroupDef(
+            id = "length_height",
+            name = "Рост",
+            baseUnitKey = "cm",
+            units = listOf(
+                UnitOptionDef("cm", "см", 1.0, 1),
+                UnitOptionDef("m", "м", 100.0, 2)
+            )
+        )
+        val rrHrGroup = UnitGroupDef(
+            id = "cardiac_rr_hr",
+            name = "RR / ЧСС",
+            baseUnitKey = "rr_sec",
+            units = listOf(
+                UnitOptionDef("rr_sec", "RR (сек)", 1.0, 2),
+                UnitOptionDef("hr_bpm", "ЧСС (уд/мин)", 1.0, 0, isReciprocal60 = true)
+            )
+        )
+
+        assertEquals(1.0, creatGroup.convert(88.4, "umol_L", "mg_dL"), 0.01)
+        assertEquals(88.4, creatGroup.convert(1.0, "mg_dL", "umol_L"), 0.1)
+        assertEquals(1.0, bilGroup.convert(17.1, "umol_L", "mg_dL"), 0.01)
+        assertEquals(4.0, albGroup.convert(40.0, "g_L", "g_dL"), 0.01)
+        assertEquals(1.8, heightGroup.convert(180.0, "cm", "m"), 0.01)
+        assertEquals(60.0, rrHrGroup.convert(1.0, "rr_sec", "hr_bpm"), 0.1)
+
+        val db = MedicalCalculatorsDb(
+            version = "2.9",
+            specialties = emptyList(),
+            formulas = emptyList(),
+            converters = emptyList(),
+            unitGroups = mapOf("creatinine" to creatGroup, "length_height" to heightGroup),
+            sharedIndicators = mapOf(
+                "creatinine_serum" to SharedIndicatorDef("creatinine_serum", "Креатинин", "мкмоль/л", "creatinine"),
+                "height_cm" to SharedIndicatorDef("height_cm", "Рост", "см", "length_height"),
+                "weight_kg" to SharedIndicatorDef("weight_kg", "Масса тела", "кг", "")
+            )
+        )
+
+        val state = SharedIndicatorsState()
+        val t0 = 1_000_000L
+        state.setIndicator("creatinine_serum", "1.0", "mg_dL", IndicatorSource.MANUAL, db, nowMs = t0)
+        assertEquals("88.4", state.getDisplayValue("creatinine_serum", "umol_L", db))
+        assertEquals("1", state.getDisplayValue("creatinine_serum", "mg_dL", db))
+
+        // Auto-BMI
+        state.setIndicator("weight_kg", "81", "кг", IndicatorSource.MANUAL, db, nowMs = t0)
+        state.setIndicator("height_cm", "180", "cm", IndicatorSource.MANUAL, db, nowMs = t0)
+        assertEquals("25", state.getDisplayValue("bmi", null, db))
+        assertEquals(IndicatorSource.CALCULATOR, state.entries["bmi"]?.source)
+
+        // Stale after 2h
+        assertFalse(state.isStale(t0 + SharedIndicatorsState.STALE_THRESHOLD_MS - 1))
+        assertTrue(state.isStale(t0 + SharedIndicatorsState.STALE_THRESHOLD_MS + 1))
+
+        // Manual override conflict detection
+        val conflicts = state.checkIncomingConflicts(mapOf("creatinine_serum" to ("120" to "umol_L")), db)
+        assertEquals(1, conflicts.size)
+        assertEquals("creatinine_serum", conflicts.first().key)
+
+        // Clear all
+        state.clearAll()
+        assertTrue(state.entries.isEmpty())
+    }
 }

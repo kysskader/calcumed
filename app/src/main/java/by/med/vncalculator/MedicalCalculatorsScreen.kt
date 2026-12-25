@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Favorite
@@ -115,11 +116,13 @@ private fun enumDisplayLabel(inp: MedicalCalcInput, value: String): String {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MedicalCalculatorsHubScreen(
     state: MedicalCalculatorsUiState,
     @Suppress("UNUSED_PARAMETER") vteState: VteUiState,
-    @Suppress("UNUSED_PARAMETER") doseCalcState: DoseCalculatorUiState
+    doseCalcState: DoseCalculatorUiState,
+    sharedState: SharedIndicatorsState = remember { SharedIndicatorsState() }
 ) {
     val context = LocalContext.current
     val db = VnCalculatorEngine.medicalCalculatorsDb
@@ -127,6 +130,7 @@ fun MedicalCalculatorsHubScreen(
     val animMode = AppSettings.animationMode
     val compact = AppSettings.compactCards
     val viewMode = AppSettings.calcViewMode
+    var showSharedSheet by remember { mutableStateOf(false) }
 
     if (db == null) {
         Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -135,10 +139,28 @@ fun MedicalCalculatorsHubScreen(
         return
     }
 
+    if (showSharedSheet) {
+        SharedIndicatorsBottomSheet(
+            sharedState = sharedState,
+            db = db,
+            onClearAll = {
+                sharedState.clearAll()
+                doseCalcState.scrText = ""
+                doseCalcState.heightText = ""
+                doseCalcState.gfrManualText = ""
+                doseCalcState.isGfrAutoFilled = false
+            },
+            onDismiss = { showSharedSheet = false }
+        )
+    }
+
     val activeCalc = state.activeCalculatorId?.let { id -> db.formulas.firstOrNull { it.id == id } }
     if (activeCalc != null) {
         MedicalCalculatorDetailScreen(
             calc = activeCalc,
+            db = db,
+            sharedState = sharedState,
+            doseCalcState = doseCalcState,
             inputMap = state.getInputMap(activeCalc),
             onReset = { state.resetCalculator(activeCalc) },
             onBack = { state.activeCalculatorId = null },
@@ -167,6 +189,65 @@ fun MedicalCalculatorsHubScreen(
         modifier = Modifier.fillMaxSize().padding(vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        if (sharedState.entries.isNotEmpty()) {
+            val oldestMs = sharedState.oldestUpdatedAtMs()
+            val isStale = sharedState.isStale()
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (isStale) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                border = BorderStroke(
+                    0.8.dp,
+                    if (isStale) MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .clickable { showSharedSheet = true }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "Показатели пациента: ${sharedState.entries.size}",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp * cardScale),
+                            fontWeight = FontWeight.Bold,
+                            color = if (isStale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                        )
+                        if (isStale && oldestMs != null) {
+                            Text(
+                                text = "Данные от ${SharedIndicatorsState.formatTimeHHMM(oldestMs)} — проверьте, тот же ли пациент",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp * cardScale),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        } else {
+                            Text(
+                                text = "Подставляются автоматически • нажмите для просмотра",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp * cardScale),
+                                color = mutedColor
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            sharedState.clearAll()
+                            doseCalcState.scrText = ""
+                            doseCalcState.heightText = ""
+                            doseCalcState.gfrManualText = ""
+                            doseCalcState.isGfrAutoFilled = false
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text("Сбросить", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+
         Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             ModuleSearchBar(
                 value = state.searchQuery,
@@ -526,9 +607,89 @@ private fun HubBackBar(title: String, onBack: () -> Unit, trailing: @Composable 
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SharedIndicatorsBottomSheet(
+    sharedState: SharedIndicatorsState,
+    db: MedicalCalculatorsDb,
+    onClearAll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Общий стол показателей (${sharedState.entries.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                TextButton(
+                    onClick = {
+                        onClearAll()
+                        onDismiss()
+                    }
+                ) {
+                    Text("Очистить (новый пациент)", color = MaterialTheme.colorScheme.error)
+                }
+            }
+            Text(
+                text = "Хранится только в оперативной памяти до закрытия приложения.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            HorizontalDivider()
+            val sortedEntries = sharedState.entries.values.sortedBy { it.key }
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(sortedEntries, key = { it.key }) { entry ->
+                    val def = db.sharedIndicators[entry.key]
+                    val group = def?.unitRef?.takeIf { it.isNotBlank() }?.let { db.unitGroups[it] }
+                    val unitLabel = group?.findUnitByKey(entry.unitKey)?.label ?: def?.unit ?: entry.unitKey
+                    val valDisplay = when (entry.key) {
+                        "sex" -> if (entry.rawValue == "female") "Женский" else "Мужской"
+                        else -> listOf(entry.rawValue, unitLabel).filter { it.isNotBlank() }.joinToString(" ")
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(def?.label ?: entry.key, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = "$valDisplay • ${entry.source.title} • ${SharedIndicatorsState.formatTimeHHMM(entry.updatedAtMs)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { sharedState.removeIndicator(entry.key) }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "Удалить", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun MedicalCalculatorDetailScreen(
     calc: MedicalCalculatorDef,
+    db: MedicalCalculatorsDb,
+    sharedState: SharedIndicatorsState,
+    doseCalcState: DoseCalculatorUiState,
     inputMap: MutableMap<String, String>,
     onReset: () -> Unit,
     onBack: () -> Unit,
@@ -538,6 +699,24 @@ private fun MedicalCalculatorDetailScreen(
 ) {
     val favKey = "med_calc_${calc.id}"
     val isFav = AppSettings.isFavorite(favKey)
+
+    // Pre-fill empty shared_key inputs from the session table on calculator open
+    LaunchedEffect(calc.id) {
+        calc.inputs.forEach { inp ->
+            if (inp.sharedKey.isNotBlank() && inputMap[inp.key].isNullOrBlank()) {
+                val group = inp.unitRef.takeIf { it.isNotBlank() }?.let { db.unitGroups[it] }
+                val targetUnitKey = group?.findUnitByLabel(inp.unit)?.key
+                sharedState.getDisplayValue(inp.sharedKey, targetUnitKey, db)?.let { v ->
+                    if (inp.type == "enum") {
+                        if (v in inp.enumValues) inputMap[inp.key] = v
+                    } else {
+                        inputMap[inp.key] = v
+                    }
+                }
+            }
+        }
+    }
+
     val snapshot = inputMap.toMap()
     val result = MedicalCalculatorsEngine.evaluateMedicalCalculator(calc.id, snapshot)
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -547,12 +726,26 @@ private fun MedicalCalculatorDetailScreen(
 
     var showRef by remember(calc.id) { mutableStateOf(false) }
 
+    val writeShared: (MedicalCalcInput, String) -> Unit = { inp, newVal ->
+        if (inp.sharedKey.isNotBlank()) {
+            val group = inp.unitRef.takeIf { it.isNotBlank() }?.let { db.unitGroups[it] }
+            val unitKey = group?.findUnitByLabel(inp.unit)?.key ?: inp.unit
+            sharedState.setIndicator(inp.sharedKey, newVal, unitKey, IndicatorSource.MANUAL, db)
+            sharedState.syncToDoseCalc(doseCalcState, db)
+        }
+    }
+
     val visibleInputs = remember(calc.inputs, snapshot) {
         calc.inputs.filter { inp ->
             inp.key != "tab_mode" &&
                 (inp.visibleIf.isBlank() || MedicalCalculatorsEngine.evaluateVisibleIf(inp.visibleIf, snapshot))
         }
     }
+
+    val activePreset = if (calc.drugPresets.isNotEmpty()) {
+        val pid = inputMap["drug_preset_id"].orEmpty()
+        calc.drugPresets.firstOrNull { it.id == pid }
+    } else null
 
     Column(modifier = Modifier.fillMaxSize()) {
         HubBackBar(title = calc.displayShortName, onBack = onBack) {
@@ -608,6 +801,27 @@ private fun MedicalCalculatorDetailScreen(
                 }
             }
 
+            if (activePreset != null) {
+                item(key = "preset_hint") {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(activePreset.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = primaryColor)
+                            if (activePreset.rangeText.isNotBlank()) {
+                                Text("Диапазон: ${activePreset.rangeText}", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp * cardScale), color = MaterialTheme.colorScheme.onSurface)
+                            }
+                            if (activePreset.diluent.isNotBlank()) {
+                                Text("Растворитель: ${activePreset.diluent}", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.2.sp * cardScale), color = mutedColor)
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "inputs") {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -628,8 +842,8 @@ private fun MedicalCalculatorDetailScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    NumberInputBox(inp, inputMap, cardScale, Modifier.weight(1f))
-                                    NumberInputBox(next, inputMap, cardScale, Modifier.weight(1f))
+                                    NumberInputBox(inp, db, inputMap, cardScale, { writeShared(inp, it) }, Modifier.weight(1f))
+                                    NumberInputBox(next, db, inputMap, cardScale, { writeShared(next, it) }, Modifier.weight(1f))
                                 }
                                 idx += 2
                             } else {
@@ -653,7 +867,11 @@ private fun MedicalCalculatorDetailScreen(
                                             }
                                             Switch(
                                                 checked = curVal.equals("true", ignoreCase = true) || curVal == "1",
-                                                onCheckedChange = { inputMap[inp.key] = if (it) "true" else "false" }
+                                                onCheckedChange = {
+                                                    val v = if (it) "true" else "false"
+                                                    inputMap[inp.key] = v
+                                                    writeShared(inp, v)
+                                                }
                                             )
                                         }
                                     }
@@ -672,7 +890,18 @@ private fun MedicalCalculatorDetailScreen(
                                                         shape = RoundedCornerShape(10.dp),
                                                         color = if (sel) primaryColor else MaterialTheme.colorScheme.surfaceContainerLow,
                                                         border = if (sel) null else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                                                        modifier = Modifier.noRippleClickable { inputMap[inp.key] = opt }
+                                                        modifier = Modifier.noRippleClickable {
+                                                            inputMap[inp.key] = opt
+                                                            writeShared(inp, opt)
+                                                            if (calc.id == "infusomat_calculator" && inp.key == "drug_preset_id" && opt != "custom") {
+                                                                calc.drugPresets.firstOrNull { it.id == opt }?.let { preset ->
+                                                                    inputMap["prep_mode"] = "from_amount"
+                                                                    inputMap["drug_amount"] = SharedIndicatorsState.formatNumberCompact(preset.defaultAmount, 2)
+                                                                    inputMap["final_volume_ml"] = SharedIndicatorsState.formatNumberCompact(preset.defaultVolMl, 1)
+                                                                    inputMap["dose_unit"] = preset.doseUnit
+                                                                }
+                                                            }
+                                                        }
                                                     ) {
                                                         Text(
                                                             text = enumDisplayLabel(inp, opt),
@@ -687,7 +916,7 @@ private fun MedicalCalculatorDetailScreen(
                                         }
                                     }
                                     else -> {
-                                        NumberInputBox(inp, inputMap, cardScale, Modifier.fillMaxWidth())
+                                        NumberInputBox(inp, db, inputMap, cardScale, { writeShared(inp, it) }, Modifier.fillMaxWidth())
                                     }
                                 }
                                 idx += 1
@@ -799,18 +1028,75 @@ private fun MedicalCalculatorDetailScreen(
 @Composable
 private fun NumberInputBox(
     inp: MedicalCalcInput,
+    db: MedicalCalculatorsDb,
     inputMap: MutableMap<String, String>,
     cardScale: Float,
+    onSharedValueChanged: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val unitSuffix = if (inp.unit.isNotBlank()) " (${inp.unit})" else ""
-    IosLabeledDecimalInputField(
-        label = "${inp.label}$unitSuffix",
-        value = inputMap[inp.key].orEmpty(),
-        onValueChange = { raw ->
-            inputMap[inp.key] = raw.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' || ch == '-' }
-        },
-        cardScale = cardScale,
-        modifier = modifier
-    )
+    val unitGroup = inp.unitRef.takeIf { it.isNotBlank() }?.let { db.unitGroups[it] }
+    val hasUnitSwitcher = unitGroup != null && unitGroup.units.size >= 2
+    val nativeUnit = remember(inp.key, unitGroup) { unitGroup?.findUnitByLabel(inp.unit) }
+    var activeUnitKey by remember(inp.key) { mutableStateOf(nativeUnit?.key.orEmpty()) }
+    val activeUnit = unitGroup?.findUnitByKey(activeUnitKey) ?: nativeUnit
+
+    val nativeValStr = inputMap[inp.key].orEmpty()
+    val displayValue = remember(nativeValStr, activeUnitKey, nativeUnit?.key) {
+        if (!hasUnitSwitcher || unitGroup == null || nativeUnit == null || activeUnit == null || activeUnit.key == nativeUnit.key) {
+            nativeValStr
+        } else {
+            val num = nativeValStr.replace(',', '.').toDoubleOrNull()
+            if (num == null) nativeValStr
+            else SharedIndicatorsState.formatNumberCompact(
+                unitGroup.convert(num, nativeUnit.key, activeUnit.key),
+                activeUnit.precision
+            )
+        }
+    }
+
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val labelText = if (hasUnitSwitcher) inp.label else {
+            if (inp.unit.isNotBlank()) "${inp.label} (${inp.unit})" else inp.label
+        }
+        IosLabeledDecimalInputField(
+            label = labelText,
+            value = displayValue,
+            onValueChange = { raw ->
+                val cleaned = raw.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' || ch == '-' }
+                val storedNative = if (!hasUnitSwitcher || unitGroup == null || nativeUnit == null || activeUnit == null || activeUnit.key == nativeUnit.key) {
+                    cleaned
+                } else {
+                    val num = cleaned.replace(',', '.').toDoubleOrNull()
+                    if (num == null) cleaned
+                    else SharedIndicatorsState.formatNumberCompact(
+                        unitGroup.convert(num, activeUnit.key, nativeUnit.key),
+                        nativeUnit.precision.coerceAtLeast(2)
+                    )
+                }
+                inputMap[inp.key] = storedNative
+                onSharedValueChanged(storedNative)
+            },
+            cardScale = cardScale,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (hasUnitSwitcher && unitGroup != null && activeUnit != null) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        val curIdx = unitGroup.units.indexOfFirst { it.key == activeUnit.key }.coerceAtLeast(0)
+                        activeUnitKey = unitGroup.units[(curIdx + 1) % unitGroup.units.size].key
+                    }
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${activeUnit.label} ⇄",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
 }

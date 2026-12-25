@@ -22,6 +22,8 @@ data class MedicalCalcInput(
     val help: String = "",
     val visibleIf: String = "",
     val optional: Boolean = false,
+    val sharedKey: String = "",
+    val unitRef: String = "",
     val min: Double? = null,
     val max: Double? = null
 )
@@ -30,6 +32,65 @@ data class MedicalCalcTab(
     val id: String,
     val label: String,
     val description: String = ""
+)
+
+data class UnitOptionDef(
+    val key: String,
+    val label: String,
+    val factorToBase: Double,
+    val precision: Int,
+    val isReciprocal60: Boolean = false
+)
+
+data class UnitGroupDef(
+    val id: String,
+    val name: String,
+    val baseUnitKey: String,
+    val units: List<UnitOptionDef>
+) {
+    fun findUnitByKey(key: String?): UnitOptionDef? =
+        if (key.isNullOrBlank()) null else units.firstOrNull { it.key == key }
+
+    fun findUnitByLabel(label: String): UnitOptionDef? {
+        val norm = label.trim().lowercase()
+        if (norm.isEmpty()) return units.firstOrNull { it.key == baseUnitKey } ?: units.firstOrNull()
+        return units.firstOrNull { it.label.trim().lowercase() == norm }
+            ?: units.firstOrNull { norm.contains(it.label.trim().lowercase()) || it.label.trim().lowercase().contains(norm) }
+            ?: units.firstOrNull { it.key == baseUnitKey }
+            ?: units.firstOrNull()
+    }
+
+    fun convert(value: Double, fromKey: String, toKey: String): Double {
+        if (fromKey == toKey) return value
+        val from = findUnitByKey(fromKey) ?: return value
+        val to = findUnitByKey(toKey) ?: return value
+        val baseVal = if (from.isReciprocal60) {
+            if (value == 0.0) 0.0 else 60.0 / value
+        } else value * from.factorToBase
+        return if (to.isReciprocal60) {
+            if (baseVal == 0.0) 0.0 else 60.0 / baseVal
+        } else {
+            if (to.factorToBase == 0.0) baseVal else baseVal / to.factorToBase
+        }
+    }
+}
+
+data class SharedIndicatorDef(
+    val key: String,
+    val label: String,
+    val unit: String,
+    val unitRef: String = ""
+)
+
+data class InfusomatPresetDef(
+    val id: String,
+    val name: String,
+    val defaultAmount: Double,
+    val amountKind: String,
+    val defaultVolMl: Double,
+    val doseUnit: String,
+    val rangeText: String,
+    val diluent: String
 )
 
 data class MedicalCalculatorDef(
@@ -46,6 +107,7 @@ data class MedicalCalculatorDef(
     val defaultTab: String = "",
     val tabs: List<MedicalCalcTab> = emptyList(),
     val inputs: List<MedicalCalcInput>,
+    val drugPresets: List<InfusomatPresetDef> = emptyList(),
     val formulaText: String,
     val resultUnit: String,
     val interpretationLines: List<String>,
@@ -66,7 +128,9 @@ data class MedicalCalculatorsDb(
     val version: String,
     val specialties: List<MedicalCalcSpecialty>,
     val formulas: List<MedicalCalculatorDef>,
-    val converters: List<UnitConverterDef>
+    val converters: List<UnitConverterDef>,
+    val unitGroups: Map<String, UnitGroupDef> = emptyMap(),
+    val sharedIndicators: Map<String, SharedIndicatorDef> = emptyMap()
 )
 
 data class MedicalCalcOutput(
@@ -150,6 +214,8 @@ object MedicalCalculatorsEngine {
                     help = io.optString("help", ""),
                     visibleIf = io.optString("visible_if", ""),
                     optional = io.optBoolean("optional", false),
+                    sharedKey = io.optString("shared_key", ""),
+                    unitRef = io.optString("unit_ref", ""),
                     min = if (io.has("min") && !io.isNull("min")) io.optDouble("min") else null,
                     max = if (io.has("max") && !io.isNull("max")) io.optDouble("max") else null
                 )
@@ -170,6 +236,20 @@ object MedicalCalculatorsEngine {
                 is JSONObject -> refRaw.keys().asSequence().joinToString("\n") { k -> "$k: ${refRaw.optString(k, "")}" }
                 else -> ""
             }
+            val presetsArr = o.optJSONArray("drug_presets")
+            val drugPresets = if (presetsArr != null) List(presetsArr.length()) { p ->
+                val po = presetsArr.getJSONObject(p)
+                InfusomatPresetDef(
+                    id = po.optString("id", ""),
+                    name = po.optString("name", ""),
+                    defaultAmount = po.optDouble("default_amount", 0.0),
+                    amountKind = po.optString("amount_kind", "mg"),
+                    defaultVolMl = po.optDouble("default_vol_ml", 50.0),
+                    doseUnit = po.optString("dose_unit", "mcg_kg_min"),
+                    rangeText = po.optString("range_text", ""),
+                    diluent = po.optString("diluent", "")
+                )
+            } else emptyList()
             MedicalCalculatorDef(
                 id = o.optString("id", "calc_$i"),
                 name = o.optString("name", ""),
@@ -184,6 +264,7 @@ object MedicalCalculatorsEngine {
                 defaultTab = o.optString("default_tab", ""),
                 tabs = tabs,
                 inputs = inputs,
+                drugPresets = drugPresets,
                 formulaText = o.optString("formula_text", ""),
                 resultUnit = o.optString("result_unit", ""),
                 interpretationLines = o.optInterpretationLines(),
@@ -203,11 +284,57 @@ object MedicalCalculatorsEngine {
                 reverseLabel = rl
             )
         }
+        val ugObj = root.optJSONObject("unit_conversions")
+        val unitGroups = buildMap {
+            if (ugObj != null) {
+                ugObj.keys().forEach { gId ->
+                    val go = ugObj.optJSONObject(gId) ?: return@forEach
+                    val baseKey = go.optString("base_unit", "")
+                    val unitsObj = go.optJSONObject("units") ?: return@forEach
+                    val opts = mutableListOf<UnitOptionDef>()
+                    unitsObj.keys().forEach { uKey ->
+                        val uo = unitsObj.optJSONObject(uKey) ?: return@forEach
+                        val isRecip = uo.optString("to_base", "").contains("60.0 / x")
+                        opts.add(
+                            UnitOptionDef(
+                                key = uKey,
+                                label = uo.optString("label", uKey),
+                                factorToBase = uo.optDouble("factor_to_base", 1.0),
+                                precision = uo.optInt("precision", 2),
+                                isReciprocal60 = isRecip
+                            )
+                        )
+                    }
+                    if (opts.isNotEmpty()) {
+                        put(gId, UnitGroupDef(gId, go.optString("name", gId), baseKey, opts))
+                    }
+                }
+            }
+        }
+        val sdObj = meta?.optJSONObject("shared_indicators_dictionary")
+        val sharedIndicators = buildMap {
+            if (sdObj != null) {
+                sdObj.keys().forEach { sKey ->
+                    val so = sdObj.optJSONObject(sKey) ?: return@forEach
+                    put(
+                        sKey,
+                        SharedIndicatorDef(
+                            key = sKey,
+                            label = so.optString("label", sKey),
+                            unit = so.optString("unit", ""),
+                            unitRef = so.optString("unit_ref", "")
+                        )
+                    )
+                }
+            }
+        }
         MedicalCalculatorsDb(
             version = meta?.optString("version", "2.1") ?: "2.1",
             specialties = specialties,
             formulas = formulas,
-            converters = converters
+            converters = converters,
+            unitGroups = unitGroups,
+            sharedIndicators = sharedIndicators
         )
     }.getOrNull()
 

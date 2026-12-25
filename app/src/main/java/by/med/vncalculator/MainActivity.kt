@@ -300,6 +300,16 @@ fun VnMainScreen() {
     val doseCalcState = remember { DoseCalculatorUiState(VnCalculatorEngine.antibioticsDb?.drugs?.firstOrNull()) }
     val vteUiState = remember { VteUiState() }
     val medCalcState = remember { MedicalCalculatorsUiState() }
+    val sharedIndicatorsState = remember { SharedIndicatorsState() }
+    LaunchedEffect(
+        doseCalcState.weightText,
+        doseCalcState.heightText,
+        doseCalcState.ageText,
+        doseCalcState.isFemale,
+        doseCalcState.scrText
+    ) {
+        sharedIndicatorsState.syncFromDoseCalc(doseCalcState, VnCalculatorEngine.medicalCalculatorsDb)
+    }
     val clinicalProtocolsState = remember { ClinicalProtocolsUiState() }
 
     var remoteBlockState by remember {
@@ -959,6 +969,7 @@ fun VnMainScreen() {
                             doseCalcState = doseCalcState,
                             vteUiState = vteUiState,
                             medCalcState = medCalcState,
+                            sharedIndicatorsState = sharedIndicatorsState,
                             clinicalProtocolsState = clinicalProtocolsState,
                             abxSubMode = abxSubMode,
                             onAbxSubModeChange = { abxSubMode = it },
@@ -1862,6 +1873,7 @@ private fun SectionContent(
     doseCalcState: DoseCalculatorUiState,
     vteUiState: VteUiState,
     medCalcState: MedicalCalculatorsUiState,
+    sharedIndicatorsState: SharedIndicatorsState = remember { SharedIndicatorsState() },
     clinicalProtocolsState: ClinicalProtocolsUiState,
     abxSubMode: AbxSubMode,
     onAbxSubModeChange: (AbxSubMode) -> Unit,
@@ -1962,7 +1974,8 @@ private fun SectionContent(
         AppSection.VTE_SCALES -> MedicalCalculatorsHubScreen(
             state = medCalcState,
             vteState = vteUiState,
-            doseCalcState = doseCalcState
+            doseCalcState = doseCalcState,
+            sharedState = sharedIndicatorsState
         )
         AppSection.VTE_ANTICOAG -> {
             val activeMode = if (vteAnticoagMode == VteSubMode.SCALES) VteSubMode.DOSES else vteAnticoagMode
