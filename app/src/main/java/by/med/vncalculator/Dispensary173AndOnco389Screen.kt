@@ -223,9 +223,7 @@ fun Dispensary173Screen(
                                     ageYears = (ageInt ?: 18).coerceIn(18, 120),
                                     isFemale = state.isFemale
                                 )
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                cm?.setPrimaryClip(ClipData.newPlainText("Чек-лист диспансеризации № 173", checklist))
-                                Toast.makeText(context, "Чек-лист скопирован", Toast.LENGTH_SHORT).show()
+                                copyToClipboardAndMaybeBridge(context, "Чек-лист диспансеризации № 173", checklist, "Чек-лист скопирован")
                             },
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -759,9 +757,7 @@ fun Onco389Screen(
                                     if (dm.verificationAndRouting.isNotBlank()) {
                                         sb.appendLine("Тактика: ${dm.verificationAndRouting}")
                                     }
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    cm.setPrimaryClip(ClipData.newPlainText("Диаг. минимум ЗНО", sb.toString().trim()))
-                                    Toast.makeText(context, "Перечень обследований скопирован", Toast.LENGTH_SHORT).show()
+                                    copyToClipboardAndMaybeBridge(context, "Диаг. минимум ЗНО", sb.toString().trim(), "Перечень обследований скопирован")
                                 },
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()

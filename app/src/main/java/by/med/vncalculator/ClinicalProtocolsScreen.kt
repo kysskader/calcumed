@@ -444,9 +444,7 @@ private fun openOfficialProtocolUrl(context: Context, rawUrl: String) {
 }
 
 private fun copyTextWithToast(context: Context, label: String, text: String, toastText: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
-    Toast.makeText(context, toastText, Toast.LENGTH_SHORT).show()
+    copyToClipboardAndMaybeBridge(context, label, text, toastText)
 }
 
 private fun highlightQueryInText(

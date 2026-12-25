@@ -295,6 +295,7 @@ fun VnMainScreen() {
     var count1657 by remember { mutableIntStateOf(VnCalculatorEngine.order1657Directory.size) }
     var count1201 by remember { mutableIntStateOf(VnCalculatorEngine.order1201Directory.size) }
     var showAboutPage by remember { mutableStateOf(false) }
+    var showPcBridgeDialog by remember { mutableStateOf(false) }
     val vnCalcState = remember { VnCalculatorUiState() }
     val doseCalcState = remember { DoseCalculatorUiState(VnCalculatorEngine.antibioticsDb?.drugs?.firstOrNull()) }
     val vteUiState = remember { VteUiState() }
@@ -744,6 +745,12 @@ fun VnMainScreen() {
         )
     }
 
+    if (showPcBridgeDialog) {
+        PcBridgeSendDialog(
+            onDismiss = { showPcBridgeDialog = false }
+        )
+    }
+
     if (showAboutPage) {
         AboutAndAuthorPage(
             appVersionName = APP_VERSION_NAME,
@@ -889,6 +896,13 @@ fun VnMainScreen() {
                                         }
                                     }
                                 }
+                            }
+                            IconButton(onClick = { showPcBridgeDialog = true }) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_monitor_smartphone),
+                                    contentDescription = "Отправить на ПК",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
                             }
                             if (currentSection == AppSection.VN_CALC) {
                                 Surface(

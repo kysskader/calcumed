@@ -55,9 +55,7 @@ enum class AbxSubMode(val title: String) {
 }
 
 internal fun copyAssignmentText(context: Context, title: String, text: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    clipboard?.setPrimaryClip(ClipData.newPlainText(title, text))
-    Toast.makeText(context, "Назначение скопировано", Toast.LENGTH_SHORT).show()
+    copyToClipboardAndMaybeBridge(context, title, text, "Назначение скопировано")
 }
 
 private fun matchesQuery(query: String, vararg fields: String): Boolean {

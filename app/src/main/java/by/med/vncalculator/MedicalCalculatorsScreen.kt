@@ -664,9 +664,7 @@ private fun MedicalCalculatorDetailScreen(
                                 val txt = "${calc.name}: ${result.primaryValue} ${result.unit}" +
                                     (if (result.details.isNotBlank()) "\n${result.details}" else "") +
                                     (if (result.interpretation.isNotBlank()) "\n${result.interpretation}" else "")
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText(calc.name, txt))
-                                Toast.makeText(context, "Результат скопирован", Toast.LENGTH_SHORT).show()
+                                copyToClipboardAndMaybeBridge(context, calc.name, txt, "Результат скопирован")
                             },
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()

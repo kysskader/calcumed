@@ -418,6 +418,8 @@ object AppSettings {
     private const val KEY_FAVORITES = "favorite_entries"
     private const val KEY_DRUG_LIST_SORT_MODE = "drug_list_sort_mode"
     private const val KEY_DEFAULT_VN_SUBMODE = "default_vn_submode"
+    private const val KEY_PC_BRIDGE_CODE = "pc_bridge_code"
+    private const val KEY_PC_BRIDGE_AUTO_COPY = "pc_bridge_auto_copy"
     private const val KEY_DEFAULT_OBS_SUBMODE = "default_obs_submode"
     private const val KEY_DEFAULT_ABX_SUBMODE = "default_abx_submode"
     private const val KEY_DEFAULT_VTE_SUBMODE = "default_vte_submode"
@@ -510,6 +512,12 @@ object AppSettings {
         private set
 
     var hasChosenWorkProfile by mutableStateOf(false)
+        private set
+
+    var pcBridgeCode by mutableStateOf("")
+        private set
+
+    var pcBridgeAutoCopy by mutableStateOf(false)
         private set
 
     fun init(context: Context) {
@@ -610,6 +618,8 @@ object AppSettings {
         startSection = runCatching { AppSection.valueOf(savedStartSec ?: "") }.getOrDefault(AppSection.VN_CALC)
 
         hasChosenWorkProfile = prefs.getBoolean(KEY_HAS_CHOSEN_WORK_PROFILE, false)
+        pcBridgeCode = prefs.getString(KEY_PC_BRIDGE_CODE, "") ?: ""
+        pcBridgeAutoCopy = prefs.getBoolean(KEY_PC_BRIDGE_AUTO_COPY, false)
     }
 
     fun updateInterfaceFontSize(context: Context, preset: FontSizePreset) {
@@ -684,6 +694,23 @@ object AppSettings {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_DRUG_LIST_SORT_MODE, mode.name)
+            .apply()
+    }
+
+    fun updatePcBridgeCode(context: Context, rawCode: String) {
+        val clean = PcBridgeClient.normalizeCode(rawCode)
+        pcBridgeCode = clean
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PC_BRIDGE_CODE, clean)
+            .apply()
+    }
+
+    fun updatePcBridgeAutoCopy(context: Context, enabled: Boolean) {
+        pcBridgeAutoCopy = enabled
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_PC_BRIDGE_AUTO_COPY, enabled)
             .apply()
     }
 

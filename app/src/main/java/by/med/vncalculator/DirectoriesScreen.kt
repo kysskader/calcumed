@@ -398,10 +398,7 @@ fun Dispensary1201Tab(
 }
 
 private fun copyEntryToClipboard(context: Context, entry: DispensaryEntry) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    val clip = ClipData.newPlainText("Динамическое наблюдение", entry.toClipboardText())
-    clipboard?.setPrimaryClip(clip)
-    Toast.makeText(context, "Карточка скопирована", Toast.LENGTH_SHORT).show()
+    copyToClipboardAndMaybeBridge(context, "Динамическое наблюдение", entry.toClipboardText(), "Карточка скопирована")
 }
 
 @OptIn(ExperimentalLayoutApi::class)

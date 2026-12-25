@@ -855,6 +855,55 @@ fun SettingsDrawerContent(
             }
         }
 
+        SettingsCardSurface {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Мост на ПК (calcumed.xyz)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Откройте calcumed.xyz на ПК, нажмите значок моста и введите 6-значный код:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = AppSettings.pcBridgeCode,
+                    onValueChange = { AppSettings.updatePcBridgeCode(context, it) },
+                    label = { Text("Код комнаты с ПК") },
+                    placeholder = { Text("Например: 482915") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "Автоотправка при копировании",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Дублировать на ПК всё, что копируется в приложении",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = AppSettings.pcBridgeAutoCopy,
+                        onCheckedChange = { AppSettings.updatePcBridgeAutoCopy(context, it) }
+                    )
+                }
+            }
+        }
+
         OutlinedButton(
             onClick = { AppSettings.resetToDefaults(context) },
             shape = RoundedCornerShape(14.dp),
