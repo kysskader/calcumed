@@ -9331,9 +9331,9 @@
           "group": "Вазопрессоры / инотропы",
           "name": "Норэпинефрин (норадреналин)",
           "stock_form": "1 мг/мл (1 или 4 мл); конц. 2 мг/мл (4 мл = 8 мг)",
-          "default_amount": 8,
+          "default_amount": 8.0,
           "amount_kind": "mg",
-          "default_vol_ml": 50,
+          "default_vol_ml": 50.0,
           "dose_unit": "mcg_kg_min",
           "range_text": "0,05–3,0 мкг/кг/мин (СШ до 3–5; анафилаксия 0,02–2,0; ТЭЛА 0,2–1,0; дети 0,1–0,3, шаг 0,05–0,1)",
           "min_dose": 0.02,
@@ -9343,25 +9343,39 @@
           "source": "Пост. № 100 пп. 11, 19.3, 22.4, 25.2; № 99 п. 67; № 43 пп. 16.3, 17.3.2; № 118 пп. 28, 31.3",
           "quick_dilutions": [
             {
-              "label": "0,2% × 2 мл / 50 мл (4 мг)",
-              "amount": 4.0,
-              "vol_ml": 50.0,
-              "pct": 0.2,
-              "amp_ml": 2.0
-            },
-            {
-              "label": "0,2% × 4 мл / 50 мл (8 мг)",
+              "label": "0,2% × 4 мл (8 мг)",
               "amount": 8.0,
               "vol_ml": 50.0,
               "pct": 0.2,
               "amp_ml": 4.0
             },
             {
-              "label": "0,2% × 8 мл / 50 мл (16 мг)",
+              "label": "0,2% × 2 мл (4 мг)",
+              "amount": 4.0,
+              "vol_ml": 50.0,
+              "pct": 0.2,
+              "amp_ml": 2.0
+            },
+            {
+              "label": "0,2% × 8 мл (16 мг)",
               "amount": 16.0,
               "vol_ml": 50.0,
               "pct": 0.2,
               "amp_ml": 8.0
+            },
+            {
+              "label": "0,1% × 4 мл (4 мг)",
+              "amount": 4.0,
+              "vol_ml": 50.0,
+              "pct": 0.1,
+              "amp_ml": 4.0
+            },
+            {
+              "label": "0,1% × 1 мл (1 мг)",
+              "amount": 1.0,
+              "vol_ml": 50.0,
+              "pct": 0.1,
+              "amp_ml": 1.0
             }
           ],
           "default_pct": 0.2,
@@ -9373,9 +9387,9 @@
           "group": "Вазопрессоры / инотропы",
           "name": "Эпинефрин (адреналин)",
           "stock_form": "HCl 0,1% (1 мг/мл) или гидротартрат 0,182% (1,82 мг/мл ≈ 1 мг основания)",
-          "default_amount": 5,
+          "default_amount": 5.0,
           "amount_kind": "mg",
-          "default_vol_ml": 50,
+          "default_vol_ml": 50.0,
           "dose_unit": "mcg_kg_min",
           "range_text": "Шок взр.: 0,02–0,3 мкг/кг/мин; АШ взр.: 5–15 мкг/мин; АШ дети: 0,1–1,0 мкг/кг/мин",
           "min_dose": 0.02,
@@ -9385,18 +9399,35 @@
           "source": "Пост. № 100 пп. 19.3, 22.4, 25.2; № 99 п. 67; № 118 п. 51.5.1",
           "quick_dilutions": [
             {
-              "label": "0,1% × 5 мл / 50 мл (5 мг)",
+              "label": "0,1% × 5 мл (5 мг)",
               "amount": 5.0,
               "vol_ml": 50.0,
               "pct": 0.1,
               "amp_ml": 5.0
             },
             {
-              "label": "0,1% × 10 мл / 50 мл (10 мг)",
+              "label": "0,1% × 1 мл (1 мг)",
+              "amount": 1.0,
+              "vol_ml": 50.0,
+              "pct": 0.1,
+              "amp_ml": 1.0
+            },
+            {
+              "label": "0,1% × 10 мл (10 мг)",
               "amount": 10.0,
               "vol_ml": 50.0,
               "pct": 0.1,
               "amp_ml": 10.0
+            },
+            {
+              "label": "0,182% × 5 мл (5 мг осн.)",
+              "amount": 5.0,
+              "vol_ml": 50.0
+            },
+            {
+              "label": "0,182% × 1 мл (1 мг осн.)",
+              "amount": 1.0,
+              "vol_ml": 50.0
             }
           ],
           "default_pct": 0.1,
@@ -9408,9 +9439,9 @@
           "group": "Вазопрессоры / инотропы",
           "name": "Допамин",
           "stock_form": "Конц. 5 мг/мл (5 мл) или 40 мг/мл (5 мл = 200 мг)",
-          "default_amount": 200,
+          "default_amount": 200.0,
           "amount_kind": "mg",
-          "default_vol_ml": 50,
+          "default_vol_ml": 50.0,
           "dose_unit": "mcg_kg_min",
           "range_text": "5–20 мкг/кг/мин (ТЭЛА/АШ: 2–20; ХСН: до 25); не для нефропротекции!",
           "min_dose": 2.0,
@@ -9420,17 +9451,31 @@
           "source": "Пост. № 100 пп. 19.3, 25.2, 37.4; № 99 п. 67",
           "quick_dilutions": [
             {
-              "label": "4% × 5 мл / 50 мл (200 мг)",
+              "label": "4% × 5 мл (200 мг)",
               "amount": 200.0,
               "vol_ml": 50.0,
               "pct": 4.0,
               "amp_ml": 5.0
             },
             {
-              "label": "4% × 10 мл / 50 мл (400 мг)",
+              "label": "4% × 10 мл (400 мг)",
               "amount": 400.0,
               "vol_ml": 50.0,
               "pct": 4.0,
+              "amp_ml": 10.0
+            },
+            {
+              "label": "0,5% × 5 мл (25 мг)",
+              "amount": 25.0,
+              "vol_ml": 50.0,
+              "pct": 0.5,
+              "amp_ml": 5.0
+            },
+            {
+              "label": "0,5% × 10 мл (50 мг)",
+              "amount": 50.0,
+              "vol_ml": 50.0,
+              "pct": 0.5,
               "amp_ml": 10.0
             }
           ],
@@ -9443,9 +9488,9 @@
           "group": "Вазопрессоры / инотропы",
           "name": "Добутамин",
           "stock_form": "Лиофилизат 250 мг",
-          "default_amount": 250,
+          "default_amount": 250.0,
           "amount_kind": "mg",
-          "default_vol_ml": 50,
+          "default_vol_ml": 50.0,
           "dose_unit": "mcg_kg_min",
           "range_text": "Кардиогенный/гиповол. шок: 2,5–10; СШ/ТЭЛА: 2–20 мкг/кг/мин",
           "min_dose": 2.0,
@@ -9455,14 +9500,14 @@
           "source": "Пост. № 100 пп. 19.3, 24, 25.2, 37.4; № 43 п. 16.3",
           "quick_dilutions": [
             {
-              "label": "250 мг / 50 мл (5 мг/мл)",
-              "amount": 250,
-              "vol_ml": 50
+              "label": "250 мг (1 фл.)",
+              "amount": 250.0,
+              "vol_ml": 50.0
             },
             {
-              "label": "500 мг / 50 мл (10 мг/мл)",
-              "amount": 500,
-              "vol_ml": 50
+              "label": "500 мг (2 фл.)",
+              "amount": 500.0,
+              "vol_ml": 50.0
             }
           ],
           "default_dose": 5
@@ -9472,9 +9517,9 @@
           "group": "Вазопрессоры / инотропы",
           "name": "Фенилэфрин (мезатон)",
           "stock_form": "1% (10 мг/мл, амп. 1 мл)",
-          "default_amount": 10,
+          "default_amount": 10.0,
           "amount_kind": "mg",
-          "default_vol_ml": 50,
+          "default_vol_ml": 50.0,
           "dose_unit": "mcg_kg_min",
           "range_text": "0,18 мг/мин (кардиогенный шок) или до 1 мкг/кг/мин (СШ/гиповол. шок)",
           "min_dose": 0.1,
@@ -9484,18 +9529,25 @@
           "source": "Пост. № 100 пп. 19.3, 25.2, 37.4",
           "quick_dilutions": [
             {
-              "label": "1% × 1 мл / 50 мл (10 мг)",
+              "label": "1% × 1 мл (10 мг)",
               "amount": 10.0,
               "vol_ml": 50.0,
               "pct": 1.0,
               "amp_ml": 1.0
             },
             {
-              "label": "1% × 2 мл / 50 мл (20 мг)",
+              "label": "1% × 2 мл (20 мг)",
               "amount": 20.0,
               "vol_ml": 50.0,
               "pct": 1.0,
               "amp_ml": 2.0
+            },
+            {
+              "label": "1% × 5 мл (50 мг)",
+              "amount": 50.0,
+              "vol_ml": 50.0,
+              "pct": 1.0,
+              "amp_ml": 5.0
             }
           ],
           "default_pct": 1.0,
@@ -9509,7 +9561,7 @@
           "stock_form": "2,5 мг/5 мл (флакон 5 мл)",
           "default_amount": 2.5,
           "amount_kind": "mg",
-          "default_vol_ml": 50,
+          "default_vol_ml": 50.0,
           "dose_unit": "mcg_kg_min",
           "range_text": "0,05–0,2 мкг/кг/мин (опт. 0,05–0,1; нагрузка 6–12 мкг/кг за 10 мин при САД > 90)",
           "min_dose": 0.05,
@@ -9519,14 +9571,14 @@
           "source": "Пост. № 100 п. 19.3",
           "quick_dilutions": [
             {
-              "label": "2.5 мг / 50 мл",
+              "label": "2,5 мг / 5 мл (1 фл.)",
               "amount": 2.5,
-              "vol_ml": 50
+              "vol_ml": 50.0
             },
             {
-              "label": "2.5 мг / 20 мл",
-              "amount": 2.5,
-              "vol_ml": 20
+              "label": "5 мг / 10 мл (2 фл.)",
+              "amount": 5.0,
+              "vol_ml": 50.0
             }
           ],
           "default_dose": 0.1
@@ -9536,9 +9588,9 @@
           "group": "Вазопрессоры / инотропы",
           "name": "Вазопрессин",
           "stock_form": "20 ЕД/мл (в/в форма)",
-          "default_amount": 20,
+          "default_amount": 20.0,
           "amount_kind": "U",
-          "default_vol_ml": 50,
+          "default_vol_ml": 50.0,
           "dose_unit": "U_min",
           "range_text": "До 0,04 ЕД/мин (при СШ совместно с норэпинефрином)",
           "min_dose": 0.01,
@@ -9548,14 +9600,14 @@
           "source": "Пост. № 100 п. 25.2; таблица НЭЭ",
           "quick_dilutions": [
             {
-              "label": "20 ЕД / 50 мл",
-              "amount": 20,
-              "vol_ml": 50
+              "label": "20 ЕД (1 мл)",
+              "amount": 20.0,
+              "vol_ml": 50.0
             },
             {
-              "label": "20 ЕД / 20 мл",
-              "amount": 20,
-              "vol_ml": 20
+              "label": "40 ЕД (2 мл)",
+              "amount": 40.0,
+              "vol_ml": 50.0
             }
           ],
           "default_dose": 0.03
@@ -9565,9 +9617,9 @@
           "group": "Седация и анальгезия",
           "name": "Пропофол",
           "stock_form": "1% (10 мг/мл)",
-          "default_amount": 500,
+          "default_amount": 500.0,
           "amount_kind": "mg",
-          "default_vol_ml": 50,
+          "default_vol_ml": 50.0,
           "dose_unit": "mg_kg_h",
           "range_text": "0,5–4 мг/кг/ч (5–30 мл/ч на 70 кг); не вводить > 7 сут (риск PRIS!)",
           "min_dose": 0.5,
@@ -9577,18 +9629,32 @@
           "source": "Пост. № 99 Прил. 6",
           "quick_dilutions": [
             {
-              "label": "1% × 50 мл / 50 мл (500 мг)",
+              "label": "1% × 50 мл (500 мг)",
               "amount": 500.0,
               "vol_ml": 50.0,
               "pct": 1.0,
               "amp_ml": 50.0
             },
             {
-              "label": "2% × 50 мл / 50 мл (1000 мг)",
+              "label": "1% × 20 мл (200 мг)",
+              "amount": 200.0,
+              "vol_ml": 20.0,
+              "pct": 1.0,
+              "amp_ml": 20.0
+            },
+            {
+              "label": "2% × 50 мл (1000 мг)",
               "amount": 1000.0,
               "vol_ml": 50.0,
               "pct": 2.0,
               "amp_ml": 50.0
+            },
+            {
+              "label": "2% × 20 мл (400 мг)",
+              "amount": 400.0,
+              "vol_ml": 20.0,
+              "pct": 2.0,
+              "amp_ml": 20.0
             }
           ],
           "default_pct": 1.0,
@@ -9600,9 +9666,9 @@
           "group": "Седация и анальгезия",
           "name": "Мидазолам",
           "stock_form": "0,5% (5 мг/мл)",
-          "default_amount": 50,
+          "default_amount": 50.0,
           "amount_kind": "mg",
-          "default_vol_ml": 10,
+          "default_vol_ml": 50.0,
           "dose_unit": "mg_kg_h",
           "range_text": "0,03–0,3 мг/кг/ч (0,4–4 мл/ч на 70 кг; макс. 96 мл/сут). Нагрузка: 0,1–0,2 мг/кг",
           "min_dose": 0.03,
@@ -9612,18 +9678,32 @@
           "source": "Пост. № 99 Прил. 5, 6",
           "quick_dilutions": [
             {
-              "label": "0,5% × 10 мл / 50 мл (50 мг)",
+              "label": "0,5% × 10 мл (50 мг)",
               "amount": 50.0,
               "vol_ml": 50.0,
               "pct": 0.5,
               "amp_ml": 10.0
             },
             {
-              "label": "0,5% × 6 мл / 30 мл (30 мг)",
-              "amount": 30.0,
-              "vol_ml": 30.0,
+              "label": "0,5% × 3 мл (15 мг)",
+              "amount": 15.0,
+              "vol_ml": 50.0,
               "pct": 0.5,
-              "amp_ml": 6.0
+              "amp_ml": 3.0
+            },
+            {
+              "label": "0,5% × 1 мл (5 мг)",
+              "amount": 5.0,
+              "vol_ml": 50.0,
+              "pct": 0.5,
+              "amp_ml": 1.0
+            },
+            {
+              "label": "0,1% × 5 мл (5 мг)",
+              "amount": 5.0,
+              "vol_ml": 50.0,
+              "pct": 0.1,
+              "amp_ml": 5.0
             }
           ],
           "default_pct": 0.5,
@@ -9635,9 +9715,9 @@
           "group": "Седация и анальгезия",
           "name": "Диазепам",
           "stock_form": "0,5% (5 мг/мл)",
-          "default_amount": 20,
+          "default_amount": 50.0,
           "amount_kind": "mg",
-          "default_vol_ml": 20,
+          "default_vol_ml": 50.0,
           "dose_unit": "mg_kg_h",
           "range_text": "0,05–0,1 мг/кг/ч (нагрузка 5–10 мг). Макс. при ИВЛ 2–3 мг/кг/сут (без ИВЛ 1–1,5)",
           "min_dose": 0.03,
@@ -9647,18 +9727,25 @@
           "source": "Пост. № 99 Прил. 5, 6",
           "quick_dilutions": [
             {
-              "label": "0,5% × 10 мл / 50 мл (50 мг)",
+              "label": "0,5% × 10 мл (50 мг)",
               "amount": 50.0,
               "vol_ml": 50.0,
               "pct": 0.5,
               "amp_ml": 10.0
             },
             {
-              "label": "0,5% × 4 мл / 20 мл (20 мг)",
+              "label": "0,5% × 4 мл (20 мг)",
               "amount": 20.0,
               "vol_ml": 20.0,
               "pct": 0.5,
               "amp_ml": 4.0
+            },
+            {
+              "label": "0,5% × 2 мл (10 мг)",
+              "amount": 10.0,
+              "vol_ml": 20.0,
+              "pct": 0.5,
+              "amp_ml": 2.0
             }
           ],
           "default_pct": 0.5,
@@ -9670,9 +9757,9 @@
           "group": "Седация и анальгезия",
           "name": "Фентанил",
           "stock_form": "0,005% (50 мкг/мл, амп. 2 мл = 100 мкг)",
-          "default_amount": 1000,
+          "default_amount": 0.5,
           "amount_kind": "mcg",
-          "default_vol_ml": 20,
+          "default_vol_ml": 50.0,
           "dose_unit": "mcg_kg_h",
           "range_text": "1–4 мл/ч 0,005% (50–200 мкг/ч ≈ 0,7–3 мкг/кг/ч на 70 кг); нагрузка 50–100 мкг",
           "min_dose": 0.5,
@@ -9682,18 +9769,25 @@
           "source": "Пост. № 99 Прил. 6",
           "quick_dilutions": [
             {
-              "label": "0,005% × 10 мл / 50 мл (0,5 мг)",
+              "label": "0,005% × 10 мл (0,5 мг)",
               "amount": 0.5,
               "vol_ml": 50.0,
               "pct": 0.005,
               "amp_ml": 10.0
             },
             {
-              "label": "0,005% × 20 мл / 50 мл (1 мг)",
+              "label": "0,005% × 20 мл (1 мг)",
               "amount": 1.0,
               "vol_ml": 50.0,
               "pct": 0.005,
               "amp_ml": 20.0
+            },
+            {
+              "label": "0,005% × 2 мл (0,1 мг)",
+              "amount": 0.1,
+              "vol_ml": 20.0,
+              "pct": 0.005,
+              "amp_ml": 2.0
             }
           ],
           "default_pct": 0.005,
@@ -9705,9 +9799,9 @@
           "group": "Седация и анальгезия",
           "name": "Морфин",
           "stock_form": "1% (10 мг/мл)",
-          "default_amount": 20,
+          "default_amount": 50.0,
           "amount_kind": "mg",
-          "default_vol_ml": 20,
+          "default_vol_ml": 50.0,
           "dose_unit": "mg_h",
           "range_text": "Поддержание: 2–10 мг/ч (нагрузка 2–10 мг); развести 2–4 мл до 20 мл (1–2 мг/мл)",
           "min_dose": 1.0,
@@ -9717,18 +9811,25 @@
           "source": "Пост. № 99 Прил. 6",
           "quick_dilutions": [
             {
-              "label": "1% × 5 мл / 50 мл (50 мг)",
+              "label": "1% × 5 мл (50 мг)",
               "amount": 50.0,
               "vol_ml": 50.0,
               "pct": 1.0,
               "amp_ml": 5.0
             },
             {
-              "label": "1% × 2 мл / 20 мл (20 мг)",
+              "label": "1% × 2 мл (20 мг)",
               "amount": 20.0,
               "vol_ml": 20.0,
               "pct": 1.0,
               "amp_ml": 2.0
+            },
+            {
+              "label": "1% × 1 мл (10 мг)",
+              "amount": 10.0,
+              "vol_ml": 20.0,
+              "pct": 1.0,
+              "amp_ml": 1.0
             }
           ],
           "default_pct": 1.0,
@@ -9740,9 +9841,9 @@
           "group": "Седация и анальгезия",
           "name": "Дексмедетомидин",
           "stock_form": "0,01% (100 мкг/мл, амп. 2 мл = 200 мкг)",
-          "default_amount": 200,
+          "default_amount": 0.2,
           "amount_kind": "mcg",
-          "default_vol_ml": 50,
+          "default_vol_ml": 50.0,
           "dose_unit": "mcg_kg_h",
           "range_text": "Поддержание: 0,2–0,7 мкг/кг/ч (3,5–12,5 мл/ч при 4 мкг/мл); нагрузка 0,7 мкг/кг за 10 мин",
           "min_dose": 0.2,
@@ -9752,26 +9853,32 @@
           "source": "Пост. № 99 Прил. 5, 6",
           "quick_dilutions": [
             {
-              "label": "200 мг / 50 мл",
-              "amount": 200,
-              "vol_ml": 50
+              "label": "0,01% × 2 мл (200 мкг = 0,2 мг)",
+              "amount": 0.2,
+              "vol_ml": 50.0,
+              "pct": 0.01,
+              "amp_ml": 2.0
             },
             {
-              "label": "200 мг / 20 мл",
-              "amount": 200,
-              "vol_ml": 20
+              "label": "0,01% × 4 мл (400 мкг = 0,4 мг)",
+              "amount": 0.4,
+              "vol_ml": 50.0,
+              "pct": 0.01,
+              "amp_ml": 4.0
             }
           ],
-          "default_dose": 0.5
+          "default_dose": 0.5,
+          "default_pct": 0.01,
+          "default_amp_ml": 2.0
         },
         {
           "id": "clonidine",
           "group": "Седация и анальгезия",
           "name": "Клонидин (off-label консилиум)",
           "stock_form": "0,01% (100 мкг/мл)",
-          "default_amount": 1500,
+          "default_amount": 1.5,
           "amount_kind": "mcg",
-          "default_vol_ml": 50,
+          "default_vol_ml": 50.0,
           "dose_unit": "mcg_kg_h",
           "range_text": "0,8–4 мкг/кг/ч (2–10 мл/ч); макс. обычно 1,8 мг/сут (тяж. абстиненция до 10 мг/сут)",
           "min_dose": 0.5,
@@ -9781,26 +9888,39 @@
           "source": "Пост. № 99 п. 58, Прил. 5, 6",
           "quick_dilutions": [
             {
-              "label": "1500 мг / 50 мл",
-              "amount": 1500,
-              "vol_ml": 50
+              "label": "0,01% × 1 мл (100 мкг = 0,1 мг)",
+              "amount": 0.1,
+              "vol_ml": 50.0,
+              "pct": 0.01,
+              "amp_ml": 1.0
             },
             {
-              "label": "1500 мг / 20 мл",
-              "amount": 1500,
-              "vol_ml": 20
+              "label": "0,01% × 5 мл (500 мкг = 0,5 мг)",
+              "amount": 0.5,
+              "vol_ml": 50.0,
+              "pct": 0.01,
+              "amp_ml": 5.0
+            },
+            {
+              "label": "0,01% × 15 мл (1500 мкг = 1,5 мг)",
+              "amount": 1.5,
+              "vol_ml": 50.0,
+              "pct": 0.01,
+              "amp_ml": 15.0
             }
           ],
-          "default_dose": 0.5
+          "default_dose": 0.5,
+          "default_pct": 0.01,
+          "default_amp_ml": 15.0
         },
         {
           "id": "thiopental",
           "group": "Седация и анальгезия",
           "name": "Тиопентал натрия",
           "stock_form": "Лиофилизат 0,5 г или 1 г",
-          "default_amount": 1000,
+          "default_amount": 1000.0,
           "amount_kind": "mg",
-          "default_vol_ml": 50,
+          "default_vol_ml": 50.0,
           "dose_unit": "mg_kg_h",
           "range_text": "Седация: 1–3 мг/кг/ч (4–10 мл/ч 2%). Барбит. кома: 10 → 5 (3 ч) → 1 мг/кг/ч",
           "min_dose": 1.0,
@@ -9810,14 +9930,14 @@
           "source": "Пост. № 99 Прил. 6; № 100 Прил. 3",
           "quick_dilutions": [
             {
-              "label": "1000 мг / 50 мл",
-              "amount": 1000,
-              "vol_ml": 50
+              "label": "1000 мг (1 г)",
+              "amount": 1000.0,
+              "vol_ml": 50.0
             },
             {
-              "label": "1000 мг / 20 мл",
-              "amount": 1000,
-              "vol_ml": 20
+              "label": "500 мг (0,5 г)",
+              "amount": 500.0,
+              "vol_ml": 50.0
             }
           ],
           "default_dose": 3
@@ -9827,9 +9947,9 @@
           "group": "Седация и анальгезия",
           "name": "Кетамин",
           "stock_form": "5% (50 мг/мл)",
-          "default_amount": 500,
+          "default_amount": 200.0,
           "amount_kind": "mg",
-          "default_vol_ml": 50,
+          "default_vol_ml": 50.0,
           "dose_unit": "mg_kg_h",
           "range_text": "0,2–3 мг/кг/ч (резерв аналгоседации 0,2–1 мг/кг/ч; 2,0–12,5 мл/ч при 10 мг/мл)",
           "min_dose": 0.2,
@@ -9839,14 +9959,21 @@
           "source": "Пост. № 99 п. 62, Прил. 6",
           "quick_dilutions": [
             {
-              "label": "5% × 4 мл / 50 мл (200 мг)",
+              "label": "5% × 4 мл (200 мг)",
               "amount": 200.0,
               "vol_ml": 50.0,
               "pct": 5.0,
               "amp_ml": 4.0
             },
             {
-              "label": "5% × 10 мл / 50 мл (500 мг)",
+              "label": "5% × 2 мл (100 мг)",
+              "amount": 100.0,
+              "vol_ml": 50.0,
+              "pct": 5.0,
+              "amp_ml": 2.0
+            },
+            {
+              "label": "5% × 10 мл (500 мг)",
               "amount": 500.0,
               "vol_ml": 50.0,
               "pct": 5.0,
@@ -9862,9 +9989,9 @@
           "group": "Седация и анальгезия",
           "name": "Галоперидол",
           "stock_form": "0,5% (5 мг/мл)",
-          "default_amount": 10,
+          "default_amount": 20.0,
           "amount_kind": "mg",
-          "default_vol_ml": 20,
+          "default_vol_ml": 50.0,
           "dose_unit": "mg_h",
           "range_text": "Делирий: 0,5–1 мг/ч через дозатор (макс. 60 мг/сут; контроль QT — стоп при +25%!)",
           "min_dose": 0.5,
@@ -9874,11 +10001,25 @@
           "source": "Пост. № 99 п. 58",
           "quick_dilutions": [
             {
-              "label": "0,5% × 4 мл / 50 мл (20 мг)",
+              "label": "0,5% × 4 мл (20 мг)",
               "amount": 20.0,
               "vol_ml": 50.0,
               "pct": 0.5,
               "amp_ml": 4.0
+            },
+            {
+              "label": "0,5% × 2 мл (10 мг)",
+              "amount": 10.0,
+              "vol_ml": 50.0,
+              "pct": 0.5,
+              "amp_ml": 2.0
+            },
+            {
+              "label": "0,5% × 1 мл (5 мг)",
+              "amount": 5.0,
+              "vol_ml": 50.0,
+              "pct": 0.5,
+              "amp_ml": 1.0
             }
           ],
           "default_pct": 0.5,
@@ -9890,9 +10031,9 @@
           "group": "Антикоагулянты и метаболика",
           "name": "Гепарин (НФГ)",
           "stock_form": "5000 ЕД/мл (5 мл = 25 000 ЕД)",
-          "default_amount": 25000,
+          "default_amount": 25000.0,
           "amount_kind": "U",
-          "default_vol_ml": 50,
+          "default_vol_ml": 50.0,
           "dose_unit": "U_kg_h",
           "range_text": "ТЭЛА: 18 ЕД/кг/ч; ОКС: 12–15 ЕД/кг/ч (≤1000); ДВС: 5–10 ЕД/кг/ч; дети: 18–28",
           "min_dose": 5.0,
@@ -9902,14 +10043,24 @@
           "source": "Пост. № 43 п. 17.4; КП ОКС п. 23.7; БелМАПО 2023",
           "quick_dilutions": [
             {
-              "label": "25 000 ЕД / 50 мл (500 ЕД/мл)",
-              "amount": 25000,
-              "vol_ml": 50
+              "label": "25 000 ЕД (5 мл)",
+              "amount": 25000.0,
+              "vol_ml": 50.0
             },
             {
-              "label": "20 000 ЕД / 50 мл (400 ЕД/мл)",
-              "amount": 20000,
-              "vol_ml": 50
+              "label": "20 000 ЕД (4 мл)",
+              "amount": 20000.0,
+              "vol_ml": 50.0
+            },
+            {
+              "label": "10 000 ЕД (2 мл)",
+              "amount": 10000.0,
+              "vol_ml": 50.0
+            },
+            {
+              "label": "5 000 ЕД (1 мл)",
+              "amount": 5000.0,
+              "vol_ml": 50.0
             }
           ],
           "default_dose": 15
@@ -9919,9 +10070,9 @@
           "group": "Антикоагулянты и метаболика",
           "name": "Инсулин короткого действия (в/в)",
           "stock_form": "100 ЕД/мл (или 40 ЕД/мл)",
-          "default_amount": 50,
+          "default_amount": 50.0,
           "amount_kind": "U",
-          "default_vol_ml": 50,
+          "default_vol_ml": 50.0,
           "dose_unit": "U_kg_h",
           "range_text": "Дети ДКА: 0,025–0,1 ЕД/кг/ч (не ранее 1 ч инфузии, без болюса); контроль гликемии q1–2 ч",
           "min_dose": 0.025,
@@ -9931,14 +10082,19 @@
           "source": "Пост. № 118 п. 54.2; № 100 п. 33",
           "quick_dilutions": [
             {
-              "label": "50 ЕД / 50 мл (1 ЕД/мл)",
-              "amount": 50,
-              "vol_ml": 50
+              "label": "50 ЕД",
+              "amount": 50.0,
+              "vol_ml": 50.0
             },
             {
-              "label": "40 ЕД / 40 мл (1 ЕД/мл)",
-              "amount": 40,
-              "vol_ml": 40
+              "label": "40 ЕД",
+              "amount": 40.0,
+              "vol_ml": 40.0
+            },
+            {
+              "label": "100 ЕД",
+              "amount": 100.0,
+              "vol_ml": 50.0
             }
           ],
           "default_dose": 0.05
@@ -9948,9 +10104,9 @@
           "group": "Антикоагулянты и метаболика",
           "name": "Фуросемид",
           "stock_form": "1% (10 мг/мл, амп. 2 мл)",
-          "default_amount": 200,
+          "default_amount": 200.0,
           "amount_kind": "mg",
-          "default_vol_ml": 20,
+          "default_vol_ml": 50.0,
           "dose_unit": "mg_kg_h",
           "range_text": "После болюса (1–2 мг/кг, макс. 200 мг): 0,3–0,6 мг/кг/ч",
           "min_dose": 0.1,
@@ -9960,18 +10116,25 @@
           "source": "Пост. № 100 п. 89.5",
           "quick_dilutions": [
             {
-              "label": "1% × 20 мл / 50 мл (200 мг)",
+              "label": "1% × 20 мл (200 мг)",
               "amount": 200.0,
               "vol_ml": 50.0,
               "pct": 1.0,
               "amp_ml": 20.0
             },
             {
-              "label": "1% × 10 мл / 50 мл (100 мг)",
+              "label": "1% × 10 мл (100 мг)",
               "amount": 100.0,
               "vol_ml": 50.0,
               "pct": 1.0,
               "amp_ml": 10.0
+            },
+            {
+              "label": "1% × 2 мл (20 мг)",
+              "amount": 20.0,
+              "vol_ml": 20.0,
+              "pct": 1.0,
+              "amp_ml": 2.0
             }
           ],
           "default_pct": 1.0,
@@ -9983,9 +10146,9 @@
           "group": "Антиаритмики и вазодилататоры",
           "name": "Амиодарон",
           "stock_form": "50 мг/мл (амп. 3 мл = 150 мг)",
-          "default_amount": 900,
+          "default_amount": 300.0,
           "amount_kind": "mg",
-          "default_vol_ml": 50,
+          "default_vol_ml": 50.0,
           "dose_unit": "mg_min",
           "range_text": "1 мг/мин 6 ч (360 мг), затем 0,5 мг/мин 18 ч (540 мг); макс. 1200–2200 мг/сут",
           "min_dose": 0.25,
@@ -9995,14 +10158,21 @@
           "source": "Пост. № 99 п. 27; КП ОКС; Пост. № 118 п. 34.2",
           "quick_dilutions": [
             {
-              "label": "5% × 6 мл / 50 мл (300 мг)",
+              "label": "5% × 6 мл (300 мг)",
               "amount": 300.0,
               "vol_ml": 50.0,
               "pct": 5.0,
               "amp_ml": 6.0
             },
             {
-              "label": "5% × 12 мл / 50 мл (600 мг)",
+              "label": "5% × 3 мл (150 мг)",
+              "amount": 150.0,
+              "vol_ml": 50.0,
+              "pct": 5.0,
+              "amp_ml": 3.0
+            },
+            {
+              "label": "5% × 12 мл (600 мг)",
               "amount": 600.0,
               "vol_ml": 50.0,
               "pct": 5.0,
@@ -10018,9 +10188,9 @@
           "group": "Антиаритмики и вазодилататоры",
           "name": "Лидокаин (антиаритмическое титрование)",
           "stock_form": "2% (20 мг/мл) или 10% (100 мг/мл)",
-          "default_amount": 400,
+          "default_amount": 1000.0,
           "amount_kind": "mg",
-          "default_vol_ml": 40,
+          "default_vol_ml": 50.0,
           "dose_unit": "mcg_kg_min",
           "range_text": "Дети после болюса 1 мг/кг: 20–50 мкг/кг/мин (макс. 3 мг/кг за 1-й час СЛР)",
           "min_dose": 10.0,
@@ -10030,18 +10200,39 @@
           "source": "Пост. № 118 п. 22.2; № 99 п. 27",
           "quick_dilutions": [
             {
-              "label": "2% × 50 мл / 50 мл (1000 мг)",
+              "label": "2% × 50 мл (1000 мг)",
               "amount": 1000.0,
               "vol_ml": 50.0,
               "pct": 2.0,
               "amp_ml": 50.0
             },
             {
-              "label": "2% × 20 мл / 50 мл (400 мг)",
+              "label": "2% × 20 мл (400 мг)",
               "amount": 400.0,
               "vol_ml": 50.0,
               "pct": 2.0,
               "amp_ml": 20.0
+            },
+            {
+              "label": "2% × 10 мл (200 мг)",
+              "amount": 200.0,
+              "vol_ml": 50.0,
+              "pct": 2.0,
+              "amp_ml": 10.0
+            },
+            {
+              "label": "10% × 2 мл (200 мг)",
+              "amount": 200.0,
+              "vol_ml": 50.0,
+              "pct": 10.0,
+              "amp_ml": 2.0
+            },
+            {
+              "label": "10% × 10 мл (1000 мг)",
+              "amount": 1000.0,
+              "vol_ml": 50.0,
+              "pct": 10.0,
+              "amp_ml": 10.0
             }
           ],
           "default_pct": 2.0,
@@ -10053,9 +10244,9 @@
           "group": "Антиаритмики и вазодилататоры",
           "name": "Урапидил",
           "stock_form": "5 мг/мл (амп. 5 мл = 25 мг / 10 мл = 50 мг)",
-          "default_amount": 50,
+          "default_amount": 50.0,
           "amount_kind": "mg",
-          "default_vol_ml": 50,
+          "default_vol_ml": 50.0,
           "dose_unit": "mg_h",
           "range_text": "Гипертонический криз: болюс 12,5–25 мг, далее 5–40 мг/ч",
           "min_dose": 2.0,
@@ -10065,26 +10256,39 @@
           "source": "КП по АГ МЗ РБ",
           "quick_dilutions": [
             {
-              "label": "50 мг / 50 мл",
-              "amount": 50,
-              "vol_ml": 50
+              "label": "0,5% × 10 мл (50 мг)",
+              "amount": 50.0,
+              "vol_ml": 50.0,
+              "pct": 0.5,
+              "amp_ml": 10.0
             },
             {
-              "label": "50 мг / 20 мл",
-              "amount": 50,
-              "vol_ml": 20
+              "label": "0,5% × 5 мл (25 мг)",
+              "amount": 25.0,
+              "vol_ml": 50.0,
+              "pct": 0.5,
+              "amp_ml": 5.0
+            },
+            {
+              "label": "0,5% × 20 мл (100 мг)",
+              "amount": 100.0,
+              "vol_ml": 50.0,
+              "pct": 0.5,
+              "amp_ml": 20.0
             }
           ],
-          "default_dose": 10
+          "default_dose": 10,
+          "default_pct": 0.5,
+          "default_amp_ml": 10.0
         },
         {
           "id": "nitroprusside",
           "group": "Антиаритмики и вазодилататоры",
           "name": "Нитропруссид натрия",
           "stock_form": "Флакон 30 мг",
-          "default_amount": 30,
+          "default_amount": 30.0,
           "amount_kind": "mg",
-          "default_vol_ml": 50,
+          "default_vol_ml": 50.0,
           "dose_unit": "mcg_kg_min",
           "range_text": "0,3–10 мкг/кг/мин (защита от света!; в тексте КП опечатка «мг/кг/мин»)",
           "min_dose": 0.3,
@@ -10094,14 +10298,14 @@
           "source": "КП по АГ МЗ РБ",
           "quick_dilutions": [
             {
-              "label": "30 мг / 50 мл",
-              "amount": 30,
-              "vol_ml": 50
+              "label": "30 мг (1 фл.)",
+              "amount": 30.0,
+              "vol_ml": 50.0
             },
             {
-              "label": "30 мг / 20 мл",
-              "amount": 30,
-              "vol_ml": 20
+              "label": "50 мг (1 фл.)",
+              "amount": 50.0,
+              "vol_ml": 50.0
             }
           ],
           "default_dose": 0.5
@@ -10111,9 +10315,9 @@
           "group": "Антиаритмики и вазодилататоры",
           "name": "Эптифибатид",
           "stock_form": "0,75 мг/мл или 2 мг/мл",
-          "default_amount": 75,
+          "default_amount": 75.0,
           "amount_kind": "mg",
-          "default_vol_ml": 100,
+          "default_vol_ml": 100.0,
           "dose_unit": "mcg_kg_min",
           "range_text": "ОКС/ЧКВ: 2 болюса 180 мкг/кг (через 10 мин), затем 2,0 мкг/кг/мин × 18 ч",
           "min_dose": 0.5,
@@ -10123,17 +10327,23 @@
           "source": "КП ОКС п. 24.15",
           "quick_dilutions": [
             {
-              "label": "75 мг / 100 мл",
-              "amount": 75,
-              "vol_ml": 100
+              "label": "0,075% × 100 мл (75 мг)",
+              "amount": 75.0,
+              "vol_ml": 100.0,
+              "pct": 0.075,
+              "amp_ml": 100.0
             },
             {
-              "label": "75 мг / 20 мл",
-              "amount": 75,
-              "vol_ml": 20
+              "label": "0,2% × 10 мл (20 мг)",
+              "amount": 20.0,
+              "vol_ml": 20.0,
+              "pct": 0.2,
+              "amp_ml": 10.0
             }
           ],
-          "default_dose": 2
+          "default_dose": 2,
+          "default_pct": 0.075,
+          "default_amp_ml": 100.0
         }
       ],
       "nee_reference_table": {

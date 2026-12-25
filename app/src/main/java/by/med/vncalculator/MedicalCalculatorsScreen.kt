@@ -6,7 +6,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -14,6 +16,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Air
@@ -197,6 +200,76 @@ private fun enumDisplayLabel(inp: MedicalCalcInput, value: String): String {
     }
 }
 
+private const val CALC_UI_PREFS = "med_calc_ui_prefs"
+private const val KEY_RECENT_CALCS = "recent_calc_ids"
+private const val MAX_RECENT_CALCS = 6
+private const val HINT_KEY_HUB = "hint_seen_calc_hub"
+private const val HINT_KEY_DETAIL = "hint_seen_calc_detail"
+private const val HINT_KEY_INFUSOMAT = "hint_seen_calc_infusomat"
+
+private fun loadRecentCalcIds(context: Context): List<String> {
+    val raw = context.getSharedPreferences(CALC_UI_PREFS, Context.MODE_PRIVATE)
+        .getString(KEY_RECENT_CALCS, "").orEmpty()
+    if (raw.isBlank()) return emptyList()
+    return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.take(MAX_RECENT_CALCS)
+}
+
+private fun saveRecentCalcId(context: Context, calcId: String): List<String> {
+    val current = loadRecentCalcIds(context).toMutableList()
+    current.remove(calcId)
+    current.add(0, calcId)
+    val trimmed = current.take(MAX_RECENT_CALCS)
+    context.getSharedPreferences(CALC_UI_PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putString(KEY_RECENT_CALCS, trimmed.joinToString(","))
+        .apply()
+    return trimmed
+}
+
+private fun isCalcHintSeen(context: Context, key: String): Boolean =
+    context.getSharedPreferences(CALC_UI_PREFS, Context.MODE_PRIVATE).getBoolean(key, false)
+
+private fun markCalcHintSeen(context: Context, key: String) {
+    context.getSharedPreferences(CALC_UI_PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean(key, true)
+        .apply()
+}
+
+@Composable
+private fun CalcUiHintDialog(
+    title: String,
+    bullets: List<String>,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                bullets.forEach { b ->
+                    Text(
+                        text = "• $b",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Понятно", fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MedicalCalculatorsHubScreen(
@@ -213,6 +286,35 @@ fun MedicalCalculatorsHubScreen(
     val compact = AppSettings.compactCards
     val viewMode = AppSettings.calcViewMode
     var showSharedSheet by remember { mutableStateOf(false) }
+    var recentCalcIds by remember { mutableStateOf(loadRecentCalcIds(context)) }
+    var showHubHint by remember { mutableStateOf(false) }
+
+    val activeCalc = state.activeCalculatorId?.let { id -> db?.formulas?.firstOrNull { it.id == id } }
+    LaunchedEffect(activeCalc?.id) {
+        activeCalc?.id?.let { id ->
+            recentCalcIds = saveRecentCalcId(context, id)
+        }
+    }
+    LaunchedEffect(activeCalc == null) {
+        if (activeCalc == null && !isCalcHintSeen(context, HINT_KEY_HUB)) {
+            showHubHint = true
+        }
+    }
+    if (showHubHint && activeCalc == null) {
+        CalcUiHintDialog(
+            title = "Подсказка: Калькуляторы",
+            bullets = listOf(
+                "«Недавно открытые» сверху позволяют быстро вернуться к последним расчётам.",
+                "Переключайте вид «Список / Карточки» — выбор сохраняется автоматически.",
+                "Звёздочка добавляет калькулятор в «Избранное» (фильтр рядом с переключателем).",
+                "Если вы ввели рост, вес, возраст или анализы, баннер «Показатели пациента» подставит их в другие калькуляторы автоматически."
+            ),
+            onDismiss = {
+                markCalcHintSeen(context, HINT_KEY_HUB)
+                showHubHint = false
+            }
+        )
+    }
 
     if (db == null) {
         Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -236,7 +338,6 @@ fun MedicalCalculatorsHubScreen(
         )
     }
 
-    val activeCalc = state.activeCalculatorId?.let { id -> db.formulas.firstOrNull { it.id == id } }
     if (activeCalc != null) {
         MedicalCalculatorDetailScreen(
             calc = activeCalc,
@@ -380,14 +481,30 @@ fun MedicalCalculatorsHubScreen(
                 }
             }
 
-            val calcModes = CalcViewMode.entries
-            ClinicalSegmentedTrack(
-                options = calcModes.map { it.title },
-                selectedIndex = calcModes.indexOf(viewMode).coerceAtLeast(0),
-                onSelect = { AppSettings.updateCalcViewMode(context, calcModes[it]) },
-                cardScale = cardScale,
-                modifier = Modifier.width(176.dp)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                IconButton(
+                    onClick = { showHubHint = true },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                        contentDescription = "Справка по интерфейсу",
+                        tint = mutedColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                val calcModes = CalcViewMode.entries
+                ClinicalSegmentedTrack(
+                    options = calcModes.map { it.title },
+                    selectedIndex = calcModes.indexOf(viewMode).coerceAtLeast(0),
+                    onSelect = { AppSettings.updateCalcViewMode(context, calcModes[it]) },
+                    cardScale = cardScale,
+                    modifier = Modifier.width(164.dp)
+                )
+            }
         }
 
         if (hasSearch || state.showFavoritesOnly) {
@@ -455,12 +572,75 @@ fun MedicalCalculatorsHubScreen(
                     if (items.isEmpty()) null else sp to items
                 }
             }
+            val recentCalcs = remember(recentCalcIds, db.formulas) {
+                recentCalcIds.mapNotNull { rid -> db.formulas.firstOrNull { it.id == rid } }
+            }
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
             ) {
+                if (recentCalcs.isNotEmpty()) {
+                    item(key = "recent_header") {
+                        Text(
+                            text = "Недавно открытые",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = primaryColor,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                    }
+                    item(key = "recent_row") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            recentCalcs.forEach { rc ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                    border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.25f)),
+                                    modifier = Modifier
+                                        .width(188.dp)
+                                        .clickable { state.activeCalculatorId = rc.id }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = calcIconFor(rc.iconKey, rc.categoryId),
+                                            contentDescription = null,
+                                            tint = primaryColor,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                            Text(
+                                                text = rc.displayShortName,
+                                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = rc.specialty,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp * cardScale),
+                                                color = mutedColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 itemsIndexed(grouped, key = { _, it -> "sp_${it.first.id}" }) { index, (sp, itemsInSp) ->
                     val expanded = state.expandedSpecialties[sp.id] == true
                     IosAccordionCard(
@@ -826,7 +1006,40 @@ private fun MedicalCalculatorDetailScreen(
 
     var showRef by remember(calc.id) { mutableStateOf(false) }
     var showLimitations by remember(calc.id) { mutableStateOf(false) }
+    var formExpanded by remember(calc.id) { mutableStateOf(false) }
+    var showDetailHint by remember(calc.id) { mutableStateOf(false) }
     val enumExpandedMap = remember(calc.id) { mutableStateMapOf<String, Boolean>() }
+    val hintKey = if (calc.id == "infusomat_calculator") HINT_KEY_INFUSOMAT else HINT_KEY_DETAIL
+    LaunchedEffect(calc.id) {
+        if (!isCalcHintSeen(context, hintKey)) {
+            showDetailHint = true
+        }
+    }
+    if (showDetailHint) {
+        val bullets = if (calc.id == "infusomat_calculator") {
+            listOf(
+                "Выбор препарата автоматически подставляет форму выпуска, объём и стартовую дозу.",
+                "Ниже препарата выберите форму выпуска из списка и быстрый объём шприца («Без разв.», 20, 50, 100 мл).",
+                "Доза (или скорость) и единица дозирования вводятся в одной строке.",
+                "Переключатель «Направление расчета» включает обратный пересчёт «Скорость → доза»."
+            )
+        } else {
+            listOf(
+                "Тап по единице измерения (например, «мкмоль/л ⇄») быстро переключает единицы, а долгое нажатие открывает полный список.",
+                "Общие показатели пациента (вес, рост, возраст, креатинин и др.) подставляются автоматически.",
+                "Тактика и интерпретация находятся прямо в карточке результата.",
+                "Пояснения к полям, градации значений и источник собраны в разделе «Справка и источник»."
+            )
+        }
+        CalcUiHintDialog(
+            title = if (calc.id == "infusomat_calculator") "Подсказка: Инфузомат" else "Подсказка: Калькулятор",
+            bullets = bullets,
+            onDismiss = {
+                markCalcHintSeen(context, hintKey)
+                showDetailHint = false
+            }
+        )
+    }
 
     val writeShared: (MedicalCalcInput, String) -> Unit = { inp, newVal ->
         if (inp.sharedKey.isNotBlank()) {
@@ -852,8 +1065,22 @@ private fun MedicalCalculatorDetailScreen(
         calc.relatedCalculators.mapNotNull { rid -> db.formulas.firstOrNull { it.id == rid } }
     }
 
+    val fieldHints = remember(calc.inputs) {
+        calc.inputs.filter { it.help.isNotBlank() }
+    }
+    val doseUnitInput = remember(calc.inputs) {
+        if (calc.id == "infusomat_calculator") calc.inputs.firstOrNull { it.key == "dose_unit" } else null
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         HubBackBar(title = calc.displayShortName, onBack = onBack) {
+            IconButton(onClick = { showDetailHint = true }) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                    contentDescription = "Справка по экрану",
+                    tint = mutedColor
+                )
+            }
             IconButton(onClick = { AppSettings.toggleFavorite(context, favKey) }) {
                 Icon(
                     imageVector = if (isFav) Icons.Filled.Star else Icons.Outlined.Star,
@@ -935,20 +1162,68 @@ private fun MedicalCalculatorDetailScreen(
                         var idx = 0
                         while (idx < visibleInputs.size) {
                             val inp = visibleInputs[idx]
-                            val next = visibleInputs.getOrNull(idx + 1)
-                            val canPair = inp.type == "number" &&
+                            if (calc.id == "infusomat_calculator" && inp.key == "dose_unit") {
+                                idx += 1
+                                continue
+                            }
+                            val nextRaw = visibleInputs.getOrNull(idx + 1)
+                            val next = if (calc.id == "infusomat_calculator" && nextRaw?.key == "dose_unit") {
+                                visibleInputs.getOrNull(idx + 2)
+                            } else nextRaw
+                            val isInfDoseRow = calc.id == "infusomat_calculator" &&
+                                (inp.key == "dose_value" || inp.key == "rate_ml_h_input") &&
+                                doseUnitInput != null
+                            val nextIsInfDose = calc.id == "infusomat_calculator" &&
+                                (next?.key == "dose_value" || next?.key == "rate_ml_h_input")
+                            val canPair = !isInfDoseRow && !nextIsInfDose &&
+                                inp.type == "number" &&
                                 next != null && next.type == "number" &&
-                                inp.label.length <= 18 && inp.help.isBlank() &&
-                                next.label.length <= 18 && next.help.isBlank()
-                            if (canPair && next != null) {
+                                inp.label.length <= 28 && next.label.length <= 28
+                            if (isInfDoseRow && doseUnitInput != null) {
+                                val unitCurVal = inputMap[doseUnitInput.key].orEmpty()
+                                val isUnitExp = enumExpandedMap[doseUnitInput.key] == true
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.Bottom
+                                ) {
+                                    NumberInputBox(inp, db, inputMap, cardScale, { writeShared(inp, it) }, Modifier.weight(1.1f))
+                                    Column(modifier = Modifier.weight(0.9f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = "Единица",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.8.sp * cardScale),
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = mutedColor,
+                                            maxLines = 1
+                                        )
+                                        IosInlineDropdownSelector(
+                                            items = doseUnitInput.enumValues,
+                                            selectedItem = doseUnitInput.enumValues.firstOrNull { it == unitCurVal } ?: doseUnitInput.enumValues.firstOrNull(),
+                                            itemLabel = { enumDisplayLabel(doseUnitInput, it) },
+                                            onSelect = { opt ->
+                                                inputMap[doseUnitInput.key] = opt
+                                                writeShared(doseUnitInput, opt)
+                                            },
+                                            expanded = isUnitExp,
+                                            onExpandedChange = { enumExpandedMap[doseUnitInput.key] = it },
+                                            nested = true,
+                                            animMode = animMode,
+                                            cardScale = cardScale,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+                                idx += 1
+                            } else if (canPair && next != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.Bottom
                                 ) {
                                     NumberInputBox(inp, db, inputMap, cardScale, { writeShared(inp, it) }, Modifier.weight(1f))
                                     NumberInputBox(next, db, inputMap, cardScale, { writeShared(next, it) }, Modifier.weight(1f))
                                 }
-                                idx += 2
+                                idx = if (nextRaw?.key == "dose_unit" && calc.id == "infusomat_calculator") idx + 3 else idx + 2
                             } else {
                                 val curVal = inputMap[inp.key].orEmpty()
                                 when (inp.type) {
@@ -958,16 +1233,12 @@ private fun MedicalCalculatorDetailScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                                Text(
-                                                    text = inp.label,
-                                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
-                                                if (inp.help.isNotBlank()) {
-                                                    Text(inp.help, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp * cardScale), color = mutedColor)
-                                                }
-                                            }
+                                            Text(
+                                                text = inp.label,
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                            )
                                             Switch(
                                                 checked = curVal.equals("true", ignoreCase = true) || curVal == "1",
                                                 onCheckedChange = {
@@ -1038,42 +1309,78 @@ private fun MedicalCalculatorDetailScreen(
                                                     border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
                                                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
                                                 ) {
-                                                    Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                    Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                         if (activePreset.quickDilutions.isNotEmpty()) {
-                                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                                items(activePreset.quickDilutions, key = { it.label }) { dil ->
-                                                                    val isCurDil = if (dil.pct > 0 && dil.ampMl > 0 && inputMap["prep_mode"] == "from_percent") {
-                                                                        inputMap["stock_conc_pct"]?.replace(',', '.')?.toDoubleOrNull() == dil.pct &&
-                                                                            inputMap["ampoule_volume_ml"]?.replace(',', '.')?.toDoubleOrNull() == dil.ampMl &&
-                                                                            inputMap["final_volume_ml"]?.replace(',', '.')?.toDoubleOrNull() == dil.volMl
+                                                            val curDil = activePreset.quickDilutions.firstOrNull { dil ->
+                                                                if (dil.pct > 0 && dil.ampMl > 0 && inputMap["prep_mode"] == "from_percent") {
+                                                                    inputMap["stock_conc_pct"]?.replace(',', '.')?.toDoubleOrNull() == dil.pct &&
+                                                                        inputMap["ampoule_volume_ml"]?.replace(',', '.')?.toDoubleOrNull() == dil.ampMl
+                                                                } else {
+                                                                    inputMap["drug_amount"]?.replace(',', '.')?.toDoubleOrNull() == dil.amount
+                                                                }
+                                                            } ?: activePreset.quickDilutions.first()
+                                                            Text(
+                                                                text = "Форма выпуска",
+                                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.2.sp * cardScale),
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = primaryColor
+                                                            )
+                                                            IosInlineDropdownSelector(
+                                                                items = activePreset.quickDilutions,
+                                                                selectedItem = curDil,
+                                                                itemLabel = { it.label },
+                                                                onSelect = { dil ->
+                                                                    if (dil.pct > 0 && dil.ampMl > 0) {
+                                                                        inputMap["prep_mode"] = "from_percent"
+                                                                        inputMap["stock_conc_pct"] = SharedIndicatorsState.formatNumberCompact(dil.pct, 3)
+                                                                        inputMap["ampoule_volume_ml"] = SharedIndicatorsState.formatNumberCompact(dil.ampMl, 1)
                                                                     } else {
-                                                                        inputMap["drug_amount"]?.replace(',', '.')?.toDoubleOrNull() == dil.amount &&
-                                                                            inputMap["final_volume_ml"]?.replace(',', '.')?.toDoubleOrNull() == dil.volMl
+                                                                        inputMap["prep_mode"] = "from_amount"
                                                                     }
-                                                                    Surface(
-                                                                        shape = RoundedCornerShape(9.dp),
-                                                                        color = if (isCurDil) primaryColor else MaterialTheme.colorScheme.surface,
-                                                                        border = if (isCurDil) null else BorderStroke(0.5.dp, primaryColor.copy(alpha = 0.45f)),
-                                                                        modifier = Modifier.noRippleClickable {
-                                                                            if (dil.pct > 0 && dil.ampMl > 0) {
-                                                                                inputMap["prep_mode"] = "from_percent"
-                                                                                inputMap["stock_conc_pct"] = SharedIndicatorsState.formatNumberCompact(dil.pct, 3)
-                                                                                inputMap["ampoule_volume_ml"] = SharedIndicatorsState.formatNumberCompact(dil.ampMl, 1)
-                                                                            } else {
-                                                                                inputMap["prep_mode"] = "from_amount"
-                                                                            }
-                                                                            inputMap["drug_amount"] = SharedIndicatorsState.formatNumberCompact(dil.amount, 2)
-                                                                            inputMap["final_volume_ml"] = SharedIndicatorsState.formatNumberCompact(dil.volMl, 1)
-                                                                        }
-                                                                    ) {
-                                                                        Text(
-                                                                            text = dil.label,
-                                                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
-                                                                            fontWeight = if (isCurDil) FontWeight.Bold else FontWeight.Medium,
-                                                                            color = if (isCurDil) MaterialTheme.colorScheme.onPrimary else primaryColor,
-                                                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                                                                        )
+                                                                    inputMap["drug_amount"] = SharedIndicatorsState.formatNumberCompact(dil.amount, 2)
+                                                                    val curVol = inputMap["final_volume_ml"]?.replace(',', '.')?.toDoubleOrNull()
+                                                                    if (curVol == null || curVol <= 0) {
+                                                                        inputMap["final_volume_ml"] = SharedIndicatorsState.formatNumberCompact(dil.volMl, 1)
                                                                     }
+                                                                },
+                                                                expanded = formExpanded,
+                                                                onExpandedChange = { formExpanded = it },
+                                                                nested = true,
+                                                                animMode = animMode,
+                                                                cardScale = cardScale,
+                                                                itemKey = { it.label }
+                                                            )
+                                                        }
+                                                        val curVolNum = inputMap["final_volume_ml"]?.replace(',', '.')?.toDoubleOrNull()
+                                                        val ampVolNum = inputMap["ampoule_volume_ml"]?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
+                                                        val volChips = listOf(
+                                                            "Без разв." to (if (ampVolNum > 0) ampVolNum else 50.0),
+                                                            "20 мл" to 20.0,
+                                                            "50 мл" to 50.0,
+                                                            "100 мл" to 100.0
+                                                        )
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                        ) {
+                                                            volChips.forEach { (label, vMl) ->
+                                                                val isSelVol = curVolNum != null && kotlin.math.abs(curVolNum - vMl) < 0.01 &&
+                                                                    (label != "Без разв." || ampVolNum > 0)
+                                                                Surface(
+                                                                    shape = RoundedCornerShape(9.dp),
+                                                                    color = if (isSelVol) primaryColor else MaterialTheme.colorScheme.surface,
+                                                                    border = if (isSelVol) null else BorderStroke(0.5.dp, primaryColor.copy(alpha = 0.45f)),
+                                                                    modifier = Modifier.noRippleClickable {
+                                                                        inputMap["final_volume_ml"] = SharedIndicatorsState.formatNumberCompact(vMl, 1)
+                                                                    }
+                                                                ) {
+                                                                    Text(
+                                                                        text = label,
+                                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
+                                                                        fontWeight = if (isSelVol) FontWeight.Bold else FontWeight.Medium,
+                                                                        color = if (isSelVol) MaterialTheme.colorScheme.onPrimary else primaryColor,
+                                                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                                                    )
                                                                 }
                                                             }
                                                         }
@@ -1086,23 +1393,10 @@ private fun MedicalCalculatorDetailScreen(
                                                     }
                                                 }
                                             }
-                                            if (inp.help.isNotBlank()) {
-                                                Text(inp.help, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp * cardScale), color = mutedColor)
-                                            }
                                         }
                                     }
                                     else -> {
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            NumberInputBox(inp, db, inputMap, cardScale, { writeShared(inp, it) }, Modifier.fillMaxWidth())
-                                            if (inp.help.isNotBlank()) {
-                                                Text(
-                                                    text = inp.help,
-                                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp * cardScale),
-                                                    color = mutedColor,
-                                                    modifier = Modifier.padding(horizontal = 4.dp)
-                                                )
-                                            }
-                                        }
+                                        NumberInputBox(inp, db, inputMap, cardScale, { writeShared(inp, it) }, Modifier.fillMaxWidth())
                                     }
                                 }
                                 idx += 1
@@ -1141,22 +1435,68 @@ private fun MedicalCalculatorDetailScreen(
                                 modifier = Modifier.padding(bottom = 4.dp)
                             )
                         }
-                        if (result.details.isNotBlank()) {
-                            Text(result.details, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp * cardScale), color = MaterialTheme.colorScheme.onSurface)
-                        }
                         if (result.interpretation.isNotBlank()) {
-                            Text(
-                                text = result.interpretation,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
-                                fontWeight = FontWeight.Bold,
-                                color = resColor
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = resColor.copy(alpha = 0.09f),
+                                border = BorderStroke(0.6.dp, resColor.copy(alpha = 0.25f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "Интерпретация",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.8.sp * cardScale),
+                                        fontWeight = FontWeight.Bold,
+                                        color = resColor
+                                    )
+                                    Text(
+                                        text = result.interpretation,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp * cardScale),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = resColor
+                                    )
+                                }
+                            }
+                        }
+                        if (result.details.isNotBlank()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Детали расчёта",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.8.sp * cardScale),
+                                    fontWeight = FontWeight.Bold,
+                                    color = mutedColor
+                                )
+                                Text(
+                                    text = result.details,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp * cardScale, lineHeight = 17.5.sp * cardScale),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        if (calc.clinicalPearls.isNotBlank()) {
+                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "Тактика и действия",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.8.sp * cardScale),
+                                    fontWeight = FontWeight.Bold,
+                                    color = primaryColor
+                                )
+                                Text(
+                                    text = formatClinicalText(calc.clinicalPearls, primaryColor, mutedColor, errorColor, tertiaryColor),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp * cardScale, lineHeight = 17.8.sp * cardScale),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                         OutlinedButton(
                             onClick = {
                                 val txt = "${calc.name}: ${result.primaryValue} ${result.unit}" +
-                                    (if (result.details.isNotBlank()) "\n${result.details}" else "") +
-                                    (if (result.interpretation.isNotBlank()) "\n${result.interpretation}" else "")
+                                    (if (result.interpretation.isNotBlank()) "\n${result.interpretation}" else "") +
+                                    (if (result.details.isNotBlank()) "\n${result.details}" else "")
                                 copyToClipboardAndMaybeBridge(context, calc.name, txt, "Результат скопирован")
                             },
                             shape = RoundedCornerShape(10.dp),
@@ -1165,35 +1505,6 @@ private fun MedicalCalculatorDetailScreen(
                             Icon(Icons.Default.Share, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Скопировать результат", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-
-            // Immediately expanded clinical recommendations & actions
-            if (calc.clinicalPearls.isNotBlank()) {
-                item(key = "pearls") {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.28f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "Рекомендации и действия",
-                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp * cardScale),
-                                fontWeight = FontWeight.Bold,
-                                color = primaryColor
-                            )
-                            Text(
-                                text = formatClinicalText(calc.clinicalPearls, primaryColor, mutedColor, errorColor, tertiaryColor),
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.8.sp * cardScale, lineHeight = 18.2.sp * cardScale),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
                         }
                     }
                 }
@@ -1217,7 +1528,7 @@ private fun MedicalCalculatorDetailScreen(
                 }
             }
 
-            if (calc.sourceProtocol.isNotBlank() || calc.referenceGuide.isNotBlank() || calc.interpretationLines.isNotEmpty() || calc.formulaText.isNotBlank()) {
+            if (calc.sourceProtocol.isNotBlank() || calc.referenceGuide.isNotBlank() || calc.interpretationLines.isNotEmpty() || calc.formulaText.isNotBlank() || fieldHints.isNotEmpty()) {
                 item(key = "ref") {
                     IosAccordionCard(
                         title = "Справка и источник",
@@ -1228,6 +1539,24 @@ private fun MedicalCalculatorDetailScreen(
                         footerNote = if (calc.sourceProtocol.isNotBlank()) "Источник: ${calc.sourceProtocol}" else ""
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (fieldHints.isNotEmpty()) {
+                                Text(
+                                    text = "Пояснения к полям",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.8.sp * cardScale),
+                                    fontWeight = FontWeight.Bold,
+                                    color = primaryColor
+                                )
+                                fieldHints.forEach { fh ->
+                                    Text(
+                                        text = formatClinicalText("• ${fh.label}: ${fh.help}", primaryColor, mutedColor, errorColor, tertiaryColor),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.4.sp * cardScale, lineHeight = 17.5.sp * cardScale),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                if (calc.interpretationLines.isNotEmpty() || calc.formulaText.isNotBlank() || calc.referenceGuide.isNotBlank()) {
+                                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                                }
+                            }
                             if (calc.interpretationLines.isNotEmpty()) {
                                 Text(
                                     text = "Градация и расшифровка значений",
