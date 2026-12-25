@@ -82,6 +82,12 @@ data class SharedIndicatorDef(
     val unitRef: String = ""
 )
 
+data class InfusomatDilution(
+    val label: String,
+    val amount: Double,
+    val volMl: Double
+)
+
 data class InfusomatPresetDef(
     val id: String,
     val name: String,
@@ -90,7 +96,8 @@ data class InfusomatPresetDef(
     val defaultVolMl: Double,
     val doseUnit: String,
     val rangeText: String,
-    val diluent: String
+    val diluent: String,
+    val quickDilutions: List<InfusomatDilution> = emptyList()
 )
 
 data class MedicalCalculatorDef(
@@ -243,6 +250,15 @@ object MedicalCalculatorsEngine {
             val presetsArr = o.optJSONArray("drug_presets")
             val drugPresets = if (presetsArr != null) List(presetsArr.length()) { p ->
                 val po = presetsArr.getJSONObject(p)
+                val qdArr = po.optJSONArray("quick_dilutions")
+                val qdList = if (qdArr != null) List(qdArr.length()) { q ->
+                    val qo = qdArr.getJSONObject(q)
+                    InfusomatDilution(
+                        label = qo.optString("label", ""),
+                        amount = qo.optDouble("amount", 0.0),
+                        volMl = qo.optDouble("vol_ml", 50.0)
+                    )
+                } else emptyList()
                 InfusomatPresetDef(
                     id = po.optString("id", ""),
                     name = po.optString("name", ""),
@@ -251,7 +267,8 @@ object MedicalCalculatorsEngine {
                     defaultVolMl = po.optDouble("default_vol_ml", 50.0),
                     doseUnit = po.optString("dose_unit", "mcg_kg_min"),
                     rangeText = po.optString("range_text", ""),
-                    diluent = po.optString("diluent", "")
+                    diluent = po.optString("diluent", ""),
+                    quickDilutions = qdList
                 )
             } else emptyList()
             val relArr = o.optJSONArray("related_calculators")

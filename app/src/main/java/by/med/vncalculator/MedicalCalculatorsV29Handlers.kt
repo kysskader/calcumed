@@ -68,6 +68,7 @@ internal object MedicalCalculatorsV29Handlers {
                     listOf("gastric_loss_ml", "small_bowel_loss_ml", "diarrhea_loss_ml", "bile_loss_ml", "pancreatic_loss_ml", "polyuria_excess_ml", "other_losses_ml").forEach {
                         this[it] = "0"
                     }
+                    this["diarrhea_level"] = "none"
                 }
                 if (!hasThird) {
                     this["third_space_level"] = "none"
@@ -106,17 +107,14 @@ internal object MedicalCalculatorsV29Handlers {
                 when (tab) {
                     "stable_ckd_epi" -> {
                         if (age == null || scrUmol == null || age <= 0 || scrUmol <= 0) return null
+                        val ckd = calculateCkdEpi2021(scrUmol, age, isFemale) ?: return null
                         val scrMg = scrUmol / 88.4
-                        val kappa = if (isFemale) 0.7 else 0.9
-                        val alpha = if (isFemale) -0.241 else -0.302
-                        val ckd = 142.0 * min(scrMg / kappa, 1.0).pow(alpha) *
-                            max(scrMg / kappa, 1.0).pow(-1.200) *
-                            0.9938.pow(age) * (if (isFemale) 1.012 else 1.0)
                         val mdrd = 175.0 * scrMg.pow(-1.154) * age.pow(-0.203) * (if (isFemale) 0.742 else 1.0)
                         val w = d("weight_kg"); val h = d("height_cm")
-                        val deidx = if (w != null && h != null && w > 0 && h > 0) {
-                            val bsa = sqrt(h * w / 3600.0)
-                            "\nППТ (Мостеллер): ${fmt(bsa, 2)} м² • Деиндексированная рСКФ: ${fmt(ckd * bsa / 1.73, 1)} мл/мин"
+                        val bsa = calculateBsaDuBois(w, h)
+                        val deidxVal = calculateDeindexedGfr(ckd, w, h)
+                        val deidx = if (bsa != null && deidxVal != null) {
+                            "\nППТ (ДюБуа): ${fmt(bsa, 2)} м² • Деиндексированная рСКФ: ${fmt(deidxVal, 1)} мл/мин"
                         } else ""
                         val markers = b("has_kidney_damage_markers")
                         val stage = when {
@@ -130,26 +128,22 @@ internal object MedicalCalculatorsV29Handlers {
                         MedicalCalcOutput(
                             primaryValue = fmt(ckd, 1),
                             unit = "мл/мин/1,73 м²",
-                            details = "CKD-EPI 2021 • SCr = ${fmt(scrMg, 2)} мг/дл\nMDRD (справочно): ${fmt(mdrd, 1)} мл/мин/1,73 м²$deidx",
+                            details = "CKD-EPI 2021 (совпадает с «СКФ и дозы») • SCr = ${fmt(scrMg, 2)} мг/дл\nMDRD (справочно): ${fmt(mdrd, 1)} мл/мин/1,73 м²$deidx",
                             interpretation = stage,
                             isWarning = ckd < 45
                         )
                     }
                     "aki_jelliffe" -> {
                         if (age == null || scrUmol == null || age <= 0 || scrUmol <= 0) return null
-                        val scrMg = scrUmol / 88.4
-                        var ccr = ((98.0 - 0.8 * (age - 20.0)) * (if (isFemale) 0.9 else 1.0)) / scrMg
                         val w = d("weight_kg"); val h = d("height_cm")
-                        val extra = if (w != null && h != null && w > 0 && h > 0) {
-                            val bsa = sqrt(h * w / 3600.0)
-                            "\nС учётом ППТ ${fmt(bsa, 2)} м²: ${fmt(ccr * bsa / 1.73, 1)} мл/мин"
-                        } else ""
-                        if (ccr < 0) ccr = 0.0
+                        val ccr = calculateJelliffeAki(scrUmol, age, w, h, isFemale) ?: return null
+                        val bsa = calculateBsaDuBois(w, h)
+                        val extra = if (bsa != null) "\nППТ (ДюБуа): ${fmt(bsa, 2)} м² (учтена в формуле)" else ""
                         MedicalCalcOutput(
                             primaryValue = fmt(ccr, 1),
-                            unit = "мл/мин/1,73 м²",
-                            details = "Jelliffe (1973) для нестационарного SCr (ОПП)$extra",
-                            interpretation = if (ccr < 30) "Выраженное снижение СКФ — требуется коррекция доз ЛС" else if (ccr < 60) "Умеренное снижение СКФ" else "Сохранена (≥ 60 мл/мин/1,73 м²)",
+                            unit = "мл/мин",
+                            details = "Jelliffe (1973, совпадает с «СКФ и дозы») для нестационарного SCr (ОПП)$extra",
+                            interpretation = if (ccr < 30) "Выраженное снижение СКФ — требуется коррекция доз ЛС" else if (ccr < 60) "Умеренное снижение СКФ" else "Сохранена (≥ 60 мл/мин)",
                             isWarning = ccr < 30
                         )
                     }
@@ -183,6 +177,8 @@ internal object MedicalCalculatorsV29Handlers {
                 val w = req("weight_kg") ?: return null
                 if (w <= 0) return null
                 val isFemale = s("sex", "male") == "female"
+                val ageYears = d("age_years")
+                val elderlyCaution = ageYears != null && ageYears > 65.0 && s("base_profile", "icu_adult") == "icu_adult"
                 fun basePhys(): Double = when (s("base_profile", "icu_adult")) {
                     "icu_restrictive" -> 20.0 * w
                     "post40_100_adult" -> 35.0 * w
@@ -198,8 +194,9 @@ internal object MedicalCalculatorsV29Handlers {
                         w <= 20 -> 1000.0 + (w - 10.0) * 50.0
                         else -> 1500.0 + (w - 20.0) * 20.0
                     }
-                    else -> 25.0 * w
+                    else -> (if (elderlyCaution) 22.5 else 25.0) * w
                 }
+                val elderlyNote = if (elderlyCaution) "\nПоправка возраст > 65 лет: осторожная база 22,5 мл/кг/сут" else ""
                 when (tab) {
                     "icu_balance_and_losses", "phys_req_only" -> {
                         val base = basePhys()
@@ -217,14 +214,20 @@ internal object MedicalCalculatorsV29Handlers {
                             return MedicalCalcOutput(
                                 primaryValue = fmtInt(total),
                                 unit = "мл/сут",
-                                details = "База: ${fmtInt(base)} мл • Лихорадка: +${fmtInt(feverAdd)} мл",
+                                details = "База: ${fmtInt(base)} мл • Лихорадка: +${fmtInt(feverAdd)} мл$elderlyNote",
                                 interpretation = "Суточная физиологическая потребность в жидкости"
                             )
                         }
                         val diuresis = d("diuresis_ml", 0.0) ?: 0.0
+                        val diarrheaByLevel = when (s("diarrhea_level", "none")) {
+                            "mild" -> 400.0
+                            "moderate" -> 800.0
+                            "severe" -> 1500.0
+                            else -> d("diarrhea_loss_ml", 0.0) ?: 0.0
+                        }
                         val path = (d("gastric_loss_ml", 0.0) ?: 0.0) +
                             (d("small_bowel_loss_ml", 0.0) ?: 0.0) +
-                            (d("diarrhea_loss_ml", 0.0) ?: 0.0) +
+                            diarrheaByLevel +
                             (d("bile_loss_ml", 0.0) ?: 0.0) +
                             (d("pancreatic_loss_ml", 0.0) ?: 0.0) +
                             (d("polyuria_excess_ml", 0.0) ?: 0.0) +
@@ -242,7 +245,7 @@ internal object MedicalCalculatorsV29Handlers {
                         MedicalCalcOutput(
                             primaryValue = fmtInt(needIntake),
                             unit = "мл/сут",
-                            details = "Физиол. база: ${fmtInt(base)} мл • Неощут.+лихорадка: ${fmtInt(insensible)} мл\nДиурез: ${fmtInt(diuresis)} • Пат. потери+3-е простр.: ${fmtInt(path + thirdSpace)} мл$balLine",
+                            details = "Физиол. база: ${fmtInt(base)} мл • Неощут.+лихорадка: ${fmtInt(insensible)} мл\nДиурез: ${fmtInt(diuresis)} • Пат. потери+3-е простр.: ${fmtInt(path + thirdSpace)} мл$elderlyNote$balLine",
                             interpretation = "Расчётная потребность во введении (за вычетом эндогенной воды ${fmtInt(endo)} мл)"
                         )
                     }

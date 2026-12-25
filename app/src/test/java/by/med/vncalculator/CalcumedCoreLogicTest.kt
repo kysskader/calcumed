@@ -596,4 +596,47 @@ class CalcumedCoreLogicTest {
         assertNotNull(MedicalCalculatorsEngine.evaluateMedicalCalculator("fluid_water_deficit", mapOf("deficit_method" to "na_plasma", "weight_kg" to "70", "sex" to "male", "na_plasma" to "154")))
         assertNotNull(MedicalCalculatorsEngine.evaluateMedicalCalculator("fluid_water_deficit", mapOf("deficit_method" to "ht_randall", "weight_kg" to "70", "sex" to "male", "ht" to "55")))
     }
+
+    @Test
+    fun calculatorRefinements_surgeryDiarrheaAgeAndBackStackWork() {
+        val file = java.io.File("src/main/assets/medical_calculators.json")
+        val content = if (file.exists()) file.readText() else java.io.File("app/src/main/assets/medical_calculators.json").readText()
+        assertTrue("Expected surgery specialty", content.contains("\"id\": \"surgery\""))
+        assertTrue("Expected Russian norepinephrine preset label", content.contains("Норэпинефрин (норадреналин)"))
+        assertFalse("Expected no backtick leaks in JSON", content.contains("`stable_ckd_epi`"))
+
+        // Elderly age (>65) triggers note and lower base rate
+        val young = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "fluid_phys_requirement",
+            mapOf("weight_kg" to "80", "base_profile" to "icu_adult", "age_years" to "40")
+        )
+        val elderly = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "fluid_phys_requirement",
+            mapOf("weight_kg" to "80", "base_profile" to "icu_adult", "age_years" to "72")
+        )
+        assertNotNull(young); assertNotNull(elderly)
+        assertTrue(elderly!!.primaryValue.toInt() < young!!.primaryValue.toInt())
+        assertTrue(elderly.details.contains("65 лет"))
+
+        // Diarrhea level enum adds 800 ml for moderate
+        val noDiarrhea = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "fluid_icu_balance",
+            mapOf("weight_kg" to "70", "base_profile" to "icu_adult", "diuresis_ml" to "1500", "has_gi_losses" to "true", "diarrhea_level" to "none")
+        )
+        val modDiarrhea = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "fluid_icu_balance",
+            mapOf("weight_kg" to "70", "base_profile" to "icu_adult", "diuresis_ml" to "1500", "has_gi_losses" to "true", "diarrhea_level" to "moderate")
+        )
+        assertEquals(800, modDiarrhea!!.primaryValue.toInt() - noDiarrhea!!.primaryValue.toInt())
+
+        // Back stack pops previous calculator before exiting to list
+        val uiState = MedicalCalculatorsUiState()
+        uiState.openCalculator("wells_pe")
+        uiState.openCalculator("wells_dvt", fromRelated = true)
+        assertEquals("wells_dvt", uiState.activeCalculatorId)
+        uiState.navigateBack()
+        assertEquals("wells_pe", uiState.activeCalculatorId)
+        uiState.navigateBack()
+        assertNull(uiState.activeCalculatorId)
+    }
 }

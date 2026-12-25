@@ -698,6 +698,27 @@ private fun VteDosesSection(
                         )
                     }
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        VteCompactNumberField(
+                            label = "Вес (кг)",
+                            value = doseCalcState.weightText,
+                            onValueChange = { doseCalcState.weightText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                            cardScale = cardScale,
+                            modifier = Modifier.weight(1f)
+                        )
+                        VteCompactNumberField(
+                            label = "Возраст (лет)",
+                            value = doseCalcState.ageText,
+                            onValueChange = { doseCalcState.ageText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                            cardScale = cardScale,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
                     val modeLabel = if (doseCalcState.renalCalcMode == RenalCalcMode.AKI) "ОПП (Jelliffe)" else "CKD-EPI 2021"
                     val gfrSummaryBadge = effectiveCrCl?.let { "${formatDoseNumber(it)} мл/мин" } ?: "не задана"
                     IosAccordionCard(
@@ -730,33 +751,13 @@ private fun VteDosesSection(
                                 )
                             }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.Bottom
-                            ) {
-                                VteCompactNumberField(
-                                    label = "Вес (кг)",
-                                    value = doseCalcState.weightText,
-                                    onValueChange = { doseCalcState.weightText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
-                                    cardScale = cardScale,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                VteCompactNumberField(
-                                    label = "Рост (см)",
-                                    value = doseCalcState.heightText,
-                                    onValueChange = { doseCalcState.heightText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
-                                    cardScale = cardScale,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                VteCompactNumberField(
-                                    label = "Возраст",
-                                    value = doseCalcState.ageText,
-                                    onValueChange = { doseCalcState.ageText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
-                                    cardScale = cardScale,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+                            VteCompactNumberField(
+                                label = "Рост (см, для деиндексированной рСКФ)",
+                                value = doseCalcState.heightText,
+                                onValueChange = { doseCalcState.heightText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                                cardScale = cardScale,
+                                modifier = Modifier.fillMaxWidth()
+                            )
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
