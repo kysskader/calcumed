@@ -528,6 +528,7 @@ fun SettingsDrawerContent(
 
         // 2. Экраны и нижняя панель
         var startScreenExpanded by remember { mutableStateOf(false) }
+        var screensToggleExpanded by remember { mutableStateOf(false) }
         val pinnedSections = AppSettings.pinnedSections.toList()
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
@@ -536,6 +537,60 @@ fun SettingsDrawerContent(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
+
+            // Включение/отключение экранов
+            SettingsCardSurface(expanded = screensToggleExpanded) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { screensToggleExpanded = !screensToggleExpanded }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("Видимость экранов", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            val activeCount = AppSection.entries.count { AppSettings.isSectionEnabled(it) }
+                            Text(
+                                text = "Активно разделов: $activeCount из ${AppSection.entries.size}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = if (screensToggleExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (screensToggleExpanded) "Свернуть" else "Развернуть",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    ExpandableSettingsBlock(visible = screensToggleExpanded, animMode = animMode) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
+                            AppSection.entries.forEach { sec ->
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                                val enabled = AppSettings.isSectionEnabled(sec)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = sec.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    Switch(
+                                        checked = enabled,
+                                        onCheckedChange = { AppSettings.setSectionEnabled(context, sec, it) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             // Отдельный пункт: Профиль работы (Поликлиника / Стационар)
             SettingsCardSurface {

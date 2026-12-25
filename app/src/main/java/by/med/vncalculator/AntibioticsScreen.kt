@@ -171,6 +171,7 @@ fun AntibioticsTab(
     onSearchQueryChange: (String) -> Unit,
     subMode: AbxSubMode,
     onOpenRulesWithQuery: (String) -> Unit = {},
+    onOpenClinicalProtocols: (String) -> Unit = {},
     doseCalcState: DoseCalculatorUiState = remember { DoseCalculatorUiState(VnCalculatorEngine.antibioticsDb?.drugs?.firstOrNull()) }
 ) {
     val context = LocalContext.current
@@ -250,7 +251,8 @@ fun AntibioticsTab(
                     cardScale = cardScale,
                     animMode = animMode,
                     titleStyle = titleStyle,
-                    bodyStyle = bodyStyle
+                    bodyStyle = bodyStyle,
+                    onOpenClinicalProtocols = onOpenClinicalProtocols
                 )
             }
 

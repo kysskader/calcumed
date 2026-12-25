@@ -62,7 +62,7 @@ class ClinicalProtocolsRepository(private val context: Context) {
     companion object {
         private const val ASSET_GZ_NAME = "clinical_protocols.db.gz"
         private const val DB_FILE_NAME = "clinical_protocols.db"
-        private const val EXPECTED_SCHEMA_VERSION = "18"
+        private const val EXPECTED_SCHEMA_VERSION = "19"
 
         private val CYR_TO_LAT_ICD = mapOf(
             'а' to 'A', 'в' to 'B', 'с' to 'C', 'е' to 'E', 'н' to 'H',
@@ -272,6 +272,9 @@ class ClinicalProtocolsRepository(private val context: Context) {
         }
         return out
     }
+
+    fun getProtocolSummary(id: String): ClinicalProtocolSummary? =
+        listByIds(listOf(id)).firstOrNull()
 
     fun listByIds(ids: List<String>): List<ClinicalProtocolSummary> {
         if (ids.isEmpty()) return emptyList()

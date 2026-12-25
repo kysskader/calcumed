@@ -38,6 +38,11 @@ enum class DrugListSortMode(val title: String) {
     BY_GROUP("По группам")
 }
 
+enum class CalcViewMode(val title: String) {
+    LIST("Список"),
+    CARDS("Карточки")
+}
+
 enum class AccentColor(
     val title: String,
     val lightPrimary: Color,
@@ -320,6 +325,19 @@ enum class AppSection(
         ),
         legalBasis = "Приказ МЗ РБ от 12.09.2022 № 1201 (Приложения 1 и 2) и профильные клинические протоколы."
     ),
+    FAVORITES(
+        title = "Избранное",
+        shortLabel = "Избранное",
+        subtitle = "Сохранённые записи со всех разделов",
+        badge = "★",
+        overview = "Единый раздел со всеми избранными клиническими протоколами, калькуляторами, сроками ВН, схемами наблюдения и антибиотикотерапии.",
+        features = listOf(
+            "Группировка сохранённых записей по разделам приложения.",
+            "Быстрый поиск по всем избранным позициям.",
+            "Прямой переход к записи и снятие отметки избранного в один тап."
+        ),
+        legalBasis = "Локальное хранилище устройства (данные не покидают телефон)."
+    ),
     ONCO_389(
         title = "Онкология",
         shortLabel = "Онкология",
@@ -427,6 +445,10 @@ object AppSettings {
     private const val KEY_PINNED_SECTIONS = "pinned_sections_v18"
     private const val KEY_START_SECTION = "start_section_v18"
     private const val KEY_HAS_CHOSEN_WORK_PROFILE = "has_chosen_work_profile_v18"
+    private const val KEY_CALC_VIEW_MODE = "calc_view_mode_v22"
+    private const val KEY_SECTION_ORDER = "section_order_v22"
+    private const val KEY_DISABLED_SECTIONS = "disabled_sections_v22"
+    private const val KEY_HAS_ACCEPTED_LEGAL = "has_accepted_legal_v22"
 
     var themeMode by mutableStateOf(ThemeMode.SYSTEM)
         private set
@@ -488,8 +510,8 @@ object AppSettings {
     val polyclinicPreset = listOf(
         AppSection.VN_CALC,
         AppSection.ORDER_1657,
-        AppSection.VN_MEMO,
-        AppSection.ORDER_1201
+        AppSection.ORDER_1201,
+        AppSection.ONCO_389
     )
 
     val hospitalPreset = listOf(
@@ -504,9 +526,18 @@ object AppSettings {
     val pinnedSections = mutableStateListOf(
         AppSection.VN_CALC,
         AppSection.ORDER_1657,
-        AppSection.VN_MEMO,
-        AppSection.ORDER_1201
+        AppSection.ORDER_1201,
+        AppSection.ONCO_389
     )
+
+    val sectionOrder = mutableStateListOf<AppSection>().apply { addAll(AppSection.entries) }
+    val disabledSections = mutableStateListOf<AppSection>()
+
+    var calcViewMode by mutableStateOf(CalcViewMode.LIST)
+        private set
+
+    var hasAcceptedLegalDisclaimer by mutableStateOf(false)
+        private set
 
     var startSection by mutableStateOf(AppSection.VN_CALC)
         private set
@@ -618,6 +649,28 @@ object AppSettings {
         startSection = runCatching { AppSection.valueOf(savedStartSec ?: "") }.getOrDefault(AppSection.VN_CALC)
 
         hasChosenWorkProfile = prefs.getBoolean(KEY_HAS_CHOSEN_WORK_PROFILE, false)
+        hasAcceptedLegalDisclaimer = prefs.getBoolean(KEY_HAS_ACCEPTED_LEGAL, false)
+        val savedCalcMode = prefs.getString(KEY_CALC_VIEW_MODE, CalcViewMode.LIST.name)
+        calcViewMode = runCatching { CalcViewMode.valueOf(savedCalcMode ?: "") }.getOrDefault(CalcViewMode.LIST)
+
+        val savedOrderRaw = prefs.getString(KEY_SECTION_ORDER, null)
+        val parsedOrder = savedOrderRaw
+            ?.split(',')
+            ?.mapNotNull { name -> runCatching { AppSection.valueOf(name.trim()) }.getOrNull() }
+            ?.distinct()
+            .orEmpty()
+        sectionOrder.clear()
+        sectionOrder.addAll(parsedOrder)
+        AppSection.entries.forEach { if (it !in sectionOrder) sectionOrder.add(it) }
+
+        val savedDisabledRaw = prefs.getString(KEY_DISABLED_SECTIONS, null)
+        disabledSections.clear()
+        savedDisabledRaw
+            ?.split(',')
+            ?.mapNotNull { name -> runCatching { AppSection.valueOf(name.trim()) }.getOrNull() }
+            ?.distinct()
+            ?.forEach { disabledSections.add(it) }
+
         pcBridgeCode = prefs.getString(KEY_PC_BRIDGE_CODE, "") ?: ""
         pcBridgeAutoCopy = prefs.getBoolean(KEY_PC_BRIDGE_AUTO_COPY, false)
     }
@@ -853,6 +906,59 @@ object AppSettings {
             .edit()
             .putBoolean(KEY_HAS_CHOSEN_WORK_PROFILE, true)
             .apply()
+    }
+
+    fun acceptLegalDisclaimer(context: Context) {
+        hasAcceptedLegalDisclaimer = true
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_HAS_ACCEPTED_LEGAL, true)
+            .apply()
+    }
+
+    fun updateCalcViewMode(context: Context, mode: CalcViewMode) {
+        calcViewMode = mode
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_CALC_VIEW_MODE, mode.name)
+            .apply()
+    }
+
+    fun updateSectionOrder(context: Context, order: List<AppSection>) {
+        val clean = (order + AppSection.entries).distinct()
+        sectionOrder.clear()
+        sectionOrder.addAll(clean)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_SECTION_ORDER, clean.joinToString(",") { it.name })
+            .apply()
+    }
+
+    fun isSectionEnabled(section: AppSection): Boolean = section !in disabledSections
+
+    fun setSectionEnabled(context: Context, section: AppSection, enabled: Boolean): Boolean {
+        if (!enabled) {
+            val enabledCount = AppSection.entries.count { it !in disabledSections }
+            if (enabledCount <= 1) return false
+            if (section !in disabledSections) disabledSections.add(section)
+            if (section in pinnedSections && pinnedSections.size > 1) {
+                pinnedSections.remove(section)
+                applyPinnedSections(context, pinnedSections.toList())
+            }
+            if (startSection == section) {
+                val fallback = pinnedSections.firstOrNull { it != section }
+                    ?: AppSection.entries.firstOrNull { it !in disabledSections }
+                    ?: AppSection.VN_CALC
+                updateStartSection(context, fallback)
+            }
+        } else {
+            disabledSections.remove(section)
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DISABLED_SECTIONS, disabledSections.joinToString(",") { it.name })
+            .apply()
+        return true
     }
 
     fun updateStartSection(context: Context, section: AppSection) {

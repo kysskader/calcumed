@@ -57,9 +57,22 @@ fun AntibioticsNosologiesSection(
     cardScale: Float,
     animMode: AnimationMode,
     titleStyle: TextStyle,
-    bodyStyle: TextStyle
+    bodyStyle: TextStyle,
+    onOpenClinicalProtocols: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val repo = remember(context) { ClinicalProtocolsRepository(context) }
+    var protoMatchCount by remember { mutableIntStateOf(0) }
+    val trimmedQuery = searchQuery.trim()
+    LaunchedEffect(trimmedQuery) {
+        if (trimmedQuery.length >= 2) {
+            protoMatchCount = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { repo.smartSearch(trimmedQuery, limit = 15).size }.getOrDefault(0)
+            }
+        } else {
+            protoMatchCount = 0
+        }
+    }
     var populationFilter by remember { mutableStateOf("Все") }
     var favoritesOnly by remember { mutableStateOf(false) }
 
@@ -119,6 +132,7 @@ fun AntibioticsNosologiesSection(
                 item.title.lowercase().contains(q) ||
                         item.codes.any { it.lowercase().contains(q) } ||
                         item.pathogens.any { it.lowercase().contains(q) } ||
+                        (item.nosology?.keywords?.any { it.lowercase().contains(q) } == true) ||
                         (item.nosology?.variants?.any { v ->
                             v.empiricalFirstLine.lowercase().contains(q) ||
                                     v.betaLactamAllergyOrAlternative.lowercase().contains(q)
@@ -126,6 +140,40 @@ fun AntibioticsNosologiesSection(
             }
             favOk && popOk && qOk
         }.sortedByDescending { favSnapshot.contains(it.favoriteKey) }
+    }
+
+    if (trimmedQuery.length >= 2 && protoMatchCount > 0) {
+        ClinicalSheetSurface(
+            groupPosition = ClinicalGroupPosition.SINGLE,
+            onClick = { onOpenClinicalProtocols(trimmedQuery) },
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Клинические протоколы МЗ РБ",
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp * cardScale),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Найдено протоколов по запросу «$trimmedQuery»: $protoMatchCount",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.8.sp * cardScale),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = "Открыть →",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
     }
 
     LazyColumn(

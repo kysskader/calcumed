@@ -96,7 +96,8 @@ data class AntibioticNosologyEntry(
     val setting: String,
     val sourceProtocol: String,
     val probablePathogens: List<String>,
-    val variants: List<NosologyVariant>
+    val variants: List<NosologyVariant>,
+    val keywords: List<String> = emptyList()
 ) {
     val favoriteKey: String get() = "abx|nosology|$id"
 }

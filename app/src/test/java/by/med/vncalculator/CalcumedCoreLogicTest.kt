@@ -421,4 +421,58 @@ class CalcumedCoreLogicTest {
         assertTrue(text.contains("Анкетирование по форме 2/у-ДВ"))
         assertTrue(text.contains("Обязательная оценка факторов риска ХНИЗ"))
     }
+
+    @Test
+    fun medicalCalculatorsV29_keySuitesAndVisibleIfWork() {
+        val ckd = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "gfr_and_ccr_calculator",
+            mapOf("tab_mode" to "stable_ckd_epi", "age_years" to "50", "sex" to "male", "creatinine_umol_l" to "88.4")
+        )
+        assertNotNull(ckd)
+        assertTrue(ckd!!.primaryValue.replace(',', '.').toDouble() in 85.0..98.0)
+
+        val aki = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "gfr_and_ccr_calculator",
+            mapOf("tab_mode" to "aki_jelliffe", "age_years" to "60", "sex" to "female", "creatinine_umol_l" to "176.8")
+        )
+        assertNotNull(aki)
+        assertTrue(aki!!.details.contains("Jelliffe"))
+
+        val caprini = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "caprini_vte_score",
+            mapOf("age_band" to "y61_74", "surgery_type" to "major_gt45", "malignancy" to "true")
+        )
+        assertEquals("6", caprini?.primaryValue)
+
+        val hasBled = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "has_bled_score",
+            mapOf("h_htn" to "true", "e_age" to "true", "s_stroke" to "true")
+        )
+        assertEquals("3", hasBled?.primaryValue)
+        assertTrue(hasBled?.isWarning == true)
+
+        val wellsPe = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "wells_dvt_and_pe",
+            mapOf("tab_mode" to "wells_pe", "pe_dvt_signs" to "true", "pe_hr_gt_100" to "true")
+        )
+        assertEquals("4,5", wellsPe?.primaryValue)
+
+        val grace = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "grace_acs_score",
+            mapOf("age_years" to "65", "hr" to "100", "sbp" to "110", "creatinine_mg_dl" to "1.1", "killip" to "2", "st_deviation" to "true")
+        )
+        assertNotNull(grace)
+        assertTrue(grace!!.primaryValue.toInt() > 140)
+
+        assertTrue(MedicalCalculatorsEngine.evaluateVisibleIf("tab_mode != 'rehberg_tareev'", mapOf("tab_mode" to "stable_ckd_epi")))
+        assertFalse(MedicalCalculatorsEngine.evaluateVisibleIf("tab_mode != 'rehberg_tareev'", mapOf("tab_mode" to "rehberg_tareev")))
+        assertTrue(MedicalCalculatorsEngine.evaluateVisibleIf("(tab_mode == 'abg_interpret' && !chronic_resp)", mapOf("tab_mode" to "abg_interpret", "chronic_resp" to "false")))
+    }
+
+    @Test
+    fun antibioticsJson_containsParaproctitis() {
+        val file = java.io.File("src/main/assets/antibiotics_522.json")
+        val content = if (file.exists()) file.readText() else java.io.File("app/src/main/assets/antibiotics_522.json").readText()
+        assertTrue("Expected парапроктит in antibiotics_522.json", content.lowercase().contains("парапроктит"))
+    }
 }

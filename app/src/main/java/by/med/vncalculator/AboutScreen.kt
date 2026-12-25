@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 private data class AppChangelogEntry(
@@ -479,7 +480,7 @@ fun AboutAndAuthorPage(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            "Версия приложения: $appVersionName\nСправочник № 1657: $count1657 записей\nДинамическое наблюдение № 1201 + протоколы: $count1201 записей ($dbVersionLabel)\nАнтибиотики и ПАП (№ 522): $abxVersionLabel\nИзбранных записей: ${AppSettings.favoriteKeys.size}",
+                            "Версия приложения: $appVersionName\nРазделов: ${AppSection.entries.size} • Калькуляторов и шкал: ${VnCalculatorEngine.medicalCalculatorsDb?.formulas?.size ?: 89}\nКлинические протоколы МЗ РБ: 409\nСправочник № 1657: $count1657 записей\nДинамическое наблюдение № 1201 + протоколы: $count1201 записей ($dbVersionLabel)\nАнтибиотики и ПАП (№ 522): $abxVersionLabel\nИзбранных записей: ${AppSettings.favoriteKeys.size}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(12.dp)
@@ -596,6 +597,157 @@ fun AboutAndAuthorPage(
                                             modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            var showLegalCard by remember { mutableStateOf(false) }
+            var showFullLegalDialog by remember { mutableStateOf(false) }
+            var showPrivacyDialog by remember { mutableStateOf(false) }
+            var showRegulationsCard by remember { mutableStateOf(false) }
+            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+
+            if (showFullLegalDialog) {
+                LegalTextDialog("Правовая информация и дисклеймер", LegalTexts.FULL_LEGAL_DISCLAIMER) { showFullLegalDialog = false }
+            }
+            if (showPrivacyDialog) {
+                LegalTextDialog("Политика конфиденциальности", LegalTexts.PRIVACY_POLICY) { showPrivacyDialog = false }
+            }
+
+            // Правовая информация и дисклеймер (#7)
+            val legalBorder = rememberIosCardBorderColor(showLegalCard, MaterialTheme.colorScheme.primary, animMode)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = rememberClinicalRowContainerColor(showLegalCard, MaterialTheme.colorScheme.primary, animMode),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = BorderStroke(1.dp, legalBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showLegalCard = !showLegalCard }
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Правовая информация и дисклеймер",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        Icon(
+                            imageVector = if (showLegalCard) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (showLegalCard) "Свернуть" else "Развернуть",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    ExpandableSettingsBlock(visible = showLegalCard, animMode = animMode) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(LegalTexts.SHORT_LEGAL_SUMMARY, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { showFullLegalDialog = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Полный текст", fontSize = 12.sp, maxLines = 1) }
+                                OutlinedButton(
+                                    onClick = { showPrivacyDialog = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Политика", fontSize = 12.sp, maxLines = 1) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Нормативная база и ссылки (#12)
+            val regBorder = rememberIosCardBorderColor(showRegulationsCard, MaterialTheme.colorScheme.primary, animMode)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = rememberClinicalRowContainerColor(showRegulationsCard, MaterialTheme.colorScheme.primary, animMode),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = BorderStroke(1.dp, regBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showRegulationsCard = !showRegulationsCard }
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Нормативная база и ссылки",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        Icon(
+                            imageVector = if (showRegulationsCard) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (showRegulationsCard) "Свернуть" else "Развернуть",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    ExpandableSettingsBlock(visible = showRegulationsCard, animMode = animMode) {
+                        val links = listOf(
+                            "Пост. МЗ и Минтруда № 1/1 (оформление ЛН и справок)" to "https://pravo.by/document/?guid=3871&p0=W21832807",
+                            "Пост. МЗ РБ № 104 (экспертиза ВН)" to "https://pravo.by/document/?guid=3871&p0=W21529880",
+                            "Приказ МЗ РБ № 1657 (ориентировочные сроки ВН)" to "https://minzdrav.gov.by/ru/",
+                            "Приказ МЗ РБ № 1201 (динамическое наблюдение)" to "https://minzdrav.gov.by/ru/",
+                            "Пост. МЗ РБ № 173 (диспансеризация населения)" to "https://pravo.by/document/?guid=3871&p0=W22442619",
+                            "Приказ МЗ РБ № 389 (раннее выявление ЗНО)" to "https://minzdrav.gov.by/ru/",
+                            "Пост. МЗ РБ № 60 (онконастороженность / колопроктология)" to "https://pravo.by/search/?q=%D0%9F%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5+%D0%9C%D0%B8%D0%BD%D0%B7%D0%B4%D1%80%D0%B0%D0%B2%D0%B0+%E2%84%96+60",
+                            "Приказ МЗ РБ № 522 (антибактериальная терапия и ПАП)" to "https://minzdrav.gov.by/ru/",
+                            "Пост. МЗ РБ № 93 (ХБП и ОПП)" to "https://pravo.by/search/?q=%D0%9F%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5+%D0%9C%D0%B8%D0%BD%D0%B7%D0%B4%D1%80%D0%B0%D0%B2%D0%B0+%E2%84%96+93",
+                            "Пост. МЗ РБ № 17 (антикоагулянты и ВТЭО)" to "https://pravo.by/search/?q=%D0%9F%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5+%D0%9C%D0%B8%D0%BD%D0%B7%D0%B4%D1%80%D0%B0%D0%B2%D0%B0+%E2%84%96+17",
+                            "Пост. МЗ РБ № 55 и № 57 (периоперационная тактика и анестезия)" to "https://minzdrav.gov.by/ru/dlya-spetsialistov/standarty-obsledovaniya-i-lecheniya/index.php"
+                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Ссылки на официальные источники (кроме клинических протоколов — ссылки на них указаны в карточках каждого протокола):",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            links.forEachIndexed { idx, (label, url) ->
+                                if (idx > 0) HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { runCatching { uriHandler.openUri(url) } }
+                                        .padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    Text("↗", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }

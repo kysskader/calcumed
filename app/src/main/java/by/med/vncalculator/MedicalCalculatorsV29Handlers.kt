@@ -1,0 +1,1168 @@
+package by.med.vncalculator
+
+import kotlin.math.*
+
+/**
+ * Расчётные модули для новых и объединённых калькуляторов из medical_calculators_v2.9.json (56 шт.).
+ * Вызывается из [MedicalCalculatorsEngine.calculate] при отсутствии обработчика в базовом списке.
+ */
+internal object MedicalCalculatorsV29Handlers {
+
+    private fun fmt(v: Double, digits: Int = 1): String {
+        if (!v.isFinite()) return "—"
+        return String.format(java.util.Locale.US, "%.${digits}f", v).replace('.', ',')
+    }
+
+    private fun fmtInt(v: Double): String = if (!v.isFinite()) "—" else v.roundToInt().toString()
+
+    fun calculate(calcId: String, vals: Map<String, String>): MedicalCalcOutput? {
+        fun d(k: String, def: Double? = null): Double? {
+            val raw = vals[k]?.trim()?.replace(',', '.')
+            if (raw.isNullOrBlank()) return def
+            return raw.toDoubleOrNull() ?: def
+        }
+        fun req(k: String): Double? = vals[k]?.trim()?.replace(',', '.')?.toDoubleOrNull()
+        fun s(k: String, def: String = ""): String = vals[k]?.takeIf { it.isNotBlank() } ?: def
+        fun b(k: String): Boolean {
+            val v = vals[k]?.lowercase()?.trim() ?: return false
+            return v == "true" || v == "1" || v == "да" || v == "yes"
+        }
+        fun i(k: String, def: Int = 0): Int = s(k, "").replace(',', '.').toDoubleOrNull()?.toInt() ?: def
+
+        return when (calcId) {
+            "gfr_and_ccr_calculator" -> {
+                val tab = s("tab_mode", "stable_ckd_epi")
+                val age = req("age_years")
+                val isFemale = s("sex", "male") == "female"
+                val scrUmol = req("creatinine_umol_l")
+                when (tab) {
+                    "stable_ckd_epi" -> {
+                        if (age == null || scrUmol == null || age <= 0 || scrUmol <= 0) return null
+                        val scrMg = scrUmol / 88.4
+                        val kappa = if (isFemale) 0.7 else 0.9
+                        val alpha = if (isFemale) -0.241 else -0.302
+                        val ckd = 142.0 * min(scrMg / kappa, 1.0).pow(alpha) *
+                            max(scrMg / kappa, 1.0).pow(-1.200) *
+                            0.9938.pow(age) * (if (isFemale) 1.012 else 1.0)
+                        val mdrd = 175.0 * scrMg.pow(-1.154) * age.pow(-0.203) * (if (isFemale) 0.742 else 1.0)
+                        val w = d("weight_kg"); val h = d("height_cm")
+                        val deidx = if (w != null && h != null && w > 0 && h > 0) {
+                            val bsa = sqrt(h * w / 3600.0)
+                            "\nППТ (Мостеллер): ${fmt(bsa, 2)} м² • Деиндексированная рСКФ: ${fmt(ckd * bsa / 1.73, 1)} мл/мин"
+                        } else ""
+                        val markers = b("has_kidney_damage_markers")
+                        val stage = when {
+                            ckd >= 90 -> if (markers) "ХБП С1 (≥ 90)" else "Норма (≥ 90; без маркеров — не ХБП)"
+                            ckd >= 60 -> if (markers) "ХБП С2 (60–89)" else "Незначительное снижение (60–89)"
+                            ckd >= 45 -> "ХБП С3а (45–59)"
+                            ckd >= 30 -> "ХБП С3б (30–44)"
+                            ckd >= 15 -> "ХБП С4 (15–29)"
+                            else -> "ХБП С5 (< 15)"
+                        }
+                        MedicalCalcOutput(
+                            primaryValue = fmt(ckd, 1),
+                            unit = "мл/мин/1,73 м²",
+                            details = "CKD-EPI 2021 • SCr = ${fmt(scrMg, 2)} мг/дл\nMDRD (справочно): ${fmt(mdrd, 1)} мл/мин/1,73 м²$deidx",
+                            interpretation = stage,
+                            isWarning = ckd < 45
+                        )
+                    }
+                    "aki_jelliffe" -> {
+                        if (age == null || scrUmol == null || age <= 0 || scrUmol <= 0) return null
+                        val scrMg = scrUmol / 88.4
+                        var ccr = ((98.0 - 0.8 * (age - 20.0)) * (if (isFemale) 0.9 else 1.0)) / scrMg
+                        val w = d("weight_kg"); val h = d("height_cm")
+                        val extra = if (w != null && h != null && w > 0 && h > 0) {
+                            val bsa = sqrt(h * w / 3600.0)
+                            "\nС учётом ППТ ${fmt(bsa, 2)} м²: ${fmt(ccr * bsa / 1.73, 1)} мл/мин"
+                        } else ""
+                        if (ccr < 0) ccr = 0.0
+                        MedicalCalcOutput(
+                            primaryValue = fmt(ccr, 1),
+                            unit = "мл/мин/1,73 м²",
+                            details = "Jelliffe (1973) для нестационарного SCr (ОПП)$extra",
+                            interpretation = if (ccr < 30) "Выраженное снижение СКФ — требуется коррекция доз ЛС" else if (ccr < 60) "Умеренное снижение СКФ" else "Сохранена (≥ 60 мл/мин/1,73 м²)",
+                            isWarning = ccr < 30
+                        )
+                    }
+                    else -> {
+                        val uc = req("urine_creatinine") ?: return null
+                        val sc = req("serum_creatinine") ?: return null
+                        val vol = req("urine_volume_ml") ?: return null
+                        val mins = d("collection_minutes", 1440.0) ?: 1440.0
+                        if (sc <= 0 || mins <= 0) return null
+                        val uRatio = uc / sc
+                        val minuteDiuresis = vol / mins
+                        val ccr = uRatio * minuteDiuresis
+                        MedicalCalcOutput(
+                            primaryValue = fmt(ccr, 1),
+                            unit = "мл/мин",
+                            details = "Минутный диурез: ${fmt(minuteDiuresis, 2)} мл/мин • U/P = ${fmt(uRatio, 1)}",
+                            interpretation = when {
+                                ccr < 15 -> "Терминальное снижение (< 15 мл/мин)"
+                                ccr < 30 -> "Выраженное снижение (15–29 мл/мин)"
+                                ccr < 60 -> "Умеренное снижение (30–59 мл/мин)"
+                                else -> "Норма / незначительное снижение (≥ 60 мл/мин)"
+                            },
+                            isWarning = ccr < 30
+                        )
+                    }
+                }
+            }
+
+            "fluid_balance_and_losses" -> {
+                val tab = s("tab_mode", "icu_balance_and_losses")
+                val w = req("weight_kg") ?: return null
+                if (w <= 0) return null
+                val isFemale = s("sex", "male") == "female"
+                fun basePhys(): Double = when (s("base_profile", "icu_adult")) {
+                    "icu_restrictive" -> 20.0 * w
+                    "post40_100_adult" -> 35.0 * w
+                    "post40_100_child" -> when (s("age_band", "y2_5")) {
+                        "m1_y1" -> 120.0 * w
+                        "y1_2" -> 100.0 * w
+                        "y2_5" -> 80.0 * w
+                        "y5_10" -> 60.0 * w
+                        else -> 50.0 * w
+                    }
+                    "peds_holliday_segar" -> when {
+                        w <= 10 -> w * 100.0
+                        w <= 20 -> 1000.0 + (w - 10.0) * 50.0
+                        else -> 1500.0 + (w - 20.0) * 20.0
+                    }
+                    else -> 25.0 * w
+                }
+                when (tab) {
+                    "icu_balance_and_losses", "phys_req_only" -> {
+                        val base = basePhys()
+                        val t = d("temp_c", 36.6) ?: 36.6
+                        val isPost = s("base_profile").startsWith("post40")
+                        val feverAdd = if (isPost) max(0.0, t - 37.0) * 10.0 * w else max(0.0, t - 37.5) * 3.0 * w
+                        val ivlAdd = if (b("unhumidified_ivl")) 900.0 else 0.0
+                        val rr = d("rr_min", 16.0) ?: 16.0
+                        val rrAdd = max(0.0, rr - 20.0) * 50.0
+                        val sweatAdd = when (s("sweating_level", "none")) {
+                            "moderate" -> 500.0; "marked" -> 1000.0; "profuse" -> 2000.0; else -> 0.0
+                        }
+                        if (tab == "phys_req_only") {
+                            val total = base + feverAdd
+                            return MedicalCalcOutput(
+                                primaryValue = fmtInt(total),
+                                unit = "мл/сут",
+                                details = "База: ${fmtInt(base)} мл • Лихорадка: +${fmtInt(feverAdd)} мл",
+                                interpretation = "Суточная физиологическая потребность в жидкости"
+                            )
+                        }
+                        val diuresis = d("diuresis_ml", 0.0) ?: 0.0
+                        val path = (d("gastric_loss_ml", 0.0) ?: 0.0) +
+                            (d("small_bowel_loss_ml", 0.0) ?: 0.0) +
+                            (d("diarrhea_loss_ml", 0.0) ?: 0.0) +
+                            (d("bile_loss_ml", 0.0) ?: 0.0) +
+                            (d("pancreatic_loss_ml", 0.0) ?: 0.0) +
+                            (d("polyuria_excess_ml", 0.0) ?: 0.0) +
+                            (d("other_losses_ml", 0.0) ?: 0.0)
+                        val thirdSpace = when (s("third_space_level", "none")) {
+                            "ileus_1_2" -> 1000.0; "ileus_3_peritonitis" -> 2000.0; else -> 0.0
+                        }
+                        val insensible = base * 0.35 + feverAdd + ivlAdd + rrAdd + sweatAdd
+                        val totalOut = diuresis + path + thirdSpace + insensible
+                        val endo = d("endogenous_water_ml", 300.0) ?: 300.0
+                        val hidden = d("hidden_volume_ml", 0.0) ?: 0.0
+                        val needIntake = max(0.0, totalOut - endo - hidden)
+                        val actual = d("actual_intake_ml")
+                        val balLine = if (actual != null) "\nФактический гидробаланс: ${if (actual + endo + hidden - totalOut >= 0) "+" else ""}${fmtInt(actual + endo + hidden - totalOut)} мл/сут" else ""
+                        MedicalCalcOutput(
+                            primaryValue = fmtInt(needIntake),
+                            unit = "мл/сут",
+                            details = "Физиол. база: ${fmtInt(base)} мл • Неощут.+лихорадка: ${fmtInt(insensible)} мл\nДиурез: ${fmtInt(diuresis)} • Пат. потери+3-е простр.: ${fmtInt(path + thirdSpace)} мл$balLine",
+                            interpretation = "Расчётная потребность во введении (за вычетом эндогенной воды ${fmtInt(endo)} мл)"
+                        )
+                    }
+                    "water_deficit_randall" -> {
+                        val ht = req("ht") ?: return null
+                        if (ht <= 0) return null
+                        val htNorm = if (isFemale) 40.0 else 45.0
+                        val def = 0.2 * w * (1.0 - htNorm / ht) * 1000.0
+                        MedicalCalcOutput(
+                            primaryValue = fmtInt(def),
+                            unit = "мл",
+                            details = "Ht нормы: ${fmtInt(htNorm)}% • Ht факт.: ${fmt(ht, 1)}%",
+                            interpretation = if (def > 0) "Дефицит жидкости (гемоконцентрация)" else "Дефицита по Ht нет",
+                            isWarning = def > 2000
+                        )
+                    }
+                    "water_deficit_sodium" -> {
+                        val na = req("na_plasma") ?: return null
+                        val coeff = if (isFemale) 0.5 else 0.6
+                        val tbw = w * coeff
+                        val defL = tbw * (na / 140.0 - 1.0)
+                        MedicalCalcOutput(
+                            primaryValue = fmtInt(defL * 1000.0),
+                            unit = "мл",
+                            details = "TBW: ${fmt(tbw, 1)} л (коэф. ${fmt(coeff, 1)}) • Целевой Na⁺: 140 ммоль/л",
+                            interpretation = if (defL > 0) "Дефицит свободной воды (корректировать медленно: ≤ 8–10 ммоль/л/сут)" else "Дефицита свободной воды нет",
+                            isWarning = na >= 155
+                        )
+                    }
+                    "dehydration_percent" -> {
+                        val pct = req("dehydration_pct") ?: return null
+                        val defMl = w * pct * 10.0
+                        MedicalCalcOutput(
+                            primaryValue = fmtInt(defMl),
+                            unit = "мл",
+                            details = "Масса: ${fmt(w, 1)} кг • Степень дегидратации: ${fmt(pct, 1)}%",
+                            interpretation = "Объём дефицита для возмещения (плюс физиол. потребность)",
+                            isWarning = pct >= 6
+                        )
+                    }
+                    else -> {
+                        val actual = req("actual_intake_ml") ?: return null
+                        val diuresis = d("diuresis_ml", 0.0) ?: 0.0
+                        val bal = actual - diuresis
+                        MedicalCalcOutput(
+                            primaryValue = (if (bal > 0) "+" else "") + fmtInt(bal),
+                            unit = "мл/сут",
+                            details = "Введено (V1): ${fmtInt(actual)} мл • Выведено (V2): ${fmtInt(diuresis)} мл",
+                            interpretation = when {
+                                bal > 1000 -> "Положительный баланс (риск гипергидратации)"
+                                bal < -1000 -> "Отрицательный баланс"
+                                else -> "Сбалансированно"
+                            },
+                            isWarning = bal > 1500
+                        )
+                    }
+                }
+            }
+
+            "acid_base_suite" -> {
+                val tab = s("tab_mode", "abg_interpret")
+                when (tab) {
+                    "abg_interpret" -> {
+                        val ph = req("ph") ?: return null
+                        val paco2 = req("paco2_mmhg") ?: return null
+                        val hco3 = req("hco3_mmol") ?: return null
+                        if (paco2 <= 0 || hco3 <= 0) return null
+                        val phCalc = 6.10 + log10(hco3 / (0.03 * paco2))
+                        val consistent = abs(ph - phCalc) <= 0.08
+                        val hPlus = 24.0 * paco2 / hco3
+                        val primary = when {
+                            ph < 7.35 && hco3 < 22 -> "Метаболический ацидоз"
+                            ph < 7.35 && paco2 > 45 -> "Респираторный ацидоз"
+                            ph > 7.45 && hco3 > 26 -> "Метаболический алкалоз"
+                            ph > 7.45 && paco2 < 35 -> "Респираторный алкалоз"
+                            else -> "Норма / компенсированное расстройство"
+                        }
+                        val comp = when {
+                            ph < 7.35 && hco3 < 22 -> {
+                                val exp = 1.5 * hco3 + 8.0
+                                "Ожидаемое PaCO₂ (Винтер): ${fmt(exp - 2, 1)}–${fmt(exp + 2, 1)} мм рт. ст."
+                            }
+                            ph > 7.45 && hco3 > 26 -> {
+                                val exp = 0.7 * (hco3 - 24.0) + 40.0
+                                "Ожидаемое PaCO₂: ${fmt(exp - 5, 1)}–${fmt(exp + 5, 1)} мм рт. ст."
+                            }
+                            else -> "Согласованность Хендерсона–Хассельбаха: ${if (consistent) "ДА" else "НЕТ (перепроверьте анализ)"}"
+                        }
+                        val na = d("na"); val cl = d("cl"); val alb = d("albumin_g_l", 40.0) ?: 40.0
+                        val agText = if (na != null && cl != null) {
+                            val ag = na - (cl + hco3)
+                            val agCorr = ag + 0.25 * (40.0 - alb)
+                            "\nАП: ${fmt(ag, 1)} • АП скорр.: ${fmt(agCorr, 1)} ммоль/л"
+                        } else ""
+                        val pao2 = d("pao2_mmhg"); val fio2 = d("fio2_frac", 0.21) ?: 0.21
+                        val pfText = if (pao2 != null && fio2 > 0) "\nPaO₂/FiO₂: ${fmtInt(pao2 / fio2)} мм рт. ст." else ""
+                        MedicalCalcOutput(
+                            primaryValue = fmt(ph, 2),
+                            unit = "pH (расч. ${fmt(phCalc, 2)})",
+                            details = "[H⁺] = ${fmt(hPlus, 1)} нмоль/л • $comp$agText$pfText",
+                            interpretation = primary,
+                            isWarning = ph < 7.25 || ph > 7.55 || !consistent
+                        )
+                    }
+                    "anion_gap" -> {
+                        val na = req("na") ?: return null
+                        val cl = req("cl") ?: return null
+                        val hco3 = req("hco3_mmol") ?: return null
+                        val alb = d("albumin_g_l", 40.0) ?: 40.0
+                        val ag = na - (cl + hco3)
+                        val agCorr = ag + 0.25 * (40.0 - alb)
+                        MedicalCalcOutput(
+                            primaryValue = fmt(agCorr, 1),
+                            unit = "ммоль/л",
+                            details = "АП (без поправки): ${fmt(ag, 1)} ммоль/л • Альбумин: ${fmt(alb, 0)} г/л",
+                            interpretation = when {
+                                agCorr > 12 -> "Повышенный АП (лактат, кетоны, уремия, токсины)"
+                                agCorr < 3 -> "Сниженный АП (гипоальбуминемия, парапротеинемия)"
+                                else -> "Нормальный АП (8–12 ммоль/л)"
+                            },
+                            isWarning = agCorr > 16
+                        )
+                    }
+                    else -> {
+                        val w = req("weight_kg") ?: return null
+                        val agent = s("correction_agent", "nahco3_acidosis")
+                        when (agent) {
+                            "nahco3_acidosis" -> {
+                                val be = req("be_abs") ?: return null
+                                val mmol = 0.3 * w * be
+                                val ml4 = mmol * 2.1
+                                val ml84 = mmol
+                                MedicalCalcOutput(
+                                    primaryValue = fmtInt(mmol),
+                                    unit = "ммоль NaHCO₃",
+                                    details = "4% р-р: ${fmtInt(ml4)} мл • 8,4% р-р: ${fmtInt(ml84)} мл (ориентир 50% за 1–2 ч под контролем КЩС)",
+                                    interpretation = "Формула: 0,3 × масса × |BE|"
+                                )
+                            }
+                            "nacl_hypochloremia" -> {
+                                val cl = req("cl") ?: return null
+                                val def = max(0.0, 100.0 - cl) * 0.2 * w
+                                MedicalCalcOutput(
+                                    primaryValue = fmtInt(def),
+                                    unit = "ммоль Cl⁻",
+                                    details = "Эквивалентно ~${fmtInt(def / 0.154)} мл NaCl 0,9%",
+                                    interpretation = "Целевой Cl⁻ 100 ммоль/л (формула: 0,2 × вес × (100 − Cl))"
+                                )
+                            }
+                            else -> {
+                                val be = req("be_excess") ?: return null
+                                val hcl = 0.2 * w * be
+                                MedicalCalcOutput(
+                                    primaryValue = fmt(hcl, 1),
+                                    unit = "ммоль HCl",
+                                    details = "0,1 М HCl: ${fmtInt(hcl * 10.0)} мл (только в ЦВК, медленно!)",
+                                    interpretation = "Тяжёлый метаболический алкалоз (после коррекции K⁺ и Cl⁻)",
+                                    isWarning = true
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            "body_weight_and_anthropometry" -> {
+                val h = req("height_cm") ?: return null
+                val w = req("weight_kg") ?: return null
+                if (h <= 0 || w <= 0) return null
+                val isFemale = s("sex", "male") == "female"
+                val hm = h / 100.0
+                val bmi = w / (hm * hm)
+                val bsa = sqrt(h * w / 3600.0)
+                val pbw = (if (isFemale) 45.5 else 50.0) + 0.9055 * (h - 152.4)
+                val adjF = d("adj_factor", 0.4) ?: 0.4
+                val adjBw = pbw + adjF * (w - pbw)
+                val lorentz = h - 100.0 - (h - 150.0) / (if (isFemale) 2.5 else 4.0)
+                val vt6 = pbw * 6.0; val vt8 = pbw * 8.0
+                val cat = when {
+                    bmi < 18.5 -> "Дефицит массы тела"
+                    bmi < 25 -> "Нормальная масса тела"
+                    bmi < 30 -> "Избыточная масса тела"
+                    bmi < 35 -> "Ожирение I ст."
+                    bmi < 40 -> "Ожирение II ст."
+                    else -> "Ожирение III ст."
+                }
+                MedicalCalcOutput(
+                    primaryValue = fmt(bmi, 1),
+                    unit = "кг/м² (ИМТ)",
+                    details = "ППТ (Мостеллер): ${fmt(bsa, 2)} м²\nIBW / PBW (Devine/ARDSNet): ${fmt(pbw, 1)} кг\nAdjBW (${fmt(adjF, 2)}): ${fmt(adjBw, 1)} кг • Лоренц: ${fmt(lorentz, 1)} кг\nБезопасный ДО (6–8 мл/кг PBW): ${fmtInt(vt6)}–${fmtInt(vt8)} мл",
+                    interpretation = cat,
+                    isWarning = bmi >= 30 || bmi < 18.5
+                )
+            }
+
+            "ufh_dosing_and_titration" -> {
+                val w = req("weight_kg") ?: return null
+                if (w <= 0) return null
+                val syrIu = d("syringe_ufh_iu", 25000.0) ?: 25000.0
+                val syrVol = d("syringe_vol_ml", 50.0) ?: 50.0
+                val conc = if (syrVol > 0) syrIu / syrVol else 500.0
+                val mode = s("pathology_mode", "vte_post43")
+                val (bolus, startRate) = when (mode) {
+                    "vte_post43" -> min(5000.0, 80.0 * w) to (18.0 * w)
+                    "vte_post_tlt_post43" -> 0.0 to (18.0 * w)
+                    "acs_cardio" -> min(4000.0, 60.0 * w) to min(1000.0, 12.0 * w)
+                    "vte_hematology_sec" -> min(5000.0, 80.0 * w) to min(1250.0, 18.0 * w)
+                    "dic_hypercoag" -> 0.0 to (10.0 * w)
+                    "pediatric_thrombosis" -> (75.0 * w) to (if ((d("age_years", 5.0) ?: 5.0) < 1.0) 28.0 * w else 20.0 * w)
+                    else -> min(5000.0, 80.0 * w) to (18.0 * w)
+                }
+                val startMlH = startRate / conc
+                val apttMode = s("aptt_input_mode", "none_start_only")
+                var ratio: Double? = null
+                if (apttMode == "patient_and_control") {
+                    val p = d("aptt_patient_sec"); val c = d("aptt_control_sec", 32.0) ?: 32.0
+                    if (p != null && c > 0) ratio = p / c
+                } else if (apttMode == "ratio_direct") {
+                    ratio = d("aptt_ratio_direct")
+                } else if (apttMode == "seconds_direct") {
+                    val p = d("aptt_patient_sec")
+                    if (p != null) ratio = p / 32.0
+                }
+                val titr = if (ratio != null) {
+                    when {
+                        ratio < 1.2 -> "АЧТВ отн. ${fmt(ratio, 2)} (< 1,2): болюс 80 ЕД/кг, скорость +4 ЕД/кг/ч"
+                        ratio < 1.5 -> "АЧТВ отн. ${fmt(ratio, 2)} (1,2–1,49): болюс 40 ЕД/кг, скорость +2 ЕД/кг/ч"
+                        ratio <= 2.3 -> "АЧТВ отн. ${fmt(ratio, 2)} (1,5–2,3): ЦЕЛЕВОЙ ДИАПАЗОН — без изменений"
+                        ratio <= 3.0 -> "АЧТВ отн. ${fmt(ratio, 2)} (2,31–3,0): скорость −2 ЕД/кг/ч"
+                        else -> "АЧТВ отн. ${fmt(ratio, 2)} (> 3,0): СТОП на 1 ч, затем −3 ЕД/кг/ч"
+                    }
+                } else "Контроль АЧТВ через 6 ч после старта инфузии"
+                MedicalCalcOutput(
+                    primaryValue = "${fmtInt(startRate)} ЕД/ч",
+                    unit = "(${fmt(startMlH, 1)} мл/ч)",
+                    details = "Конц.: ${fmtInt(conc)} ЕД/мл • Болюс: ${fmtInt(bolus)} ЕД (${fmt(bolus / conc, 1)} мл)\n$titr",
+                    interpretation = if (ratio != null && ratio > 3.0) "Выраженная гипокоагуляция — риск кровотечения!" else "Стартовый режим НФГ",
+                    isWarning = ratio != null && (ratio > 3.0 || ratio < 1.2)
+                )
+            }
+
+            "burn_management_suite" -> {
+                val tab = s("tab_mode", "shock_and_prognosis")
+                val w = d("weight_kg", 75.0) ?: 75.0
+                val age = d("age_years", 35.0) ?: 35.0
+                val tbsa = when (s("area_input_mode", "direct")) {
+                    "palm_rule" -> (d("palm_sup", 0.0) ?: 0.0) + (d("palm_deep", 0.0) ?: 0.0)
+                    "wallace_9" -> (d("w_head_pct", 0.0) ?: 0.0) + (d("w_ant_trunk_pct", 0.0) ?: 0.0) +
+                        (d("w_post_trunk_pct", 0.0) ?: 0.0) + (d("w_arm_r_pct", 0.0) ?: 0.0) +
+                        (d("w_arm_l_pct", 0.0) ?: 0.0) + (d("w_leg_r_pct", 0.0) ?: 0.0) +
+                        (d("w_leg_l_pct", 0.0) ?: 0.0) + (d("w_perineum_pct", 0.0) ?: 0.0)
+                    else -> d("direct_tbsa_pct", 20.0) ?: 20.0
+                }
+                val deep = d("deep_burn_pct", 0.0) ?: 0.0
+                val sup = if (tab == "post_shock") (d("superficial_post_shock_pct", 0.0) ?: 0.0) else max(0.0, tbsa - deep)
+                val inh = s("inhalation_severity", "0").toDoubleOrNull() ?: 0.0
+                val eff = min(tbsa, 50.0)
+                if (tab == "post_shock") {
+                    val vol = 2000.0 + (sup + 3.0 * deep) * 100.0
+                    return MedicalCalcOutput(
+                        primaryValue = fmtInt(vol),
+                        unit = "мл/сут",
+                        details = "Поверхностные: ${fmt(sup, 1)}% • Глубокие: ${fmt(deep, 1)}%",
+                        interpretation = "Ориентировочная суточная потребность в периоде токсемии"
+                    )
+                }
+                val factor = if (inh > 0 || b("electro_burn")) 1.15 else 1.0
+                val ageDiv = if (age > 50) 1.75 else 1.0
+                val parkland = 4.0 * w * eff * factor / ageDiv
+                val frank = sup + 3.0 * deep + inh
+                val baux = age + tbsa + (if (inh > 0) 17.0 else 0.0)
+                val prog = when {
+                    frank < 30 -> "Благоприятный"
+                    frank <= 60 -> "Относительно благоприятный"
+                    frank <= 90 -> "Сомнительный"
+                    else -> "Неблагоприятный"
+                }
+                MedicalCalcOutput(
+                    primaryValue = fmtInt(parkland),
+                    unit = "мл / 24 ч",
+                    details = "TBSA: ${fmt(tbsa, 1)}% (eff ${fmt(eff, 1)}%) • 50% за 8 ч: ${fmtInt(parkland / 2)} мл • 50% за 16 ч: ${fmtInt(parkland / 2)} мл\nИндекс Франка: ${fmt(frank, 1)} ($prog) • rBaux: ${fmt(baux, 0)}",
+                    interpretation = "Ожоговый шок (Паркланд, кристаллоиды)",
+                    isWarning = frank > 60 || tbsa >= 20
+                )
+            }
+
+            "burn_energy_needs" -> {
+                val tab = s("tab_mode", "adult_toronto_hb")
+                val w = req("weight_kg") ?: return null
+                val h = req("height_cm") ?: return null
+                val age = req("age_years") ?: return null
+                val isMale = s("sex", "male") == "male"
+                if (tab == "adult_toronto_hb") {
+                    val bmr = if (isMale) 66.5 + 13.75 * w + 5.0 * h - 6.76 * age else 655.1 + 9.56 * w + 1.85 * h - 4.68 * age
+                    val burn = d("burn_pct", 20.0) ?: 20.0
+                    val calIn = d("calories_intake", bmr) ?: bmr
+                    val t = d("temp_c", 37.0) ?: 37.0
+                    val days = d("days_post_burn", 1.0) ?: 1.0
+                    val toronto = -4343.0 + 10.5 * burn + 0.23 * calIn + 0.84 * bmr + 114.0 * t - 4.5 * days
+                    MedicalCalcOutput(
+                        primaryValue = fmtInt(max(bmr, toronto)),
+                        unit = "ккал/сут",
+                        details = "Торонто: ${fmtInt(toronto)} ккал/сут • Харрис–Бенедикт (ОО): ${fmtInt(bmr)} ккал/сут",
+                        interpretation = "Расчётная энергетическая потребность (взрослые)"
+                    )
+                } else {
+                    val hm = h / 100.0
+                    val bmr = when {
+                        age < 3 -> if (isMale) 0.167 * w + 1517.4 * hm - 617.6 else 16.252 * w + 1023.2 * hm - 413.5
+                        age < 10 -> if (isMale) 19.59 * w + 130.3 * hm + 414.9 else 16.969 * w + 161.8 * hm + 371.2
+                        else -> if (isMale) 16.25 * w + 137.2 * hm + 515.5 else 8.365 * w + 465.0 * hm + 200.0
+                    }
+                    val sf = d("stress_factor", 1.3) ?: 1.3
+                    MedicalCalcOutput(
+                        primaryValue = fmtInt(bmr * sf),
+                        unit = "ккал/сут",
+                        details = "Шофилд (ОО): ${fmtInt(bmr)} ккал/сут • Стресс-фактор: ${fmt(sf, 2)}",
+                        interpretation = "Педиатрическая энергопотребность"
+                    )
+                }
+            }
+
+            "abi_ankle_brachial_index" -> {
+                val ankle = req("ankle_sbp") ?: return null
+                val br = req("brachial_sbp") ?: return null
+                if (br <= 0) return null
+                val abi = ankle / br
+                val interp = when {
+                    abi > 1.4 -> "Некомпрессируемые артерии (кальциноз / медиасклероз)"
+                    abi >= 0.91 -> "Норма (0,91–1,40)"
+                    abi >= 0.7 -> "Лёгкое поражение артерий (ЗПА)"
+                    abi >= 0.4 -> "Умеренное поражение артерий"
+                    else -> "Критическая ишемия конечности (< 0,40)"
+                }
+                MedicalCalcOutput(fmt(abi, 2), "ЛПИ", "САД лодыжка / САД плечо = ${fmtInt(ankle)} / ${fmtInt(br)}", interp, abi < 0.7 || abi > 1.4)
+            }
+
+            "liver_steatosis_fibrosis_panel" -> {
+                val tab = s("tab_mode", "fibrosis")
+                val ast = req("ast") ?: return null
+                val alt = req("alt") ?: return null
+                if (alt <= 0) return null
+                when (tab) {
+                    "fibrosis" -> {
+                        val age = req("age_years") ?: return null
+                        val plt = req("platelets") ?: return null
+                        if (plt <= 0) return null
+                        val fib4 = (age * ast) / (plt * sqrt(alt))
+                        val bmi = d("bmi"); val alb = d("albumin_g_dl"); val dm = if (b("dm_or_ifg")) 1.0 else 0.0
+                        val nfsText = if (bmi != null && alb != null) {
+                            val nfs = -1.675 + 0.037 * age + 0.094 * bmi + 1.13 * dm + 0.99 * (ast / alt) - 0.013 * plt - 0.66 * alb
+                            "\nNFS: ${fmt(nfs, 2)}"
+                        } else ""
+                        MedicalCalcOutput(
+                            primaryValue = fmt(fib4, 2),
+                            unit = "FIB-4",
+                            details = "Возраст × АсАТ / (Tr × √АлАТ)$nfsText",
+                            interpretation = when {
+                                fib4 < 1.3 -> "Низкий риск выраженного фиброза (< 1,30)"
+                                fib4 <= 2.67 -> "Неопределённый риск — требуется эластография"
+                                else -> "Высокий риск фиброза F3–F4 (> 2,67)"
+                            },
+                            isWarning = fib4 > 2.67
+                        )
+                    }
+                    "steatosis" -> {
+                        val bmi = req("bmi") ?: return null
+                        val isFem = s("sex", "male") == "female"
+                        val hsi = 8.0 * (alt / ast) + bmi + (if (b("dm_or_ifg")) 2.0 else 0.0) + (if (isFem) 2.0 else 0.0)
+                        val tg = d("tg_mg_dl"); val ggt = d("ggt"); val waist = d("waist_cm")
+                        val fliText = if (tg != null && ggt != null && waist != null && tg > 0 && ggt > 0) {
+                            val y = 0.953 * ln(tg) + 0.139 * bmi + 0.718 * ln(ggt) + 0.053 * waist - 15.745
+                            "\nFLI: ${fmt(exp(y) / (1.0 + exp(y)) * 100.0, 1)}"
+                        } else ""
+                        MedicalCalcOutput(fmt(hsi, 1), "HSI", "8 × (АлАТ/АсАТ) + ИМТ + СД + пол$fliText", if (hsi > 36) "Высокая вероятность стеатоза (> 36)" else if (hsi < 30) "Стеатоз маловероятен (< 30)" else "Серая зона (30–36)", hsi > 36)
+                    }
+                    else -> {
+                        val ratio = ast / alt
+                        val mcv = d("mcv", 90.0) ?: 90.0
+                        val bmi = d("bmi", 25.0) ?: 25.0
+                        val isFem = s("sex", "male") == "female"
+                        val ani = -58.5 + 0.637 * mcv + 3.91 * ratio - 0.406 * bmi + (if (!isFem) 6.35 else 0.0)
+                        MedicalCalcOutput(fmt(ani, 1), "ANI", "АсАТ/АлАТ = ${fmt(ratio, 2)} • MCV = ${fmt(mcv, 0)} фл", if (ani > 0) "Вероятнее алкогольная болезнь печени (АБП)" else "Вероятнее НАЖБП / МАЖБП")
+                    }
+                }
+            }
+
+            "dic_and_sic_suite" -> {
+                val tab = s("tab_mode", "stage1_sic")
+                val plt = req("platelets") ?: return null
+                if (tab == "stage1_sic") {
+                    val inr = req("inr") ?: return null
+                    val sofa = d("sofa_total", 0.0) ?: 0.0
+                    val pPts = when { plt < 100 -> 2; plt < 150 -> 1; else -> 0 }
+                    val iPts = when { inr > 1.4 -> 2; inr > 1.2 -> 1; else -> 0 }
+                    val sPts = when { sofa >= 2 -> 2; sofa >= 1 -> 1; else -> 0 }
+                    val tot = pPts + iPts + sPts
+                    MedicalCalcOutput("$tot", "баллов (SIC)", "Tr: +$pPts • МНО: +$iPts • SOFA: +$sPts", if (tot >= 4) "Критерии сепсис-индуцированной коагулопатии (SIC ≥ 4)!" else "SIC не подтверждён (< 4)", tot >= 4)
+                } else {
+                    val pPts = when { plt < 50 -> 2; plt <= 100 -> 1; else -> 0 }
+                    val fm = i("fibrin_marker_level", 0)
+                    val ptDiff = if (s("pt_input_mode") == "patient_and_control") {
+                        (d("pt_patient_sec", 14.0) ?: 14.0) - (d("pt_control_sec", 14.0) ?: 14.0)
+                    } else (d("pt_prolongation_sec", 0.0) ?: 0.0)
+                    val ptPts = when { ptDiff > 6 -> 2; ptDiff >= 3 -> 1; else -> 0 }
+                    val fib = d("fibrinogen", 2.5) ?: 2.5
+                    val fPts = if (fib < 1.0) 1 else 0
+                    val tot = pPts + fm + ptPts + fPts
+                    MedicalCalcOutput("$tot", "баллов (ISTH)", "Tr: +$pPts • Фибрин: +$fm • ΔПТВ: +$ptPts • Фибриноген: +$fPts", if (tot >= 5) "Явный ДВС-синдром (Overt DIC ≥ 5)!" else "Нет явного ДВС (< 5)", tot >= 5)
+                }
+            }
+
+            "infusomat_calculator" -> {
+                val w = d("weight_kg", 70.0) ?: 70.0
+                val finalVol = req("final_volume_ml") ?: return null
+                if (finalVol <= 0) return null
+                val mgTotal = if (s("prep_mode", "from_amount") == "from_percent") {
+                    (req("stock_conc_pct") ?: return null) * 10.0 * (req("ampoule_volume_ml") ?: return null)
+                } else (req("drug_amount") ?: return null)
+                val concMgMl = mgTotal / finalVol
+                val unit = s("dose_unit", "mcg_kg_min")
+                val dir = s("direction", "dose_to_rate")
+                if (dir == "dose_to_rate") {
+                    val dose = req("dose_value") ?: return null
+                    val rate = when (unit) {
+                        "mcg_kg_min" -> (dose * w * 60.0) / (concMgMl * 1000.0)
+                        "mcg_kg_h" -> (dose * w) / (concMgMl * 1000.0)
+                        "mg_kg_h" -> (dose * w) / concMgMl
+                        "mcg_min" -> (dose * 60.0) / (concMgMl * 1000.0)
+                        "mg_min" -> (dose * 60.0) / concMgMl
+                        "mg_h", "U_h" -> dose / concMgMl
+                        "U_kg_h" -> (dose * w) / concMgMl
+                        "U_min" -> (dose * 60.0) / concMgMl
+                        else -> dose / concMgMl
+                    }
+                    val gtt = d("drop_factor", 20.0) ?: 20.0
+                    MedicalCalcOutput(fmt(rate, 2), "мл/ч", "Конц.: ${fmt(concMgMl, 3)} мг/мл (или ЕД/мл) • ${fmt(rate * gtt / 60.0, 1)} кап/мин", "Скорость инфузомата")
+                } else {
+                    val rate = req("rate_ml_h_input") ?: return null
+                    val dose = when (unit) {
+                        "mcg_kg_min" -> (rate * concMgMl * 1000.0) / (w * 60.0)
+                        "mcg_kg_h" -> (rate * concMgMl * 1000.0) / w
+                        "mg_kg_h" -> (rate * concMgMl) / w
+                        "mcg_min" -> (rate * concMgMl * 1000.0) / 60.0
+                        "mg_min", "U_min" -> (rate * concMgMl) / 60.0
+                        "U_kg_h" -> (rate * concMgMl) / w
+                        else -> rate * concMgMl
+                    }
+                    MedicalCalcOutput(fmt(dose, 3), unit, "Конц.: ${fmt(concMgMl, 3)} мг/мл • Скорость: ${fmt(rate, 1)} мл/ч", "Текущая доза инфузии")
+                }
+            }
+
+            "cha2ds2_vasc" -> {
+                val agePts = when (s("age_band", "lt_65")) { "ge_75" -> 2; "age_65_74" -> 1; else -> 0 }
+                val va = (if (b("chf_lv_dysf")) 1 else 0) + (if (b("hypertension")) 1 else 0) + agePts +
+                    (if (b("diabetes")) 1 else 0) + (if (b("stroke_tia_te")) 2 else 0) + (if (b("vascular_disease")) 1 else 0)
+                val vasc = va + (if (b("is_female")) 1 else 0)
+                val interp = when {
+                    va >= 2 -> "Высокий риск инсульта — показаны антикоагулянты (ПОАК предпочтительны)"
+                    va == 1 -> "Умеренный риск — рассмотреть антикоагулянты (ОАК)"
+                    else -> "Низкий риск — антикоагулянты обычно не требуются"
+                }
+                MedicalCalcOutput("$vasc", "баллов", "CHA₂DS₂-VA (без пола): $va б.", interp, va >= 2)
+            }
+
+            "revised_geneva_pe" -> {
+                val hrO = when (s("hr_band", "lt_75")) { "ge_95" -> 5; "hr_75_94" -> 3; else -> 0 }
+                val hrS = when (s("hr_band", "lt_75")) { "ge_95" -> 2; "hr_75_94" -> 1; else -> 0 }
+                val orig = (if (b("prior_vte")) 3 else 0) + hrO + (if (b("surgery_or_fracture_1m")) 2 else 0) +
+                    (if (b("hemoptysis")) 2 else 0) + (if (b("active_cancer")) 2 else 0) + (if (b("unilateral_leg_pain")) 3 else 0) +
+                    (if (b("leg_palpation_pain_or_edema")) 4 else 0) + (if (b("age_gt_65")) 1 else 0)
+                val simp = (if (b("prior_vte")) 1 else 0) + hrS + (if (b("surgery_or_fracture_1m")) 1 else 0) +
+                    (if (b("hemoptysis")) 1 else 0) + (if (b("active_cancer")) 1 else 0) + (if (b("unilateral_leg_pain")) 1 else 0) +
+                    (if (b("leg_palpation_pain_or_edema")) 1 else 0) + (if (b("age_gt_65")) 1 else 0)
+                val p = when { orig >= 11 -> "Высокая вероятность ТЭЛА"; orig >= 4 -> "Промежуточная вероятность ТЭЛА"; else -> "Низкая вероятность ТЭЛА" }
+                MedicalCalcOutput("$orig", "б. (ориг.)", "Упрощённая Geneva: $simp б.", p, orig >= 11)
+            }
+
+            "pesi_spesi_pe" -> {
+                val age = req("age_years") ?: return null
+                val pesi = age.toInt() + (if (b("is_male")) 10 else 0) + (if (b("cancer")) 30 else 0) +
+                    (if (b("chf")) 10 else 0) + (if (b("chronic_lung")) 10 else 0) + (if (b("hr_ge_110")) 20 else 0) +
+                    (if (b("sbp_lt_100")) 30 else 0) + (if (b("rr_ge_30")) 20 else 0) + (if (b("temp_lt_36")) 20 else 0) +
+                    (if (b("altered_mental")) 60 else 0) + (if (b("spo2_lt_90")) 20 else 0)
+                val spesi = (if (age > 80) 1 else 0) + (if (b("cancer")) 1 else 0) + (if (b("chf") || b("chronic_lung")) 1 else 0) +
+                    (if (b("hr_ge_110")) 1 else 0) + (if (b("sbp_lt_100")) 1 else 0) + (if (b("spo2_lt_90")) 1 else 0)
+                val cls = when { pesi <= 65 -> "I (очень низкий)"; pesi <= 85 -> "II (низкий)"; pesi <= 105 -> "III (промежуточный)"; pesi <= 125 -> "IV (высокий)"; else -> "V (очень высокий)" }
+                MedicalCalcOutput("$pesi", "PESI (класс $cls)", "sPESI: $spesi б. (${if (spesi == 0) "низкий риск" else "повышенный риск"})", if (b("hemodynamic_instability")) "ВЫСОКИЙ риск ранней смерти (шок / гипотензия)!" else "Класс тяжести ТЭЛА", spesi > 0 || b("hemodynamic_instability"))
+            }
+
+            "padua_vte_score" -> {
+                val tot = (if (b("active_cancer")) 3 else 0) + (if (b("prior_vte")) 3 else 0) + (if (b("immobilization_3d")) 3 else 0) +
+                    (if (b("thrombophilia")) 3 else 0) + (if (b("trauma_or_surgery_1m")) 2 else 0) + (if (b("age_gt_70")) 2 else 0) +
+                    (if (b("hf_or_rf")) 1 else 0) + (if (b("ami_or_stroke")) 1 else 0) + (if (b("acute_infection_or_rheum")) 1 else 0) +
+                    (if (b("obesity_bmi_30")) 1 else 0) + (if (b("hrt_or_oc")) 1 else 0)
+                MedicalCalcOutput("$tot", "баллов", "Пост. МЗ РБ № 43 (возраст >70 = +2 б.)", if (tot >= 4) "Высокий риск ВТЭО (≥ 4) — показана профилактика" else "Низкий риск ВТЭО (< 4)", tot >= 4)
+            }
+
+            "improve_bleeding_score" -> {
+                val gfr = when (s("gfr_band", "ge_60")) { "lt_30" -> 2.5; "gfr_30_59" -> 1.0; else -> 0.0 }
+                val age = when (s("age_band", "le_40")) { "ge_85" -> 3.5; "age_41_84" -> 1.5; else -> 0.0 }
+                val tot = gfr + age + (if (b("is_male")) 1.0 else 0.0) + (if (b("active_cancer")) 2.0 else 0.0) +
+                    (if (b("rheum_disease")) 2.0 else 0.0) + (if (b("cvc")) 2.0 else 0.0) + (if (b("in_icu")) 2.5 else 0.0) +
+                    (if (b("inr_gt_1_5")) 2.5 else 0.0) + (if (b("platelets_lt_50")) 4.0 else 0.0) +
+                    (if (b("prior_bleed_3m")) 4.0 else 0.0) + (if (b("active_gi_ulcer")) 4.5 else 0.0)
+                MedicalCalcOutput(fmt(tot, 1), "баллов", "Порог высокого риска: ≥ 7,0 баллов", if (tot >= 7.0) "Высокий риск кровотечений — предпочтительна мех. профилактика" else "Низкий риск кровотечений", tot >= 7.0)
+            }
+
+            "khorana_vte_score" -> {
+                val site = when (s("cancer_site", "other")) { "very_high" -> 2; "high" -> 1; else -> 0 }
+                val plt = if ((d("platelets", 0.0) ?: 0.0) >= 350) 1 else 0
+                val hb = if ((d("hb_g_l", 120.0) ?: 120.0) < 100 || b("esa_used")) 1 else 0
+                val wbc = if ((d("wbc", 7.0) ?: 7.0) > 11) 1 else 0
+                val bmi = if ((d("bmi", 25.0) ?: 25.0) >= 35) 1 else 0
+                val tot = site + plt + hb + wbc + bmi
+                val interp = when { tot >= 3 -> "Высокий риск ВТЭО (≥ 3)"; tot >= 1 -> "Промежуточный риск ВТЭО (1–2)"; else -> "Низкий риск ВТЭО (0)" }
+                MedicalCalcOutput("$tot", "баллов", "Опухоль: +$site • Tr: +$plt • Hb/ЭПО: +$hb • WBC: +$wbc • ИМТ: +$bmi", interp, tot >= 2)
+            }
+
+            "four_ts_hit" -> {
+                val tot = i("thrombocytopenia") + i("timing") + i("thrombosis") + i("other_causes")
+                val interp = when { tot >= 6 -> "Высокая вероятность ГИТ II (6–8)"; tot >= 4 -> "Промежуточная вероятность ГИТ II (4–5)"; else -> "Низкая вероятность ГИТ II (0–3)" }
+                MedicalCalcOutput("$tot", "баллов", "Сумма 4 критериев (0–8)", interp, tot >= 4)
+            }
+
+            "sofa_score" -> {
+                val pf = d("pf_ratio", 450.0) ?: 450.0
+                val sup = b("resp_support")
+                val r = when { pf < 100 && sup -> 4; pf < 200 && sup -> 3; pf < 300 -> 2; pf < 400 -> 1; else -> 0 }
+                val plt = d("platelets", 200.0) ?: 200.0
+                val c = when { plt < 20 -> 4; plt < 50 -> 3; plt < 100 -> 2; plt < 150 -> 1; else -> 0 }
+                val bil = d("bilirubin_umol_l", 10.0) ?: 10.0
+                val l = when { bil >= 204 -> 4; bil >= 102 -> 3; bil >= 33 -> 2; bil >= 20 -> 1; else -> 0 }
+                val cv = i("cardio_grade")
+                val gcs = d("gcs", 15.0) ?: 15.0
+                val n = when { gcs < 6 -> 4; gcs <= 9 -> 3; gcs <= 12 -> 2; gcs <= 14 -> 1; else -> 0 }
+                val cr = d("creatinine_umol_l", 80.0) ?: 80.0
+                val uo = d("urine_output_ml_day", 1500.0) ?: 1500.0
+                val renCr = when { cr >= 440 -> 4; cr >= 300 -> 3; cr >= 171 -> 2; cr >= 110 -> 1; else -> 0 }
+                val renUo = when { uo < 200 -> 4; uo < 500 -> 3; else -> 0 }
+                val k = max(renCr, renUo)
+                val tot = r + c + l + cv + n + k
+                val base = d("baseline_sofa", 0.0)?.toInt() ?: 0
+                val delta = tot - base
+                MedicalCalcOutput("$tot", "баллов (ΔSOFA = $delta)", "Дых: $r • Коаг: $c • Печ: $l • Гем: $cv • ЦНС: $n • Поч: $k", if (delta >= 2) "Прирост ΔSOFA ≥ 2 — критерий органной дисфункции / сепсиса!" else "Органная дисфункция по Sepsis-3", delta >= 2)
+            }
+
+            "qsofa_score" -> {
+                val tot = (if (b("rr_ge_22")) 1 else 0) + (if (b("altered_mental_status")) 1 else 0) + (if (b("sbp_le_100")) 1 else 0)
+                MedicalCalcOutput("$tot", "баллов (из 3)", "ЧД≥22 • Сознание • САД≤100", if (tot >= 2) "Высокий риск сепсиса / неблагоприятного исхода (≥ 2)!" else "Низкий риск по qSOFA (< 2)", tot >= 2)
+            }
+
+            "news2_score" -> {
+                val rr = req("rr") ?: return null
+                val spo2 = req("spo2") ?: return null
+                val sbp = req("sbp") ?: return null
+                val hr = req("hr") ?: return null
+                val t = req("temp_c") ?: return null
+                val rrP = when { rr <= 8 || rr >= 25 -> 3; rr >= 21 -> 2; rr <= 11 -> 1; else -> 0 }
+                val spP = if (s("spo2_scale", "scale_1") == "scale_1") {
+                    when { spo2 <= 91 -> 3; spo2 <= 93 -> 2; spo2 <= 95 -> 1; else -> 0 }
+                } else {
+                    when { spo2 <= 83 || (b("on_oxygen") && spo2 >= 97) -> 3; spo2 <= 85 || (b("on_oxygen") && spo2 >= 95) -> 2; spo2 <= 87 || (b("on_oxygen") && spo2 >= 93) -> 1; else -> 0 }
+                }
+                val o2P = if (b("on_oxygen")) 2 else 0
+                val sbpP = when { sbp <= 90 || sbp >= 220 -> 3; sbp <= 100 -> 2; sbp <= 110 -> 1; else -> 0 }
+                val hrP = when { hr <= 40 || hr >= 131 -> 3; hr >= 111 -> 2; hr <= 50 || hr >= 91 -> 1; else -> 0 }
+                val cP = if (s("consciousness", "A") == "A") 0 else 3
+                val tP = when { t <= 35.0 -> 3; t >= 39.1 -> 2; t <= 36.0 || t >= 38.1 -> 1; else -> 0 }
+                val tot = rrP + spP + o2P + sbpP + hrP + cP + tP
+                val risk = when { tot >= 7 -> "ВЫСОКИЙ риск (экстренный вызов ОРИТ)"; tot >= 5 -> "СРЕДНИЙ риск (срочный осмотр)"; else -> "Низкий риск" }
+                MedicalCalcOutput("$tot", "баллов", "ЧД:$rrP SpO₂:$spP O₂:$o2P САД:$sbpP ЧСС:$hrP ACVPU:$cP t°:$tP", risk, tot >= 5)
+            }
+
+            "coma_scales_gcs_four" -> {
+                val tab = s("tab_mode", "gcs_adult")
+                if (tab == "four_adult") {
+                    val tot = i("four_eye", 4) + i("four_motor", 4) + i("four_brainstem", 4) + i("four_resp", 4)
+                    MedicalCalcOutput("$tot", "баллов (FOUR, 0–16)", "Глаза + Движения + Ствол + Дыхание", if (tot <= 8) "Тяжёлое угнетение сознания / кома" else "Умеренное/лёгкое угнетение или ясное", tot <= 8)
+                } else {
+                    val intub = tab == "gcs_adult" && b("verbal_intubated")
+                    val e = i("gcs_eye", 4); val m = i("gcs_motor", 6); val v = if (intub) 0 else i("gcs_verbal", 5)
+                    val tot = e + v + m
+                    val lbl = if (intub) "${tot}T" else "$tot"
+                    val interp = when { tot <= 8 -> "Кома (тяжёлая ЧМТ)"; tot <= 12 -> "Оглушение/сопор (умеренная)"; tot < 15 -> "Лёгкое оглушение"; else -> "Ясное сознание" }
+                    MedicalCalcOutput(lbl, "баллов (ШКГ)", "E$e + V${if (intub) "T" else "$v"} + M$m", interp, tot <= 8)
+                }
+            }
+
+            "rass_sedation_scale" -> {
+                val lvl = i("rass_level", 0)
+                val desc = when (lvl) {
+                    4 -> "Агрессивен, опасен для персонала"
+                    3 -> "Крайне возбуждён, вырывает трубки/катетеры"
+                    2 -> "Выраженная ажитация, частые нецеленаправленные движения"
+                    1 -> "Беспокоен, тревожен, но движения неагрессивные"
+                    0 -> "Бодрствует, спокоен"
+                    -1 -> "Сонлив, пробуждается на голос >10 с"
+                    -2 -> "Лёгкая седация, зрительный контакт <10 с"
+                    -3 -> "Умеренная седация, движение/открывание глаз на голос"
+                    -4 -> "Глубокая седация, реакция только на физическую стимуляцию"
+                    else -> "Не пробуждается"
+                }
+                MedicalCalcOutput(if (lvl > 0) "+$lvl" else "$lvl", "RASS", "Целевая поверхностная седация: −1 … +1", desc, lvl >= 3 || lvl <= -4)
+            }
+
+            "aki_staging_post_93" -> {
+                val base = req("scr_baseline") ?: return null
+                val cur = req("scr_current") ?: return null
+                if (base <= 0) return null
+                val ratio = cur / base
+                val diff = cur - base
+                val stCr = when {
+                    b("rrt_initiated") || ratio >= 3.0 || cur >= 353.6 -> 3
+                    ratio >= 2.0 -> 2
+                    ratio >= 1.5 || (b("rise_within_48h") && diff >= 26.5) -> 1
+                    else -> 0
+                }
+                val uo = d("urine_ml_kg_h"); val hrs = d("urine_hours")
+                val stUo = if (uo != null && hrs != null) when {
+                    (uo < 0.3 && hrs >= 24) || (uo == 0.0 && hrs >= 12) -> 3
+                    uo < 0.5 && hrs >= 12 -> 2
+                    uo < 0.5 && hrs >= 6 -> 1
+                    else -> 0
+                } else 0
+                val st = max(stCr, stUo)
+                MedicalCalcOutput(if (st == 0) "Нет ОПП" else "Стадия $st", "KDIGO / Пост. № 93", "Кратность SCr: ×${fmt(ratio, 2)} • ΔSCr: ${fmt(diff, 1)} мкмоль/л", if (st >= 2) "Тяжёлое ОПП — пересмотреть нефротоксичные ЛС и дозы!" else if (st == 1) "Начальное ОПП — контроль диуреза и SCr" else "Критерии ОПП не достигнуты", st >= 2)
+            }
+
+            "corrected_sodium_hyperglycemia" -> {
+                val na = req("na_measured") ?: return null
+                val glu = req("glucose") ?: return null
+                val dGlu = max(0.0, (glu - 5.55) / 5.55)
+                val katz = na + 1.6 * dGlu
+                val hillier = na + 2.4 * dGlu
+                MedicalCalcOutput(fmt(katz, 1), "ммоль/л (Katz)", "Hillier (при >22,2 ммоль/л): ${fmt(hillier, 1)} ммоль/л", "Скорректированный Na⁺ при гипергликемии", katz > 145 || katz < 130)
+            }
+
+            "potassium_deficit_kcl" -> {
+                val kAct = req("k_actual") ?: return null
+                val kTgt = d("k_target", 4.0) ?: 4.0
+                val w = req("weight_kg") ?: return null
+                val def = max(0.0, kTgt - kAct) * 0.4 * w
+                val maint = if (b("include_daily_maint")) 0.85 * w else 0.0
+                val total = def + maint
+                MedicalCalcOutput(fmt(total, 1), "ммоль K⁺", "KCl 7,5%: ${fmt(total, 1)} мл • KCl 4%: ${fmt(total / 0.54, 1)} мл\nМакс. скорость: ${if (s("access_type") == "cvc") "20 ммоль/ч (ЦВК, ЭКГ-монитор)" else "10 ммоль/ч (периферия)"}", if (kAct < 3.0 || b("urgent_ecg_changes")) "Выраженная гипокалиемия — ЭКГ-контроль!" else "Ориентировочный дефицит K⁺", kAct < 3.0)
+            }
+
+            "asa_physical_status" -> {
+                val c = s("asa_class", "1"); val e = if (b("is_emergency")) "E" else ""
+                val lbl = when (c) {
+                    "1" -> "Здоровый пациент"
+                    "2" -> "Лёгкое системное заболевание"
+                    "3" -> "Тяжёлое системное заболевание"
+                    "4" -> "Тяжёлое заболевание с угрозой жизни"
+                    "5" -> "Агональный пациент (операция для спасения)"
+                    else -> "Смерть мозга (донор органов)"
+                }
+                MedicalCalcOutput("ASA $c$e", "Пост. № 57", "Категория операции: ${s("surgery_grade", "medium")}", lbl, c.toInt() >= 3)
+            }
+
+            "rcri_cardiac_risk" -> {
+                val tot = (if (b("high_risk_surgery")) 1 else 0) + (if (b("ihd")) 1 else 0) + (if (b("chf")) 1 else 0) +
+                    (if (b("stroke_tia")) 1 else 0) + (if (b("renal_dysfunction")) 1 else 0) + (if (b("insulin_dm")) 1 else 0)
+                val risk = when { tot == 0 -> "0,4%"; tot == 1 -> "0,9%"; tot == 2 -> "6,6%"; else -> "> 11%" }
+                MedicalCalcOutput("$tot", "баллов (RCRI)", "Риск ИМ / СС-смерти: $risk", if (tot >= 2) "Повышенный периоперационный кардиальный риск" else "Низкий кардиальный риск", tot >= 2)
+            }
+
+            "stop_bang_osa" -> {
+                val tot = (if (b("snoring")) 1 else 0) + (if (b("tired")) 1 else 0) + (if (b("observed")) 1 else 0) +
+                    (if (b("pressure")) 1 else 0) + (if (b("bmi_gt_35")) 1 else 0) + (if (b("age_gt_50")) 1 else 0) +
+                    (if (b("neck_gt_40")) 1 else 0) + (if (b("is_male")) 1 else 0)
+                val risk = when { tot >= 5 -> "Высокий риск СОАС"; tot >= 3 -> "Средний риск СОАС"; else -> "Низкий риск СОАС" }
+                MedicalCalcOutput("$tot", "баллов (0–8)", "Сумма STOP-BANG", risk, tot >= 5)
+            }
+
+            "difficult_airway_score" -> {
+                val mal = i("mallampati", 1)
+                val mTd = (when (mal) { 3 -> 1; 4 -> 2; else -> 0 }) +
+                    (if (b("mouth_opening_lt_4")) 1 else 0) +
+                    (if (s("neck_mobility_band") != "gt_90") 1 else 0) +
+                    (if (b("clinical_anomaly")) 1 else 0) +
+                    (if (b("jaw_protrusion_absent")) 1 else 0) +
+                    (if (b("osa_or_snoring") || s("prior_difficult_intubation") != "none") 1 else 0) +
+                    (if (s("tmd_band") == "lt_6_0") 1 else 0)
+                val egri = (if (b("mouth_opening_lt_4")) 1 else 0) +
+                    (when (s("tmd_band")) { "lt_6_0" -> 2; "cm_6_0_6_5" -> 1; else -> 0 }) +
+                    (if (mal >= 3) 1 else 0) +
+                    (when (s("neck_mobility_band")) { "lt_80" -> 2; "deg_80_90" -> 1; else -> 0 }) +
+                    (if (b("jaw_protrusion_absent")) 1 else 0) +
+                    (when (s("weight_band")) { "gt_110" -> 2; "kg_90_110" -> 1; else -> 0 }) +
+                    (when (s("prior_difficult_intubation")) { "confirmed" -> 2; "suspected" -> 1; else -> 0 })
+                MedicalCalcOutput("$mTd", "б. (Москва-TD)", "El-Ganzouri (EGRI): $egri б.", if (mTd >= 3 || egri >= 4) "ПРОГНОЗИРУЕМЫЕ ТРУДНЫЕ ДП — подготовить видеоларингоскоп/план B!" else "Низкий риск трудной интубации", mTd >= 3 || egri >= 4)
+            }
+
+            "ett_and_guedel_sizes" -> {
+                when (s("patient_group", "child")) {
+                    "adult_male" -> MedicalCalcOutput("7,5–8,5", "мм (ID ЭТТ)", "Глубина фиксации: 22–23 см", "Взрослый мужчина")
+                    "adult_female" -> MedicalCalcOutput("7,0–7,5", "мм (ID ЭТТ)", "Глубина фиксации: 20–21 см", "Взрослая женщина")
+                    "neonate_infant" -> MedicalCalcOutput("3,0–3,5", "мм (ID ЭТТ)", "Глубина: ~9–11 см", "Новорождённый / грудной")
+                    else -> {
+                        val age = d("age_years", 5.0) ?: 5.0
+                        val unc = age / 4.0 + 4.0
+                        val cuf = age / 4.0 + 3.5
+                        MedicalCalcOutput(fmt(cuf, 1), "мм (с манжетой)", "Без манжеты: ${fmt(unc, 1)} мм • Глубина (рот): ${fmt(age / 2.0 + 12.0, 1)} см", "Ребёнок (${fmt(age, 0)} лет)")
+                    }
+                }
+            }
+
+            "mnoar_anesthesia_risk" -> {
+                val tot = (s("patient_state", "0.5").toDoubleOrNull() ?: 0.5) +
+                    (s("surgery_volume", "1.0").toDoubleOrNull() ?: 1.0) +
+                    (s("anesthesia_type", "1.5").toDoubleOrNull() ?: 1.5)
+                val cls = when { tot <= 1.5 -> "I (незначительный)"; tot <= 3.0 -> "II (умеренный)"; tot <= 4.5 -> "III (значительный)"; tot <= 6.0 -> "IV (высокий)"; else -> "V (крайне высокий)" }
+                MedicalCalcOutput(fmt(tot, 1), "баллов (МНОАР)", if (b("is_emergency")) "Экстренное вмешательство" else "Плановое вмешательство", "Степень риска: $cls", tot > 4.5)
+            }
+
+            "modified_aldrete_score" -> {
+                val tot = i("activity", 2) + i("respiration", 2) + i("consciousness", 2) + i("circulation", 2) + i("spo2", 2)
+                MedicalCalcOutput("$tot", "баллов (из 10)", "Порог перевода из палаты пробуждения: ≥ 9 баллов", if (tot >= 9) "Критерий перевода выполнен" else "Требуется продолжить наблюдение в ОРИТ/палате пробуждения", tot < 9)
+            }
+
+            "ponv_apfel_post57" -> {
+                val apfel = (if (b("female")) 1 else 0) + (if (b("nonsmoker")) 1 else 0) + (if (b("history_ponv_motion")) 1 else 0) + (if (b("postop_opioids")) 1 else 0)
+                val p57 = apfel + (if (b("high_risk_surgery")) 1 else 0) + (if (b("age_lt_60")) 1 else 0)
+                val pct = listOf("10%", "21%", "39%", "61%", "79%")[apfel.coerceIn(0, 4)]
+                MedicalCalcOutput("$apfel", "б. Apfel-4 (~$pct)", "Пост. № 57 (0–6 факторов): $p57", if (apfel >= 3) "Высокий риск ПОТР — комбинированная профилактика" else if (apfel == 2) "Умеренный риск ПОТР" else "Низкий риск ПОТР", apfel >= 3)
+            }
+
+            "nonverbal_pain_scale_post57" -> {
+                val mid = if (b("is_intubated")) i("vent_tolerance") else i("vocalization")
+                val tot = i("face") + i("body") + mid + i("muscle_tension")
+                MedicalCalcOutput("$tot", "баллов (0–8)", "Лицо + Движения + ${if (b("is_intubated")) "ИВЛ" else "Звуки"} + Тонус", if (tot >= 3) "Боль требует анальгезии (≥ 3)" else "Боль минимальная / отсутствует", tot >= 3)
+            }
+
+            "preop_fasting_and_meds_post57" -> {
+                val solid = d("solid_hours", 8.0) ?: 8.0
+                val liq = d("clear_liquid_hours", 3.0) ?: 3.0
+                val fastOk = solid >= 6.0 && liq >= 2.0
+                val med = s("med_class", "none")
+                val medNote = when (med) {
+                    "warfarin" -> "Варфарин: отмена за 2–5 сут по МНО (мост НМГ при высоком риске ВТЭО/ФП/мех. клапане)"
+                    "rivaroxaban" -> "Ривароксабан: −2–3 сут (зависит от риска кровотечения и СКФ)"
+                    "dabigatran" -> "Дабигатран: −2–4 сут (при СКФ <50 — до 4 сут)"
+                    "clopidogrel_ticagrelor" -> "Клопидогрел/тикагрелор: обычно −5 сут (согласовать с кардиологом)"
+                    "acei_arb" -> "иАПФ/БРА: обычно пропустить утром в день операции"
+                    "beta_blocker" -> "β-блокатор: продолжить!"
+                    "asa" -> "АСК: продолжить при высоком СС-риске (кроме нейрохирургии)"
+                    else -> "Оценить совместимость терапии в день операции"
+                }
+                MedicalCalcOutput(if (b("is_emergency")) "Экстренно" else if (fastOk) "Голод соблюдён" else "Риск аспирации!", "Пост. № 57", "Твёрдая пища: ${fmt(solid, 1)} ч (≥6) • Прозр. жидкость: ${fmt(liq, 1)} ч (≥2)\n$medNote", if (!fastOk && !b("is_emergency")) "Недостаточное время голодания!" else "Готовность по режиму голодания", !fastOk && !b("is_emergency"))
+            }
+
+            "grace_acs_score" -> {
+                val age = req("age_years") ?: return null
+                val hr = req("hr") ?: return null
+                val sbp = req("sbp") ?: return null
+                val cr = req("creatinine_mg_dl") ?: return null
+                val aP = when { age < 30 -> 0; age < 40 -> 8; age < 50 -> 25; age < 60 -> 41; age < 70 -> 58; age < 80 -> 75; age < 90 -> 91; else -> 100 }
+                val hP = when { hr < 50 -> 0; hr < 70 -> 3; hr < 90 -> 9; hr < 110 -> 15; hr < 150 -> 24; hr < 200 -> 38; else -> 46 }
+                val sP = when { sbp < 80 -> 58; sbp < 100 -> 53; sbp < 120 -> 43; sbp < 140 -> 34; sbp < 160 -> 24; sbp < 200 -> 10; else -> 0 }
+                val cP = when { cr < 0.4 -> 1; cr < 0.8 -> 4; cr < 1.2 -> 7; cr < 1.6 -> 10; cr < 2.0 -> 13; cr < 4.0 -> 21; else -> 28 }
+                val kP = when (i("killip", 1)) { 2 -> 20; 3 -> 39; 4 -> 59; else -> 0 }
+                val tot = aP + hP + sP + cP + kP + (if (b("cardiac_arrest")) 39 else 0) + (if (b("st_deviation")) 28 else 0) + (if (b("elevated_markers")) 14 else 0)
+                val risk = when { tot > 140 -> "Высокий риск (> 140) — ранняя инвазивная стратегия < 24 ч"; tot >= 109 -> "Промежуточный риск (109–140)"; else -> "Низкий риск (≤ 108)" }
+                MedicalCalcOutput("$tot", "баллов (GRACE)", "Госпитальная модель (Granger 2003)", risk, tot > 140)
+            }
+
+            "timi_ua_nstemi" -> {
+                val tot = (if (b("age_ge_65")) 1 else 0) + (if (b("cad_rf_ge_3")) 1 else 0) + (if (b("known_cad_50")) 1 else 0) +
+                    (if (b("aspirin_7d")) 1 else 0) + (if (b("severe_angina_24h")) 1 else 0) + (if (b("st_deviation")) 1 else 0) + (if (b("elevated_markers")) 1 else 0)
+                val pct = listOf("4,7%", "4,7%", "8,3%", "13,2%", "19,9%", "26,2%", "40,9%", "40,9%")[tot.coerceIn(0, 7)]
+                MedicalCalcOutput("$tot", "баллов (0–7)", "14-дневный риск событий: ~$pct", if (tot >= 3) "Промежуточный/высокий риск — инвазивная тактика" else "Низкий риск", tot >= 3)
+            }
+
+            "nihss_universal" -> {
+                val pedInfant = s("tab_mode") == "ped_4m_2y"
+                val keys = listOf("i1a", "i1b", "i1c", "i2", "i3", "i4", "i5l", "i5r", "i6l", "i6r", "i7", "i8", "i9", "i10", "i11")
+                val tot = keys.sumOf { k -> if (pedInfant && (k == "i1b" || k == "i1c")) 0 else s(k, "0").toIntOrNull() ?: 0 }
+                val sev = when { tot == 0 -> "Нет симптомов"; tot <= 4 -> "Лёгкий инсульт"; tot <= 15 -> "Умеренный инсульт"; tot <= 20 -> "Среднетяжёлый инсульт"; else -> "Тяжёлый инсульт" }
+                MedicalCalcOutput("$tot", "баллов (NIHSS)", if (pedInfant) "Шкала 4 мес–2 г (0–38)" else "Шкала 0–42", sev, tot >= 16)
+            }
+
+            "mrs_rankin_scale" -> {
+                val g = i("mrs_grade", 0)
+                val txt = listOf("Нет симптомов", "Без значимых ограничений", "Лёгкое ограничение", "Умеренное (ходит без помощи)", "Выраженное (не ходит сам)", "Тяжёлое (прикован к постели)", "Смерть")[g.coerceIn(0, 6)]
+                MedicalCalcOutput("$g", "mRS (0–6)", if (s("context") == "pre_stroke") "Оценка до инсульта" else "Функциональный исход", txt, g >= 4)
+            }
+
+            "aspects_pc_aspects" -> {
+                val score = if (s("mode", "anterior") == "anterior") {
+                    10 - listOf("a_c","a_l","a_ic","a_i","a_m1","a_m2","a_m3","a_m4","a_m5","a_m6").count { b(it) }
+                } else {
+                    10 - listOf("p_t_l","p_t_r","p_ol_l","p_ol_r","p_c_l","p_c_r").count { b(it) } -
+                        (if (b("p_midbrain")) 2 else 0) - (if (b("p_pons")) 2 else 0)
+                }
+                MedicalCalcOutput("${score.coerceAtLeast(0)}", "баллов (из 10)", if (s("mode") == "posterior") "pc-ASPECTS (задний бассейн)" else "ASPECTS (бассейн СМА)", if (score >= 6) "Благоприятный объём ишемии для реперфузии (≥ 6)" else "Большое ядро ишемии (< 6)", score < 6)
+            }
+
+            "abcd2_tia_score" -> {
+                val tot = (if (b("age_gt_60")) 1 else 0) + (if (b("bp_high")) 1 else 0) + i("clinical") + i("duration") + (if (b("diabetes")) 1 else 0)
+                val risk = when { tot >= 6 -> "Высокий (8,1% / 11,7% / 17,8%)"; tot >= 4 -> "Средний (4,1% / 5,9% / 9,8%)"; else -> "Низкий (1,0% / 1,2% / 3,1%)" }
+                MedicalCalcOutput("$tot", "баллов (0–7)", "Риск ИИ 2 дн / 7 дн / 90 дн", risk, tot >= 4)
+            }
+
+            "has_bled_score" -> {
+                val tot = listOf("h_htn","a_renal","a_liver","s_stroke","b_bleed","l_inr","e_age","d_drugs","d_alcohol").count { b(it) }
+                MedicalCalcOutput("$tot", "баллов (0–9)", "Сумма модифицируемых и немодифицируемых факторов", if (tot >= 3) "Высокий риск кровотечений (≥ 3) — коррекция факторов и частый контроль" else "Низкий/умеренный риск кровотечений (0–2)", tot >= 3)
+            }
+
+            "ich_score" -> {
+                val gcs = req("gcs") ?: return null
+                val vol = if (s("vol_mode") == "abc2") {
+                    ((req("a_cm") ?: return null) * (req("b_cm") ?: return null) * (req("c_slices_eff") ?: return null) * (d("slice_thick_cm", 0.5) ?: 0.5)) / 2.0
+                } else (d("ich_volume_ml", 15.0) ?: 15.0)
+                val gPts = when { gcs <= 4 -> 2; gcs <= 12 -> 1; else -> 0 }
+                val tot = gPts + (if (vol >= 30) 1 else 0) + (if (b("ivh")) 1 else 0) + (if (b("infratentorial")) 1 else 0) + (if (b("age_ge_80")) 1 else 0)
+                val mort = listOf("0%", "13%", "26%", "72%", "97%", "100%", "100%")[tot.coerceIn(0, 6)]
+                MedicalCalcOutput("$tot", "баллов (ICH)", "Объём гематомы: ${fmt(vol, 1)} см³ • 30-дневная летальность: ~$mort", "Шкала прогноза ВМК", tot >= 3)
+            }
+
+            "ais_thrombolysis_and_antithrombotic" -> {
+                val w = req("weight_kg") ?: return null
+                val isTen = s("drug") == "tenecteplase"
+                val dose = if (isTen) min(25.0, 0.25 * w) else min(90.0, 0.9 * w)
+                val tlt = if (isTen) "Тенектеплаза: ${fmt(dose, 1)} мг болюсно за 5–10 с" else "Алтеплаза: болюс ${fmt(dose * 0.1, 1)} мг + инфузия ${fmt(dose * 0.9, 1)} мг за 60 мин"
+                val sz = s("infarct_size_cm", "lt_2"); val nh = d("nihss", 6.0) ?: 6.0
+                val dayOak = when (sz) {
+                    "lt_2" -> "2-е сутки"
+                    "cm_2_5" -> if (nh < 8) "2-е сутки" else if (nh <= 15) "3-и сутки" else "6-е сутки"
+                    "cm_5_7" -> if (nh < 8) "4-е сутки" else if (nh <= 15) "6-е сутки" else "8-е сутки"
+                    else -> "12-е сутки (после КТ-контроля)"
+                }
+                MedicalCalcOutput(fmt(dose, 1), "мг", "$tlt\nСтарт ОАК при ФП (Пост. № 1/2026): $dayOak", "Реперфузия и вторичная профилактика ИИ")
+            }
+
+            "ica_stenosis_nascet_ecst" -> {
+                val a = req("a_residual_mm") ?: return null
+                val b = d("b_distal_mm"); val c = d("c_bulb_mm")
+                if (b == null && c == null) return null
+                val nascet = if (b != null && b > 0) ((b - a) / b) * 100.0 else null
+                val ecst = if (c != null && c > 0) ((c - a) / c) * 100.0 else null
+                val prim = nascet ?: ecst ?: 0.0
+                MedicalCalcOutput(fmt(prim, 1), if (nascet != null) "% (NASCET)" else "% (ECST)", "NASCET: ${nascet?.let { fmt(it, 1) + "%" } ?: "—"} • ECST: ${ecst?.let { fmt(it, 1) + "%" } ?: "—"}", if (prim >= 70) "Значимый стеноз (≥ 70%) — оценка показаний к КЭЭ/стентированию" else if (prim >= 50) "Умеренный стеноз (50–69%)" else "Стеноз < 50%", prim >= 70)
+            }
+
+            "pediatric_stroke_anticoag_post127" -> {
+                val w = req("weight_kg") ?: return null
+                val m = d("age_months", 60.0) ?: 60.0
+                val mode = s("drug_mode", "enoxaparin")
+                val (valStr, unit, note) = when (mode) {
+                    "enoxaparin" -> {
+                        val dose = if (m < 2) 150.0 * w else 100.0 * w
+                        Triple(fmtInt(dose), "МЕ п/к q12h", "Контроль анти-Xa через 4–6 ч (цель 0,5–1,0 МЕ/мл)")
+                    }
+                    "dalteparin" -> Triple(fmtInt(129.0 * w), "МЕ п/к q24h", "Далтепарин 129±43 МЕ/кг/сут")
+                    "nadroparin" -> Triple(fmtInt(86.0 * w), "МЕ п/к q12h", "Надропарин 86 МЕ/кг q12h")
+                    "ufh" -> Triple("${fmtInt(75.0 * w)} ЕД", "болюс + ${fmtInt((if (m < 12) 28.0 else 20.0) * w)} ЕД/ч", "Контроль АЧТВ через 4–6 ч")
+                    "warfarin" -> Triple(fmt(min(10.0, (if (b("liver_dysf")) 0.1 else 0.2) * w), 1), "мг/сут (старт)", "Целевое МНО 2,0–3,0")
+                    "asa" -> Triple(fmt(min(100.0, 3.0 * w), 0), "мг/сут", "АСК 1–5 мг/кг/сут")
+                    else -> Triple("По весу", "Ривароксабан", "См. инструкцию / Пост. № 127")
+                }
+                MedicalCalcOutput(valStr, unit, note, "Детская АКТ при инсульте (Пост. № 127)")
+            }
+
+            "anc_absolute_neutrophils" -> {
+                val wbc = req("wbc") ?: return null
+                val seg = req("segs_pct") ?: return null
+                val band = d("bands_pct", 0.0) ?: 0.0
+                val anc = wbc * (seg + band) / 100.0
+                val interp = when { anc < 0.5 -> "Тяжёлая нейтропения (< 0,5)" ; anc < 1.0 -> "Умеренная нейтропения (0,5–1,0)"; anc < 1.5 -> "Лёгкая нейтропения (1,0–1,5)"; else -> "Норма (≥ 1,5)" }
+                MedicalCalcOutput(fmt(anc, 2), "×10⁹/л", "${fmtInt(anc * 1000.0)} кл/мкл", interp, anc < 1.0)
+            }
+
+            "mascc_febrile_neutropenia" -> {
+                val tot = i("burden", 5) + (if (b("no_hypotension")) 5 else 0) + (if (b("no_copd")) 4 else 0) +
+                    (if (b("solid_or_no_fungal")) 4 else 0) + (if (b("no_dehydration")) 3 else 0) +
+                    (if (b("outpatient_onset")) 3 else 0) + (if (b("age_lt_60")) 2 else 0)
+                MedicalCalcOutput("$tot", "баллов (0–26)", "Порог низкого риска: ≥ 21 балла", if (tot >= 21) "Низкий риск осложнений ФН" else "Высокий риск осложнений ФН — стационарная в/в АБТ", tot < 21)
+            }
+
+            "anticoagulant_reversal_antidotes" -> {
+                val w = min(100.0, d("weight_kg", 75.0) ?: 75.0)
+                when (s("anticoag", "warfarin")) {
+                    "warfarin" -> {
+                        val inr = d("inr", 3.5) ?: 3.5
+                        val dosePerKg = when { inr > 6 -> 50; inr >= 4 -> 35; else -> 25 }
+                        val tot = min(dosePerKg * 100.0, dosePerKg * w)
+                        MedicalCalcOutput("${fmtInt(tot)} ЕД", "4-фКПК + вит. K₁ 10 мг", "При отсутствии КПК: СЗП 15–20 мл/кг", "Реверсия АВК (МНО ${fmt(inr, 1)})", true)
+                    }
+                    "ufh" -> {
+                        val ufh = d("ufh_dose_iu", 5000.0) ?: 5000.0
+                        val h = d("hours_since_dose", 1.0) ?: 1.0
+                        val mult = when { h < 0.5 -> 1.0; h <= 2.0 -> 0.5; else -> 0.25 }
+                        val mg = min(50.0, (ufh / 100.0) * mult)
+                        MedicalCalcOutput("${fmt(mg, 1)} мг", "Протамина сульфат", "Медленно в/в (не > 50 мг за 10 мин)", "Реверсия НФГ", true)
+                    }
+                    "enoxaparin" -> {
+                        val mgE = d("lmwh_dose_mg", 80.0) ?: 80.0
+                        val h = d("hours_since_dose", 1.0) ?: 1.0
+                        val prot = if (h <= 8) mgE else mgE * 0.5
+                        MedicalCalcOutput("${fmt(prot, 0)} мг", "Протамина сульфат", "Нейтрализует до ~60% анти-Xa активности", "Реверсия эноксапарина", true)
+                    }
+                    "dabigatran" -> MedicalCalcOutput("5 г", "Идаруцизумаб в/в", "2 флакона по 2,5 г болюсно/быстрой инфузией", "Специфический антидот дабигатрана", true)
+                    else -> MedicalCalcOutput("25–50 ЕД/кг", "4-фКПК в/в", "При недоступности андексанета альфа", "Реверсия ингибиторов фактора Xa", true)
+                }
+            }
+
+            "caprini_vte_score" -> {
+                val ageP = when (s("age_band", "lt_41")) { "ge_75" -> 3; "y61_74" -> 2; "y41_60" -> 1; else -> 0 }
+                val surgP = when (s("surgery_type", "none")) { "major_arthro_trauma" -> 5; "major_gt45" -> 2; "minor" -> 1; else -> 0 }
+                val p1 = listOf("bmi_gt_25","varicose_veins","swollen_legs","recent_major_surgery_1m","sepsis_or_pneumonia_1m","lung_disease_copd","ami_or_chf_1m","ibd_history","bed_rest_medical").count { b(it) }
+                val p2 = listOf("immobilization_cast_1m","bed_rest_gt_72h","central_venous_access","malignancy").count { b(it) } * 2
+                val p3 = listOf("prior_vte","family_history_vte","thrombophilia").count { b(it) } * 3
+                val p5 = listOf("stroke_1m","multiple_trauma_1m","spinal_cord_injury_1m").count { b(it) } * 5
+                val tot = ageP + surgP + p1 + p2 + p3 + p5
+                val risk = when { tot == 0 -> "Очень низкий (ранняя активизация)"; tot <= 2 -> "Низкий (мех. профилактика)"; tot <= 4 -> "Умеренный (НМГ/НФГ или мех. профилактика)"; else -> "Высокий (НМГ/НФГ + мех. профилактика!)" }
+                MedicalCalcOutput("$tot", "баллов (Caprini)", "Возраст:$ageP • Операция:$surgP • Факторы:${p1+p2+p3+p5}", risk, tot >= 5)
+            }
+
+            "wells_dvt_and_pe" -> {
+                if (s("tab_mode", "wells_pe") == "wells_pe") {
+                    val tot = (if (b("pe_dvt_signs")) 3.0 else 0.0) + (if (b("pe_most_likely")) 3.0 else 0.0) +
+                        (if (b("pe_hr_gt_100")) 1.5 else 0.0) + (if (b("immobilization_or_surgery")) 1.5 else 0.0) +
+                        (if (b("prior_vte")) 1.5 else 0.0) + (if (b("pe_hemoptysis")) 1.0 else 0.0) + (if (b("active_cancer")) 1.0 else 0.0)
+                    val interp = when { tot > 6 -> "Высокая вероятность ТЭЛА (> 6)"; tot >= 2 -> "Умеренная вероятность ТЭЛА (2–6)"; else -> "Низкая вероятность ТЭЛА (< 2)" }
+                    MedicalCalcOutput(fmt(tot, 1), "баллов (Wells PE)", "ТЭЛА вероятна при > 4,0 баллов", interp, tot > 4.0)
+                } else {
+                    val tot = (if (b("active_cancer")) 1 else 0) + (if (b("dvt_paralysis_cast")) 1 else 0) +
+                        (if (b("immobilization_or_surgery")) 1 else 0) + (if (b("dvt_tenderness")) 1 else 0) +
+                        (if (b("dvt_entire_leg_swollen")) 1 else 0) + (if (b("dvt_calf_diff_3cm")) 1 else 0) +
+                        (if (b("dvt_pitting_edema")) 1 else 0) + (if (b("dvt_collateral_veins")) 1 else 0) +
+                        (if (b("prior_vte")) 1 else 0) - (if (b("dvt_alt_diagnosis")) 2 else 0)
+                    val interp = when { tot >= 3 -> "Высокая вероятность ТГВ (≥ 3)"; tot >= 1 -> "Умеренная вероятность ТГВ (1–2)"; else -> "Низкая вероятность ТГВ (≤ 0)" }
+                    MedicalCalcOutput("$tot", "баллов (Wells DVT)", "ТГВ вероятен при ≥ 2 баллов", interp, tot >= 2)
+                }
+            }
+
+            "child_pugh_score" -> {
+                val bil = d("bilirubin_umol_l", 25.0) ?: 25.0
+                val alb = d("albumin_g_l", 36.0) ?: 36.0
+                val inr = d("inr", 1.2) ?: 1.2
+                val bP = when { bil > 50 -> 3; bil >= 34 -> 2; else -> 1 }
+                val aP = when { alb < 28 -> 3; alb <= 35 -> 2; else -> 1 }
+                val iP = when { inr > 2.3 -> 3; inr >= 1.7 -> 2; else -> 1 }
+                val tot = bP + aP + iP + i("ascites", 1) + i("encephalopathy", 1)
+                val cls = when { tot <= 6 -> "A (5–6, компенсированный)"; tot <= 9 -> "B (7–9, субкомпенсированный)"; else -> "C (10–15, декомпенсированный)" }
+                MedicalCalcOutput("$tot", "баллов (класс $cls)", "Бил:$bP Альб:$aP МНО:$iP Асц:${i("ascites",1)} Энц:${i("encephalopathy",1)}", "Тяжесть цирроза печени", tot >= 7)
+            }
+
+            "meld_na_score" -> {
+                val crRaw = d("creatinine_mg_dl", 1.0) ?: 1.0
+                val cr = if (b("dialysis_twice_week") || crRaw > 4.0) 4.0 else max(1.0, crRaw)
+                val bil = max(1.0, d("bilirubin_mg_dl", 1.5) ?: 1.5)
+                val inr = max(1.0, d("inr", 1.2) ?: 1.2)
+                val na = (d("na_mmol_l", 135.0) ?: 135.0).coerceIn(125.0, 137.0)
+                val meld = (3.78 * ln(bil) + 11.2 * ln(inr) + 9.57 * ln(cr) + 6.43).roundToInt().coerceIn(6, 40)
+                val meldNa = if (meld > 11) (meld + 1.32 * (137.0 - na) - 0.033 * meld * (137.0 - na)).roundToInt().coerceIn(6, 40) else meld
+                MedicalCalcOutput("$meldNa", "MELD-Na", "MELD (классический): $meld • Na: ${fmtInt(na)} ммоль/л", "Оценка 90-дневной летальности / приоритет трансплантации", meldNa >= 20)
+            }
+
+            "blood_volume_and_abl" -> {
+                val w = req("weight_kg") ?: return null
+                val k = when (s("patient_group", "adult_male")) { "adult_female" -> 65.0; "child_1_12" -> 75.0; "infant_lt_1" -> 80.0; "preterm" -> 90.0; else -> 70.0 }
+                val bv = w * k
+                val ht0 = d("ht_initial", 40.0) ?: 40.0
+                val htMin = d("ht_target", 24.0) ?: 24.0
+                val avgHt = (ht0 + htMin) / 2.0
+                val abl = if (avgHt > 0 && ht0 > htMin) bv * (ht0 - htMin) / avgHt else 0.0
+                MedicalCalcOutput(fmtInt(abl), "мл (ABL)", "Расчётный ОЦК: ${fmtInt(bv)} мл (${fmtInt(k)} мл/кг)", "Допустимая кровопотеря (формула Gross)")
+            }
+
+            "apache2_and_saps2" -> {
+                val age = (d("age_years", 50.0) ?: 50.0).toInt()
+                val gcs = (d("gcs", 15.0) ?: 15.0).toInt().coerceIn(3, 15)
+                if (s("tab_mode", "apache2") == "apache2") {
+                    val ageP = when { age >= 75 -> 6; age >= 65 -> 5; age >= 55 -> 3; age >= 45 -> 2; else -> 0 }
+                    val tot = (d("apache_aps_sum", 0.0)?.toInt() ?: 0) + ageP + (d("apache_chronic_pts", 0.0)?.toInt() ?: 0) + (15 - gcs)
+                    MedicalCalcOutput("$tot", "баллов (APACHE II)", "Возраст: +$ageP • ШКГ: +${15 - gcs}", "Тяжесть состояния ОРИТ (0–71)", tot >= 20)
+                } else {
+                    val ageP = when { age >= 75 -> 18; age >= 70 -> 16; age >= 60 -> 12; age >= 40 -> 7; else -> 0 }
+                    val gcsP = when { gcs < 6 -> 26; gcs <= 8 -> 13; gcs <= 10 -> 7; gcs <= 13 -> 5; else -> 0 }
+                    val tot = ageP + gcsP + (d("saps_other_pts", 0.0)?.toInt() ?: 0)
+                    MedicalCalcOutput("$tot", "баллов (SAPS II)", "Возраст: +$ageP • ШКГ: +$gcsP", "Тяжесть состояния ОРИТ", tot >= 40)
+                }
+            }
+
+            else -> null
+        }
+    }
+}

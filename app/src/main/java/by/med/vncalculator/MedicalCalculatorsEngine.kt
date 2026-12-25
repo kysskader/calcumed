@@ -17,24 +17,42 @@ data class MedicalCalcInput(
     val unit: String,
     val type: String, // "number", "enum", "boolean"
     val enumValues: List<String> = emptyList(),
+    val valueLabels: Map<String, String> = emptyMap(),
+    val defaultValue: String? = null,
+    val help: String = "",
+    val visibleIf: String = "",
+    val optional: Boolean = false,
     val min: Double? = null,
     val max: Double? = null
+)
+
+data class MedicalCalcTab(
+    val id: String,
+    val label: String,
+    val description: String = ""
 )
 
 data class MedicalCalculatorDef(
     val id: String,
     val name: String,
+    val shortName: String = "",
+    val iconKey: String = "",
+    val cardSubtitle: String = "",
     val specialty: String,
     val categoryId: String,
     val population: String,
     val sourceProtocol: String,
     val description: String,
+    val defaultTab: String = "",
+    val tabs: List<MedicalCalcTab> = emptyList(),
     val inputs: List<MedicalCalcInput>,
     val formulaText: String,
     val resultUnit: String,
     val interpretationLines: List<String>,
     val referenceGuide: String
-)
+) {
+    val displayShortName: String get() = shortName.ifBlank { name }
+}
 
 data class UnitConverterDef(
     val id: String,
@@ -103,7 +121,7 @@ object MedicalCalculatorsEngine {
             MedicalCalcSpecialty(
                 id = o.optString("id", "spec_$i"),
                 name = o.optString("name", ""),
-                formulaCount = o.optInt("formula_count", 0)
+                formulaCount = o.optInt("formulas_count", o.optInt("formula_count", 0))
             )
         }
         val fArr = root.optJSONArray("formulas") ?: JSONArray()
@@ -114,16 +132,37 @@ object MedicalCalculatorsEngine {
                 val io = iArr.getJSONObject(j)
                 val vArr = io.optJSONArray("values")
                 val vals = if (vArr != null) List(vArr.length()) { k -> vArr.opt(k)?.toString().orEmpty() } else emptyList()
+                val vlObj = io.optJSONObject("value_labels")
+                val valueLabels = buildMap {
+                    if (vlObj != null) {
+                        vlObj.keys().forEach { k -> put(k, vlObj.optString(k, k)) }
+                    }
+                }
+                val defRaw = if (io.has("default") && !io.isNull("default")) io.opt("default")?.toString() else null
                 MedicalCalcInput(
                     key = io.optString("key", "p_$j"),
                     label = io.optString("label", io.optString("key", "")),
                     unit = io.optString("unit", ""),
                     type = io.optString("type", "number"),
                     enumValues = vals,
+                    valueLabels = valueLabels,
+                    defaultValue = defRaw,
+                    help = io.optString("help", ""),
+                    visibleIf = io.optString("visible_if", ""),
+                    optional = io.optBoolean("optional", false),
                     min = if (io.has("min") && !io.isNull("min")) io.optDouble("min") else null,
                     max = if (io.has("max") && !io.isNull("max")) io.optDouble("max") else null
                 )
             }
+            val tabsArr = o.optJSONArray("tabs")
+            val tabs = if (tabsArr != null) List(tabsArr.length()) { t ->
+                val to = tabsArr.getJSONObject(t)
+                MedicalCalcTab(
+                    id = to.optString("id", ""),
+                    label = to.optString("label", ""),
+                    description = to.optString("description", "")
+                )
+            } else emptyList()
             val refRaw = o.opt("reference_guide")
             val refStr = when (refRaw) {
                 is String -> refRaw
@@ -134,11 +173,16 @@ object MedicalCalculatorsEngine {
             MedicalCalculatorDef(
                 id = o.optString("id", "calc_$i"),
                 name = o.optString("name", ""),
+                shortName = o.optString("short_name", ""),
+                iconKey = o.optString("icon_key", ""),
+                cardSubtitle = o.optString("card_subtitle", ""),
                 specialty = o.optString("specialty", "Прочее"),
                 categoryId = o.optString("category_id", "icu_resuscitation").ifBlank { "icu_resuscitation" },
                 population = o.optString("population", "adults"),
                 sourceProtocol = o.optString("source_protocol", ""),
                 description = o.optString("description", ""),
+                defaultTab = o.optString("default_tab", ""),
+                tabs = tabs,
                 inputs = inputs,
                 formulaText = o.optString("formula_text", ""),
                 resultUnit = o.optString("result_unit", ""),
@@ -146,7 +190,7 @@ object MedicalCalculatorsEngine {
                 referenceGuide = refStr
             )
         }
-        val cArr = root.optJSONArray("unit_converters") ?: JSONArray()
+        val cArr = root.optJSONArray("unit_conversions") ?: root.optJSONArray("unit_converters") ?: JSONArray()
         val converters = List(cArr.length()) { i ->
             val o = cArr.getJSONObject(i)
             val id = o.optString("id", "conv_$i")
@@ -893,7 +937,110 @@ object MedicalCalculatorsEngine {
                 val vol = w * 30.0
                 MedicalCalcOutput(fmt(vol, 0), "мл (4°C NaCl 0,9%)", "30 мл/кг охлаждённого кристаллоида", "Целевая температура 32–36°C под контролем гемодинамики", false)
             }
-            else -> null
+            else -> MedicalCalculatorsV29Handlers.calculate(calcId, v)
+        }
+    }
+
+    /**
+     * Простой рекурсивный парсер для выражений `visible_if` из medical_calculators_v2.9.json
+     * (поддерживает ||, &&, !, ==, !=, скобки, строковые литералы '...', булевы ключи).
+     */
+    fun evaluateVisibleIf(expr: String, values: Map<String, String>): Boolean {
+        val cleaned = expr.trim()
+        if (cleaned.isEmpty()) return true
+        return try {
+            VisibleIfParser(cleaned, values).parse()
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private class VisibleIfParser(private val s: String, private val values: Map<String, String>) {
+        private var pos = 0
+
+        fun parse(): Boolean {
+            val res = parseOr()
+            skipWs()
+            return res
+        }
+
+        private fun skipWs() {
+            while (pos < s.length && s[pos].isWhitespace()) pos++
+        }
+
+        private fun match(tok: String): Boolean {
+            skipWs()
+            if (s.startsWith(tok, pos)) {
+                pos += tok.length
+                return true
+            }
+            return false
+        }
+
+        private fun parseOr(): Boolean {
+            var left = parseAnd()
+            while (match("||")) {
+                val right = parseAnd()
+                left = left || right
+            }
+            return left
+        }
+
+        private fun parseAnd(): Boolean {
+            var left = parseNot()
+            while (match("&&")) {
+                val right = parseNot()
+                left = left && right
+            }
+            return left
+        }
+
+        private fun parseNot(): Boolean {
+            return if (match("!")) !parseNot() else parsePrimary()
+        }
+
+        private fun parsePrimary(): Boolean {
+            skipWs()
+            if (match("(")) {
+                val res = parseOr()
+                match(")")
+                return res
+            }
+            val ident = readIdent()
+            if (ident.isEmpty()) return true
+            skipWs()
+            val curVal = values[ident]?.trim().orEmpty()
+            return when {
+                match("==") -> {
+                    val lit = readLiteral()
+                    curVal.equals(lit, ignoreCase = true)
+                }
+                match("!=") -> {
+                    val lit = readLiteral()
+                    !curVal.equals(lit, ignoreCase = true)
+                }
+                else -> curVal.equals("true", ignoreCase = true) || curVal == "1" || curVal.equals("да", ignoreCase = true)
+            }
+        }
+
+        private fun readIdent(): String {
+            skipWs()
+            val start = pos
+            while (pos < s.length && (s[pos].isLetterOrDigit() || s[pos] == '_')) pos++
+            return s.substring(start, pos)
+        }
+
+        private fun readLiteral(): String {
+            skipWs()
+            if (pos < s.length && (s[pos] == '\'' || s[pos] == '"')) {
+                val q = s[pos++]
+                val start = pos
+                while (pos < s.length && s[pos] != q) pos++
+                val res = s.substring(start, pos)
+                if (pos < s.length) pos++
+                return res
+            }
+            return readIdent()
         }
     }
 }

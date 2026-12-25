@@ -334,8 +334,8 @@ fun Dispensary173Screen(
 }
 
 enum class OncoSubMode(val title: String) {
-    SCREENING("Скрининг"),
-    DIAGNOSTIC_MIN("Диаг. минимум")
+    DIAGNOSTIC_MIN("Диаг. минимум"),
+    SCREENING("Скрининг")
 }
 
 @Composable
@@ -384,8 +384,8 @@ fun Onco389Screen(
         return
     }
 
-    var subModeName by rememberSaveable { mutableStateOf(OncoSubMode.SCREENING.name) }
-    val subMode = OncoSubMode.entries.firstOrNull { it.name == subModeName } ?: OncoSubMode.SCREENING
+    var subModeName by rememberSaveable { mutableStateOf(OncoSubMode.DIAGNOSTIC_MIN.name) }
+    val subMode = OncoSubMode.entries.firstOrNull { it.name == subModeName } ?: OncoSubMode.DIAGNOSTIC_MIN
     var selectedDmCategory by rememberSaveable { mutableStateOf("Все") }
 
     val q = searchQuery.trim().lowercase()
@@ -408,7 +408,7 @@ fun Onco389Screen(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // 2 вкладки: Скрининг | Диаг. минимум
-        val oncoModes = listOf(OncoSubMode.SCREENING, OncoSubMode.DIAGNOSTIC_MIN)
+        val oncoModes = listOf(OncoSubMode.DIAGNOSTIC_MIN, OncoSubMode.SCREENING)
         ClinicalSegmentedTrack(
             options = oncoModes.map { it.title },
             selectedIndex = oncoModes.indexOf(subMode).coerceAtLeast(0),

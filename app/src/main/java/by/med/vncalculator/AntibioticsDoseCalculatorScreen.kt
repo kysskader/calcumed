@@ -936,6 +936,24 @@ fun AntibioticsDoseCalculatorSection(
                             Spacer(Modifier.width(6.dp))
                             Text("Скопировать назначение")
                         }
+
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                        Text(
+                            text = buildString {
+                                append("Источник: Приказ МЗ РБ № 522, Постановление МЗ РБ № 93 (ХБП/ОПП), инструкция по мед. применению")
+                                if (selectedDrug.atcCode.isNotBlank()) append(" • ATC: ${selectedDrug.atcCode}")
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.5.sp * cardScale,
+                                lineHeight = 14.sp * cardScale,
+                                fontStyle = FontStyle.Italic
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

@@ -670,6 +670,10 @@ fun VnMainScreen() {
         )
     }
 
+    if (!AppSettings.hasAcceptedLegalDisclaimer) {
+        LegalWelcomeGate(onAccept = { AppSettings.acceptLegalDisclaimer(context) })
+        return
+    }
     if (!AppSettings.hasChosenWorkProfile) {
         AlertDialog(
             onDismissRequest = { },
@@ -809,6 +813,7 @@ fun VnMainScreen() {
                                         AppSection.ORDER_1657 -> "Сроки ВН"
                                         AppSection.VN_MEMO -> "Памятка ВН и ВКК"
                                         AppSection.ORDER_1201 -> "Динамическое наблюдение"
+                                        AppSection.FAVORITES -> "Избранное"
                                         AppSection.ONCO_389 -> "Онкология"
                                         AppSection.ANTIBIOTICS -> "Антибиотики"
                                         AppSection.DOSE_CALC -> "Калькулятор СКФ и доз АБ"
@@ -824,6 +829,7 @@ fun VnMainScreen() {
                                     AppSection.ORDER_1657 -> "Приказ МЗ РБ № 1657 • суммарно • $count1657"
                                     AppSection.VN_MEMO -> "Постановления № 1/1 и № 104 • оформление ВН и ВКК"
                                     AppSection.ORDER_1201 -> "Приказ МЗ РБ № 1201 от 12.09.2022 • $count1201"
+                                    AppSection.FAVORITES -> "Сохранённые записи • ${AppSettings.favoriteKeys.size}"
                                     AppSection.ONCO_389 -> "Скрининг • Диагностический минимум"
                                     AppSection.ANTIBIOTICS -> {
                                         val abxVer = VnCalculatorEngine.antibioticsDb?.version.orEmpty()
@@ -836,7 +842,7 @@ fun VnMainScreen() {
                                         "$subTitle • № 522$verPart"
                                     }
                                     AppSection.DOSE_CALC -> "CKD-EPI 2021, ОПП и подбор доз препаратов"
-                                    AppSection.VTE_SCALES -> "64 расчёта и 4 шкалы ВТЭО"
+                                    AppSection.VTE_SCALES -> "${VnCalculatorEngine.medicalCalculatorsDb?.formulas?.size ?: 89} расчётов и шкал"
                                     AppSection.VTE_ANTICOAG -> when (vteAnticoagMode) {
                                         VteSubMode.PERIOP -> "Периоперационная отмена и мост-терапия • № 17, № 55, № 57"
                                         else -> "Расчёт доз НМГ и ПОАК с учётом СКФ • Постановление № 17"
@@ -897,14 +903,7 @@ fun VnMainScreen() {
                                     }
                                 }
                             }
-                            IconButton(onClick = { showPcBridgeDialog = true }) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_monitor_smartphone),
-                                    contentDescription = "Отправить на ПК",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            if (currentSection == AppSection.VN_CALC) {
+                            if (currentSection == AppSection.VN_CALC || currentSection == AppSection.ORDER_1657) {
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
@@ -995,10 +994,42 @@ fun VnMainScreen() {
                                 currentSection = AppSection.ORDER_1657
                             },
                             onOpenHasBled = {
-                                vteUiState.selectedScale = VteScaleType.HAS_BLED
                                 medCalcState.closeSubScreen()
-                                medCalcState.showVteScales = true
+                                medCalcState.activeCalculatorId = "has_bled_score"
                                 currentSection = AppSection.VTE_SCALES
+                            },
+                            onOpenClinicalProtocols = { q ->
+                                clinicalProtocolsState.openedProtocol = null
+                                clinicalProtocolsState.showFavoritesOnly = false
+                                clinicalProtocolsState.selectedSpecialty = null
+                                clinicalProtocolsState.searchQuery = q
+                                currentSection = AppSection.CLINICAL_PROTOCOLS
+                            },
+                            onOpenProtocolById = { pid ->
+                                scope.launch {
+                                    val repo = ClinicalProtocolsRepository(context)
+                                    val summary = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        runCatching { repo.getProtocolSummary(pid) }.getOrNull()
+                                    }
+                                    if (summary != null) {
+                                        clinicalProtocolsState.openedProtocol = summary
+                                        currentSection = AppSection.CLINICAL_PROTOCOLS
+                                    }
+                                }
+                            },
+                            onOpenCalculatorById = { calcId ->
+                                medCalcState.closeSubScreen()
+                                medCalcState.activeCalculatorId = calcId
+                                currentSection = AppSection.VTE_SCALES
+                            },
+                            onOpen1201 = { q ->
+                                search1201Query = q
+                                currentSection = AppSection.ORDER_1201
+                            },
+                            onOpenAntibiotic = { q ->
+                                searchAbxQuery = q
+                                abxSubMode = AbxSubMode.NOSOLOGIES
+                                currentSection = AppSection.ANTIBIOTICS
                             }
                         )
                     }
@@ -1171,10 +1202,13 @@ private fun UnifiedSwipeableBottomPanel(
     var dragPointerRoot by remember { mutableStateOf(Offset.Zero) }
     var overlayRootOffset by remember { mutableStateOf(Offset.Zero) }
     val slotBounds = remember { mutableStateMapOf<Int, Rect>() }
+    val gridCardBounds = remember { mutableStateMapOf<AppSection, Rect>() }
     var gridBounds by remember { mutableStateOf<Rect?>(null) }
     var hoveredSlotIndex by remember { mutableStateOf<Int?>(null) }
+    var hoveredGridSection by remember { mutableStateOf<AppSection?>(null) }
     var dragStartProgress by remember { mutableFloatStateOf(0f) }
     var infoDialogSection by remember { mutableStateOf<AppSection?>(null) }
+    val panelContext = androidx.compose.ui.platform.LocalContext.current
 
     if (infoDialogSection != null) {
         val info = infoDialogSection!!
@@ -1258,8 +1292,20 @@ private fun UnifiedSwipeableBottomPanel(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { infoDialogSection = null }) {
-                    Text("Закрыть")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val canDisable = AppSection.entries.count { AppSettings.isSectionEnabled(it) } > 1
+                    TextButton(
+                        enabled = canDisable,
+                        onClick = {
+                            AppSettings.setSectionEnabled(panelContext, info, false)
+                            infoDialogSection = null
+                        }
+                    ) {
+                        Text("Отключить экран", color = if (canDisable) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = { infoDialogSection = null }) {
+                        Text("Закрыть")
+                    }
                 }
             }
         )
@@ -1312,11 +1358,26 @@ private fun UnifiedSwipeableBottomPanel(
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
                 }
+                fromIdx == null -> {
+                    val targetSec = gridCardBounds.entries.firstOrNull { (s, r) -> s != dragged && r.contains(dropPos) }?.key
+                    if (targetSec != null) {
+                        val order = AppSettings.sectionOrder.toMutableList()
+                        val fromOrder = order.indexOf(dragged)
+                        val toOrder = order.indexOf(targetSec)
+                        if (fromOrder >= 0 && toOrder >= 0 && fromOrder != toOrder) {
+                            val item = order.removeAt(fromOrder)
+                            order.add(toOrder, item)
+                            AppSettings.updateSectionOrder(panelContext, order)
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                    }
+                }
             }
         }
         draggedSection = null
         dragFromPinnedIndex = null
         hoveredSlotIndex = null
+        hoveredGridSection = null
     }
 
     val verticalSwipeModifier = Modifier.pointerInput(maxTravelPx) {
@@ -1328,19 +1389,19 @@ private fun UnifiedSwipeableBottomPanel(
                 val cur = panelProgress.value
                 val delta = cur - dragStartProgress
                 val target = when {
-                    delta > 0.12f -> 1f
-                    delta < -0.12f -> 0f
-                    cur >= 0.5f -> 1f
+                    delta > 0.06f -> 1f
+                    delta < -0.06f -> 0f
+                    cur >= 0.45f -> 1f
                     else -> 0f
                 }
                 onAnimateTo(target)
             },
             onDragCancel = {
-                onAnimateTo(if (panelProgress.value >= 0.5f) 1f else 0f)
+                onAnimateTo(if (panelProgress.value >= 0.45f) 1f else 0f)
             },
             onVerticalDrag = { _, dragAmount ->
                 scope.launch {
-                    val next = (panelProgress.value - dragAmount / maxTravelPx).coerceIn(0f, 1f)
+                    val next = (panelProgress.value - (dragAmount * 1.6f) / maxTravelPx).coerceIn(0f, 1f)
                     panelProgress.snapTo(next)
                 }
             }
@@ -1414,9 +1475,9 @@ private fun UnifiedSwipeableBottomPanel(
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(36.dp)
-                                .height(3.5.dp)
-                                .clip(RoundedCornerShape(2.dp))
+                                .width(52.dp)
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp))
                                 .background(MaterialTheme.colorScheme.outlineVariant)
                         )
                     }
@@ -1488,35 +1549,29 @@ private fun UnifiedSwipeableBottomPanel(
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (slotSec != null) {
-                                    val isDarkDock = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-                                    val iconTint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    val animatedTileBg by androidx.compose.animation.animateColorAsState(
+                                        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                        animationSpec = tween(durationMillis = 220),
+                                        label = "dock_tile_bg"
+                                    )
+                                    val animatedIconTint by androidx.compose.animation.animateColorAsState(
+                                        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        animationSpec = tween(durationMillis = 220),
+                                        label = "dock_icon_tint"
+                                    )
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .width(24.dp)
-                                                .height(2.5.dp)
-                                                .clip(RoundedCornerShape(2.dp))
-                                                .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        Box(
-                                            modifier = Modifier
                                                 .width(42.dp)
-                                                .height(28.dp)
+                                                .height(30.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(
-                                                    if (isSelected) {
-                                                        MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkDock) 0.20f else 0.11f)
-                                                    } else {
-                                                        Color.Transparent
-                                                    }
-                                                ),
+                                                .background(animatedTileBg),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            CompositionLocalProvider(LocalContentColor provides iconTint) {
+                                            CompositionLocalProvider(LocalContentColor provides animatedIconTint) {
                                                 SectionIcon(section = slotSec, selected = isSelected)
                                             }
                                         }
@@ -1595,7 +1650,8 @@ private fun UnifiedSwipeableBottomPanel(
                             .padding(start = 14.dp, end = 14.dp, bottom = 18.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        AppSection.entries.chunked(2).forEach { pair ->
+                        val visibleSections = AppSettings.sectionOrder.filter { AppSettings.isSectionEnabled(it) }
+                        visibleSections.chunked(2).forEach { pair ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1604,19 +1660,27 @@ private fun UnifiedSwipeableBottomPanel(
                                     val isCurrent = currentSection == sec
                                     val isPinned = sec in pinnedSections
                                     val isBeingDragged = draggedSection == sec && dragFromPinnedIndex == null
+                                    val isHoveredGrid = hoveredGridSection == sec && draggedSection != sec
                                     var cardRect by remember(sec) { mutableStateOf(Rect.Zero) }
                                     Surface(
                                         shape = RoundedCornerShape(18.dp),
-                                        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surface,
+                                        color = when {
+                                            isHoveredGrid -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                            isCurrent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                            else -> MaterialTheme.colorScheme.surface
+                                        },
                                         tonalElevation = if (isCurrent) 2.dp else 1.dp,
                                         border = BorderStroke(
-                                            if (isCurrent) 1.5.dp else 1.dp,
-                                            if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                            if (isCurrent || isHoveredGrid) 1.5.dp else 1.dp,
+                                            if (isCurrent || isHoveredGrid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
                                             .graphicsLayer { alpha = if (isBeingDragged) 0.35f else 1f }
-                                            .onGloballyPositioned { cardRect = it.boundsInRoot() }
+                                            .onGloballyPositioned {
+                                                cardRect = it.boundsInRoot()
+                                                gridCardBounds[sec] = cardRect
+                                            }
                                             .clip(RoundedCornerShape(18.dp))
                                             .clickable { onSelectSection(sec) }
                                             .pointerInput(sec) {
@@ -1631,6 +1695,7 @@ private fun UnifiedSwipeableBottomPanel(
                                                         change.consume()
                                                         dragPointerRoot += dragAmount
                                                         hoveredSlotIndex = slotBounds.entries.firstOrNull { (_, r) -> r.contains(dragPointerRoot) }?.key
+                                                        hoveredGridSection = gridCardBounds.entries.firstOrNull { (s, r) -> s != sec && r.contains(dragPointerRoot) }?.key
                                                     },
                                                     onDragEnd = { finishDrag() },
                                                     onDragCancel = { finishDrag() }
@@ -1773,6 +1838,7 @@ private fun SectionIcon(section: AppSection, selected: Boolean) {
         AppSection.ORDER_1657 -> R.drawable.ic_sec_order_1657
         AppSection.VN_MEMO -> R.drawable.ic_sec_vn_memo
         AppSection.ORDER_1201 -> R.drawable.ic_sec_order_1201
+        AppSection.FAVORITES -> R.drawable.ic_sec_favorites
         AppSection.ONCO_389 -> R.drawable.ic_sec_onco_389
         AppSection.ANTIBIOTICS -> R.drawable.ic_sec_antibiotics
         AppSection.DOSE_CALC -> R.drawable.ic_sec_dose_calc
@@ -1820,7 +1886,12 @@ private fun SectionContent(
     onCount1657Change: (Int) -> Unit,
     onCount1201Change: (Int) -> Unit,
     onNavigateTo1657: (String) -> Unit,
-    onOpenHasBled: () -> Unit
+    onOpenHasBled: () -> Unit,
+    onOpenClinicalProtocols: (String) -> Unit = {},
+    onOpenProtocolById: (String) -> Unit = {},
+    onOpenCalculatorById: (String) -> Unit = {},
+    onOpen1201: (String) -> Unit = {},
+    onOpenAntibiotic: (String) -> Unit = {}
 ) {
     val cardScale = AppSettings.cardFontSize.cardTextScaleFactor
     when (section) {
@@ -1849,6 +1920,13 @@ private fun SectionContent(
             onFilteredCountChange = onCount1201Change,
             onNavigateTo1657 = onNavigateTo1657
         )
+        AppSection.FAVORITES -> FavoritesScreen(
+            onOpenProtocol = onOpenProtocolById,
+            onOpenCalculator = onOpenCalculatorById,
+            onOpen1657 = onNavigateTo1657,
+            onOpen1201 = onOpen1201,
+            onOpenAntibiotic = onOpenAntibiotic
+        )
         AppSection.ONCO_389 -> Onco389Screen(
             searchQuery = searchOncoQuery,
             onSearchQueryChange = onSearchOncoQueryChange
@@ -1869,6 +1947,7 @@ private fun SectionContent(
                     onSearchQueryChange = onSearchAbxQueryChange,
                     subMode = activeMode,
                     onOpenRulesWithQuery = onOpenRulesWithQuery,
+                    onOpenClinicalProtocols = onOpenClinicalProtocols,
                     doseCalcState = doseCalcState
                 )
             }
