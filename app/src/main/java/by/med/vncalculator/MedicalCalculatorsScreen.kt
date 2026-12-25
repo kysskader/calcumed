@@ -203,7 +203,8 @@ fun MedicalCalculatorsHubScreen(
     state: MedicalCalculatorsUiState,
     @Suppress("UNUSED_PARAMETER") vteState: VteUiState,
     doseCalcState: DoseCalculatorUiState,
-    sharedState: SharedIndicatorsState = remember { SharedIndicatorsState() }
+    sharedState: SharedIndicatorsState = remember { SharedIndicatorsState() },
+    onReturnToFavorites: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val db = VnCalculatorEngine.medicalCalculatorsDb
@@ -244,7 +245,16 @@ fun MedicalCalculatorsHubScreen(
             doseCalcState = doseCalcState,
             inputMap = state.getInputMap(activeCalc),
             onReset = { state.resetCalculator(activeCalc) },
-            onBack = { state.navigateBack() },
+            onBack = {
+                if (state.backStack.isNotEmpty()) {
+                    state.navigateBack()
+                } else if (onReturnToFavorites != null) {
+                    state.closeSubScreen()
+                    onReturnToFavorites()
+                } else {
+                    state.navigateBack()
+                }
+            },
             onOpenCalculator = { state.openCalculator(it, fromRelated = true) },
             cardScale = cardScale,
             animMode = animMode,
@@ -798,6 +808,13 @@ private fun MedicalCalculatorDetailScreen(
                 }
             }
         }
+        if (calc.id == "infusomat_calculator" && inputMap["dose_value"].isNullOrBlank()) {
+            val pid = inputMap["drug_preset_id"].orEmpty()
+            val preset = calc.drugPresets.firstOrNull { it.id == pid }
+            if (preset != null && preset.defaultDose > 0) {
+                inputMap["dose_value"] = SharedIndicatorsState.formatNumberCompact(preset.defaultDose, 3)
+            }
+        }
     }
 
     val snapshot = inputMap.toMap()
@@ -905,65 +922,6 @@ private fun MedicalCalculatorDetailScreen(
                 }
             }
 
-            if (activePreset != null) {
-                item(key = "preset_hint") {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(activePreset.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = primaryColor)
-                            if (activePreset.quickDilutions.isNotEmpty()) {
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items(activePreset.quickDilutions, key = { it.label }) { dil ->
-                                        val isCurDil = if (dil.pct > 0 && dil.ampMl > 0 && inputMap["prep_mode"] == "from_percent") {
-                                            inputMap["stock_conc_pct"]?.replace(',', '.')?.toDoubleOrNull() == dil.pct &&
-                                                inputMap["ampoule_volume_ml"]?.replace(',', '.')?.toDoubleOrNull() == dil.ampMl &&
-                                                inputMap["final_volume_ml"]?.replace(',', '.')?.toDoubleOrNull() == dil.volMl
-                                        } else {
-                                            inputMap["drug_amount"]?.replace(',', '.')?.toDoubleOrNull() == dil.amount &&
-                                                inputMap["final_volume_ml"]?.replace(',', '.')?.toDoubleOrNull() == dil.volMl
-                                        }
-                                        Surface(
-                                            shape = RoundedCornerShape(9.dp),
-                                            color = if (isCurDil) primaryColor else MaterialTheme.colorScheme.surface,
-                                            border = if (isCurDil) null else BorderStroke(0.5.dp, primaryColor.copy(alpha = 0.45f)),
-                                            modifier = Modifier.noRippleClickable {
-                                                if (dil.pct > 0 && dil.ampMl > 0) {
-                                                    inputMap["prep_mode"] = "from_percent"
-                                                    inputMap["stock_conc_pct"] = SharedIndicatorsState.formatNumberCompact(dil.pct, 3)
-                                                    inputMap["ampoule_volume_ml"] = SharedIndicatorsState.formatNumberCompact(dil.ampMl, 1)
-                                                } else {
-                                                    inputMap["prep_mode"] = "from_amount"
-                                                }
-                                                inputMap["drug_amount"] = SharedIndicatorsState.formatNumberCompact(dil.amount, 2)
-                                                inputMap["final_volume_ml"] = SharedIndicatorsState.formatNumberCompact(dil.volMl, 1)
-                                            }
-                                        ) {
-                                            Text(
-                                                text = dil.label,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
-                                                fontWeight = if (isCurDil) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isCurDil) MaterialTheme.colorScheme.onPrimary else primaryColor,
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            if (activePreset.rangeText.isNotBlank()) {
-                                Text("Диапазон: ${activePreset.rangeText}", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp * cardScale), color = MaterialTheme.colorScheme.onSurface)
-                            }
-                            if (activePreset.diluent.isNotBlank()) {
-                                Text("Растворитель: ${activePreset.diluent}", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.2.sp * cardScale), color = mutedColor)
-                            }
-                        }
-                    }
-                }
-            }
-
             item(key = "inputs") {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -1036,6 +994,9 @@ private fun MedicalCalculatorDetailScreen(
                                                     inputMap["drug_amount"] = SharedIndicatorsState.formatNumberCompact(preset.defaultAmount, 2)
                                                     inputMap["final_volume_ml"] = SharedIndicatorsState.formatNumberCompact(preset.defaultVolMl, 1)
                                                     inputMap["dose_unit"] = preset.doseUnit
+                                                    if (preset.defaultDose > 0) {
+                                                        inputMap["dose_value"] = SharedIndicatorsState.formatNumberCompact(preset.defaultDose, 3)
+                                                    }
                                                 }
                                             }
                                         }
@@ -1069,6 +1030,61 @@ private fun MedicalCalculatorDetailScreen(
                                                     animMode = animMode,
                                                     cardScale = cardScale
                                                 )
+                                            }
+                                            if (calc.id == "infusomat_calculator" && inp.key == "drug_preset_id" && activePreset != null) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+                                                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                                                ) {
+                                                    Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                        if (activePreset.quickDilutions.isNotEmpty()) {
+                                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                                items(activePreset.quickDilutions, key = { it.label }) { dil ->
+                                                                    val isCurDil = if (dil.pct > 0 && dil.ampMl > 0 && inputMap["prep_mode"] == "from_percent") {
+                                                                        inputMap["stock_conc_pct"]?.replace(',', '.')?.toDoubleOrNull() == dil.pct &&
+                                                                            inputMap["ampoule_volume_ml"]?.replace(',', '.')?.toDoubleOrNull() == dil.ampMl &&
+                                                                            inputMap["final_volume_ml"]?.replace(',', '.')?.toDoubleOrNull() == dil.volMl
+                                                                    } else {
+                                                                        inputMap["drug_amount"]?.replace(',', '.')?.toDoubleOrNull() == dil.amount &&
+                                                                            inputMap["final_volume_ml"]?.replace(',', '.')?.toDoubleOrNull() == dil.volMl
+                                                                    }
+                                                                    Surface(
+                                                                        shape = RoundedCornerShape(9.dp),
+                                                                        color = if (isCurDil) primaryColor else MaterialTheme.colorScheme.surface,
+                                                                        border = if (isCurDil) null else BorderStroke(0.5.dp, primaryColor.copy(alpha = 0.45f)),
+                                                                        modifier = Modifier.noRippleClickable {
+                                                                            if (dil.pct > 0 && dil.ampMl > 0) {
+                                                                                inputMap["prep_mode"] = "from_percent"
+                                                                                inputMap["stock_conc_pct"] = SharedIndicatorsState.formatNumberCompact(dil.pct, 3)
+                                                                                inputMap["ampoule_volume_ml"] = SharedIndicatorsState.formatNumberCompact(dil.ampMl, 1)
+                                                                            } else {
+                                                                                inputMap["prep_mode"] = "from_amount"
+                                                                            }
+                                                                            inputMap["drug_amount"] = SharedIndicatorsState.formatNumberCompact(dil.amount, 2)
+                                                                            inputMap["final_volume_ml"] = SharedIndicatorsState.formatNumberCompact(dil.volMl, 1)
+                                                                        }
+                                                                    ) {
+                                                                        Text(
+                                                                            text = dil.label,
+                                                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
+                                                                            fontWeight = if (isCurDil) FontWeight.Bold else FontWeight.Medium,
+                                                                            color = if (isCurDil) MaterialTheme.colorScheme.onPrimary else primaryColor,
+                                                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                        if (activePreset.rangeText.isNotBlank()) {
+                                                            Text("Диапазон: ${activePreset.rangeText}", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.3.sp * cardScale), color = MaterialTheme.colorScheme.onSurface)
+                                                        }
+                                                        if (activePreset.diluent.isNotBlank()) {
+                                                            Text("Растворитель: ${activePreset.diluent}", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp * cardScale), color = mutedColor)
+                                                        }
+                                                    }
+                                                }
                                             }
                                             if (inp.help.isNotBlank()) {
                                                 Text(inp.help, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp * cardScale), color = mutedColor)

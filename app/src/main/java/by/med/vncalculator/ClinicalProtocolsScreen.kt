@@ -516,7 +516,10 @@ private sealed class ReaderRowItem(val key: String, val ownerSectionId: Long) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ClinicalProtocolsScreen(state: ClinicalProtocolsUiState) {
+fun ClinicalProtocolsScreen(
+    state: ClinicalProtocolsUiState,
+    onReturnToFavorites: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val repository = remember(context.applicationContext) {
         ClinicalProtocolsRepository(context.applicationContext)
@@ -591,7 +594,10 @@ fun ClinicalProtocolsScreen(state: ClinicalProtocolsUiState) {
             protocol = opened,
             repository = repository,
             state = state,
-            onBack = { state.openedProtocol = null }
+            onBack = {
+                state.openedProtocol = null
+                onReturnToFavorites?.invoke()
+            }
         )
     } else {
         ClinicalProtocolsCatalogView(

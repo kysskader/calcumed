@@ -13,6 +13,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -269,6 +272,7 @@ fun VnMainScreen() {
     val scope = rememberCoroutineScope()
     val pinnedSections = AppSettings.pinnedSections.toList()
     var currentSection by rememberSaveable { mutableStateOf(AppSettings.startSection) }
+    var returnToFavorites by remember { mutableStateOf(false) }
     val panelProgress = remember { Animatable(0f) }
     val isPanelExpanded = panelProgress.value > 0.1f
     val animDuration = if (AppSettings.animationMode == AnimationMode.OFF) 0 else 240
@@ -361,6 +365,32 @@ fun VnMainScreen() {
             showAboutPage -> showAboutPage = false
             isPanelExpanded -> animatePanelTo(0f)
             drawerState.isOpen -> scope.launch { drawerState.close() }
+            returnToFavorites && currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.isProtocolFullscreen -> {
+                clinicalProtocolsState.isProtocolFullscreen = false
+            }
+            returnToFavorites && currentSection == AppSection.CLINICAL_PROTOCOLS -> {
+                clinicalProtocolsState.openedProtocol = null
+                returnToFavorites = false
+                currentSection = AppSection.FAVORITES
+            }
+            returnToFavorites && currentSection == AppSection.VTE_SCALES && medCalcState.backStack.isNotEmpty() -> {
+                medCalcState.closeSubScreen()
+            }
+            returnToFavorites && currentSection == AppSection.VTE_SCALES -> {
+                medCalcState.closeSubScreen()
+                returnToFavorites = false
+                currentSection = AppSection.FAVORITES
+            }
+            returnToFavorites && currentSection in setOf(AppSection.ORDER_1657, AppSection.ORDER_1201, AppSection.ANTIBIOTICS) -> {
+                when (currentSection) {
+                    AppSection.ORDER_1657 -> search1657Query = ""
+                    AppSection.ORDER_1201 -> search1201Query = ""
+                    AppSection.ANTIBIOTICS -> searchAbxQuery = ""
+                    else -> {}
+                }
+                returnToFavorites = false
+                currentSection = AppSection.FAVORITES
+            }
             currentSection == AppSection.ORDER_1201 && expanded1201Key != null -> expanded1201Key = null
             currentSection == AppSection.ORDER_1657 && search1657Query.isNotBlank() -> search1657Query = ""
             currentSection == AppSection.VN_MEMO && searchVnMemoQuery.isNotBlank() -> searchVnMemoQuery = ""
@@ -393,7 +423,7 @@ fun VnMainScreen() {
             (currentSection == AppSection.CLINICAL_PROTOCOLS && (clinicalProtocolsState.openedProtocol != null || clinicalProtocolsState.searchQuery.isNotBlank() || clinicalProtocolsState.showFavoritesOnly || clinicalProtocolsState.selectedSpecialty != null))
     )
 
-    BackHandler(enabled = showAboutPage || isPanelExpanded || drawerState.isOpen || hasSmartBackAction) {
+    BackHandler(enabled = showAboutPage || isPanelExpanded || drawerState.isOpen || returnToFavorites || hasSmartBackAction) {
         handleSmartBack()
     }
 
@@ -1024,6 +1054,7 @@ fun VnMainScreen() {
                                     }
                                     if (summary != null) {
                                         clinicalProtocolsState.openedProtocol = summary
+                                        returnToFavorites = true
                                         currentSection = AppSection.CLINICAL_PROTOCOLS
                                     }
                                 }
@@ -1031,17 +1062,31 @@ fun VnMainScreen() {
                             onOpenCalculatorById = { calcId ->
                                 medCalcState.closeSubScreen()
                                 medCalcState.activeCalculatorId = calcId
+                                returnToFavorites = true
                                 currentSection = AppSection.VTE_SCALES
                             },
                             onOpen1201 = { q ->
                                 search1201Query = q
+                                returnToFavorites = true
                                 currentSection = AppSection.ORDER_1201
                             },
                             onOpenAntibiotic = { q ->
                                 searchAbxQuery = q
                                 abxSubMode = AbxSubMode.NOSOLOGIES
+                                returnToFavorites = true
                                 currentSection = AppSection.ANTIBIOTICS
-                            }
+                            },
+                            onOpen1657FromFavorites = { q ->
+                                search1657Query = q
+                                returnToFavorites = true
+                                currentSection = AppSection.ORDER_1657
+                            },
+                            onReturnToFavorites = if (returnToFavorites) {
+                                {
+                                    returnToFavorites = false
+                                    currentSection = AppSection.FAVORITES
+                                }
+                            } else null
                         )
                     }
                     if (animMode == AnimationMode.SMOOTH) {
@@ -1109,6 +1154,7 @@ fun VnMainScreen() {
                         animatePanelTo(target)
                     },
                     onSelectSection = { sec ->
+                        returnToFavorites = false
                         currentSection = sec
                         showSwipeHint = false
                         if (panelProgress.value > 0f) animatePanelTo(0f)
@@ -1857,10 +1903,136 @@ private fun SectionIcon(section: AppSection, selected: Boolean) {
         AppSection.VTE_ANTICOAG -> R.drawable.ic_sec_vte_anticoag
         AppSection.CLINICAL_PROTOCOLS -> R.drawable.ic_sec_clinical_protocols
     }
+    var wasSelected by remember(section) { mutableStateOf(selected) }
+    val scale = remember(section) { Animatable(1f) }
+    val rotation = remember(section) { Animatable(0f) }
+    val offsetY = remember(section) { Animatable(0f) }
+    LaunchedEffect(section, selected) {
+        if (selected && !wasSelected && AppSettings.animationMode != AnimationMode.OFF) {
+            when (section) {
+                AppSection.FAVORITES -> {
+                    launch {
+                        scale.animateTo(
+                            1f,
+                            keyframes {
+                                durationMillis = 360
+                                1.24f at 110
+                                0.96f at 230
+                            }
+                        )
+                    }
+                    launch {
+                        rotation.snapTo(0f)
+                        rotation.animateTo(
+                            360f,
+                            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+                        )
+                        rotation.snapTo(0f)
+                    }
+                }
+                AppSection.VN_CALC -> {
+                    launch { offsetY.snapTo(-5f); offsetY.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium)) }
+                    launch { scale.snapTo(1.16f); scale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium)) }
+                }
+                AppSection.ANTIBIOTICS -> {
+                    launch {
+                        rotation.animateTo(
+                            0f,
+                            keyframes {
+                                durationMillis = 320
+                                -18f at 80
+                                11f at 180
+                                -4f at 250
+                            }
+                        )
+                    }
+                    launch { scale.snapTo(1.16f); scale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)) }
+                }
+                AppSection.DOSE_CALC -> {
+                    launch {
+                        rotation.animateTo(
+                            0f,
+                            keyframes {
+                                durationMillis = 340
+                                -22f at 90
+                                16f at 200
+                                -5f at 270
+                            }
+                        )
+                    }
+                    launch { scale.snapTo(1.14f); scale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)) }
+                }
+                AppSection.VTE_SCALES -> {
+                    launch {
+                        rotation.animateTo(
+                            0f,
+                            keyframes {
+                                durationMillis = 360
+                                -14f at 75
+                                12f at 165
+                                -6f at 255
+                            }
+                        )
+                    }
+                    launch { scale.snapTo(1.12f); scale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)) }
+                }
+                AppSection.VTE_ANTICOAG -> {
+                    launch {
+                        offsetY.animateTo(
+                            0f,
+                            keyframes {
+                                durationMillis = 320
+                                -5f at 90
+                                2.5f at 200
+                            }
+                        )
+                    }
+                    launch { scale.snapTo(1.18f); scale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium)) }
+                }
+                AppSection.ONCO_389 -> {
+                    launch {
+                        scale.animateTo(
+                            1f,
+                            keyframes {
+                                durationMillis = 380
+                                1.2f at 85
+                                0.94f at 170
+                                1.11f at 255
+                            }
+                        )
+                    }
+                }
+                AppSection.ORDER_1657,
+                AppSection.VN_MEMO,
+                AppSection.ORDER_1201,
+                AppSection.CLINICAL_PROTOCOLS -> {
+                    launch {
+                        rotation.animateTo(
+                            0f,
+                            keyframes {
+                                durationMillis = 300
+                                -11f at 80
+                                6f at 190
+                            }
+                        )
+                    }
+                    launch { scale.snapTo(1.13f); scale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)) }
+                }
+            }
+        }
+        wasSelected = selected
+    }
     Icon(
         painter = painterResource(id = iconRes),
         contentDescription = null,
-        modifier = Modifier.size(if (selected) 23.dp else 22.dp)
+        modifier = Modifier
+            .size(if (selected) 23.dp else 22.dp)
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+                rotationZ = rotation.value
+                translationY = offsetY.value * density
+            }
     )
 }
 
@@ -1903,7 +2075,9 @@ private fun SectionContent(
     onOpenProtocolById: (String) -> Unit = {},
     onOpenCalculatorById: (String) -> Unit = {},
     onOpen1201: (String) -> Unit = {},
-    onOpenAntibiotic: (String) -> Unit = {}
+    onOpenAntibiotic: (String) -> Unit = {},
+    onOpen1657FromFavorites: (String) -> Unit = {},
+    onReturnToFavorites: (() -> Unit)? = null
 ) {
     val cardScale = AppSettings.cardFontSize.cardTextScaleFactor
     when (section) {
@@ -1935,7 +2109,7 @@ private fun SectionContent(
         AppSection.FAVORITES -> FavoritesScreen(
             onOpenProtocol = onOpenProtocolById,
             onOpenCalculator = onOpenCalculatorById,
-            onOpen1657 = onNavigateTo1657,
+            onOpen1657 = onOpen1657FromFavorites,
             onOpen1201 = onOpen1201,
             onOpenAntibiotic = onOpenAntibiotic
         )
@@ -1975,7 +2149,8 @@ private fun SectionContent(
             state = medCalcState,
             vteState = vteUiState,
             doseCalcState = doseCalcState,
-            sharedState = sharedIndicatorsState
+            sharedState = sharedIndicatorsState,
+            onReturnToFavorites = onReturnToFavorites
         )
         AppSection.VTE_ANTICOAG -> {
             val activeMode = if (vteAnticoagMode == VteSubMode.SCALES) VteSubMode.DOSES else vteAnticoagMode
@@ -1996,7 +2171,10 @@ private fun SectionContent(
                 )
             }
         }
-        AppSection.CLINICAL_PROTOCOLS -> ClinicalProtocolsScreen(state = clinicalProtocolsState)
+        AppSection.CLINICAL_PROTOCOLS -> ClinicalProtocolsScreen(
+            state = clinicalProtocolsState,
+            onReturnToFavorites = onReturnToFavorites
+        )
     }
 }
 

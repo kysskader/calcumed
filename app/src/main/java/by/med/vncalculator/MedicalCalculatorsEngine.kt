@@ -101,6 +101,7 @@ data class InfusomatPresetDef(
     val diluent: String,
     val defaultPct: Double = 0.0,
     val defaultAmpMl: Double = 0.0,
+    val defaultDose: Double = 0.0,
     val quickDilutions: List<InfusomatDilution> = emptyList()
 )
 
@@ -276,6 +277,7 @@ object MedicalCalculatorsEngine {
                     diluent = po.optString("diluent", ""),
                     defaultPct = po.optDouble("default_pct", 0.0),
                     defaultAmpMl = po.optDouble("default_amp_ml", 0.0),
+                    defaultDose = po.optDouble("default_dose", po.optDouble("min_dose", 0.0)),
                     quickDilutions = qdList
                 )
             } else emptyList()
@@ -494,7 +496,7 @@ object MedicalCalculatorsEngine {
                 val norm = v.num("normal_ccr") ?: 100.0
                 if (norm <= 0) return null
                 val maint = load * (0.33 + 0.67 * (ccr / norm).coerceIn(0.0, 1.5))
-                MedicalCalcOutput(fmt(maint, 0), "мг каждые 12 ч", "Первая (нагрузочная) доза остаётся полной: ${fmt(load, 0)} мг", "Ориентировочная поддерживающая доза по Пост. № 93", ccr < 30)
+                MedicalCalcOutput(fmt(maint, 0), "мг каждые 12 ч", "Первая (нагрузочная) доза остаётся полной: ${fmt(load, 0)} мг", "Ориентировочная поддерживающая доза", ccr < 30)
             }
             "neurogenic_bladder_qol" -> {
                 val d1 = v.num("d1_sum") ?: return null
@@ -1090,7 +1092,7 @@ object MedicalCalculatorsEngine {
                 val defib = min(w * 4.0, 200.0)
                 val epi = min(w * 0.01, 1.0)
                 val amio = min(w * 5.0, 300.0)
-                MedicalCalcOutput(fmt(defib, 0), "Дж (дефибрилляция)", "Адреналин: ${fmt(epi, 2)} мг (1:10 000 = ${fmt(epi * 10, 1)} мл) • Амиодарон: ${fmt(amio, 0)} мг", "Постановление МЗ РБ № 118 (экстренные дозы детям)", true)
+                MedicalCalcOutput(fmt(defib, 0), "Дж (дефибрилляция)", "Адреналин: ${fmt(epi, 2)} мг (1:10 000 = ${fmt(epi * 10, 1)} мл) • Амиодарон: ${fmt(amio, 0)} мг", "Экстренные реанимационные дозы детям", true)
             }
             "ufh_bolus_and_infusion_start" -> {
                 val w = v.num("weight_kg") ?: return null

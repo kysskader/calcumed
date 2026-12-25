@@ -681,8 +681,7 @@ internal object MedicalCalculatorsV29Handlers {
                         "U_min" -> (dose * 60.0) / concMgMl
                         else -> dose / concMgMl
                     }
-                    val gtt = d("drop_factor", 20.0) ?: 20.0
-                    MedicalCalcOutput(fmt(rate, 2), "мл/ч", "Конц.: ${fmt(concMgMl, 3)} мг/мл (или ЕД/мл) • ${fmt(rate * gtt / 60.0, 1)} кап/мин", "Скорость инфузомата")
+                    MedicalCalcOutput(fmt(rate, 2), "мл/ч", "Конц.: ${fmt(concMgMl, 3)} мг/мл (${fmt(concMgMl / 10.0, 3)}%) • ${fmt(rate / 60.0, 2)} мл/мин", "Скорость инфузомата")
                 } else {
                     val rate = req("rate_ml_h_input") ?: return null
                     val dose = when (unit) {
@@ -741,7 +740,7 @@ internal object MedicalCalculatorsV29Handlers {
                     (if (b("thrombophilia")) 3 else 0) + (if (b("trauma_or_surgery_1m")) 2 else 0) + (if (b("age_gt_70")) 2 else 0) +
                     (if (b("hf_or_rf")) 1 else 0) + (if (b("ami_or_stroke")) 1 else 0) + (if (b("acute_infection_or_rheum")) 1 else 0) +
                     (if (b("obesity_bmi_30")) 1 else 0) + (if (b("hrt_or_oc")) 1 else 0)
-                MedicalCalcOutput("$tot", "баллов", "Пост. МЗ РБ № 43 (возраст >70 = +2 б.)", if (tot >= 4) "Высокий риск ВТЭО (≥ 4) — показана профилактика" else "Низкий риск ВТЭО (< 4)", tot >= 4)
+                MedicalCalcOutput("$tot", "баллов", "Возраст > 70 лет = +2 б.", if (tot >= 4) "Высокий риск ВТЭО (≥ 4) — показана профилактика" else "Низкий риск ВТЭО (< 4)", tot >= 4)
             }
 
             "improve_bleeding_score" -> {
@@ -872,7 +871,7 @@ internal object MedicalCalculatorsV29Handlers {
                     else -> 0
                 } else 0
                 val st = max(stCr, stUo)
-                MedicalCalcOutput(if (st == 0) "Нет ОПП" else "Стадия $st", "KDIGO / Пост. № 93", "Кратность SCr: ×${fmt(ratio, 2)} • ΔSCr: ${fmt(diff, 1)} мкмоль/л", if (st >= 2) "Тяжёлое ОПП — пересмотреть нефротоксичные ЛС и дозы!" else if (st == 1) "Начальное ОПП — контроль диуреза и SCr" else "Критерии ОПП не достигнуты", st >= 2)
+                MedicalCalcOutput(if (st == 0) "Нет ОПП" else "Стадия $st", "KDIGO", "Кратность SCr: ×${fmt(ratio, 2)} • ΔSCr: ${fmt(diff, 1)} мкмоль/л", if (st >= 2) "Тяжёлое ОПП — пересмотреть нефротоксичные ЛС и дозы!" else if (st == 1) "Начальное ОПП — контроль диуреза и SCr" else "Критерии ОПП не достигнуты", st >= 2)
             }
 
             "corrected_sodium_hyperglycemia" -> {
@@ -904,7 +903,7 @@ internal object MedicalCalculatorsV29Handlers {
                     "5" -> "Агональный пациент (операция для спасения)"
                     else -> "Смерть мозга (донор органов)"
                 }
-                MedicalCalcOutput("ASA $c$e", "Пост. № 57", "Категория операции: ${s("surgery_grade", "medium")}", lbl, c.toInt() >= 3)
+                MedicalCalcOutput("ASA $c$e", "класс", "Категория операции: ${s("surgery_grade", "medium")}", lbl, c.toInt() >= 3)
             }
 
             "rcri_cardiac_risk" -> {
@@ -972,7 +971,7 @@ internal object MedicalCalculatorsV29Handlers {
                 val apfel = (if (b("female")) 1 else 0) + (if (b("nonsmoker")) 1 else 0) + (if (b("history_ponv_motion")) 1 else 0) + (if (b("postop_opioids")) 1 else 0)
                 val p57 = apfel + (if (b("high_risk_surgery")) 1 else 0) + (if (b("age_lt_60")) 1 else 0)
                 val pct = listOf("10%", "21%", "39%", "61%", "79%")[apfel.coerceIn(0, 4)]
-                MedicalCalcOutput("$apfel", "б. Apfel-4 (~$pct)", "Пост. № 57 (0–6 факторов): $p57", if (apfel >= 3) "Высокий риск ПОТР — комбинированная профилактика" else if (apfel == 2) "Умеренный риск ПОТР" else "Низкий риск ПОТР", apfel >= 3)
+                MedicalCalcOutput("$apfel", "б. Apfel-4 (~$pct)", "Расширенная оценка (0–6 факторов): $p57", if (apfel >= 3) "Высокий риск ПОТР — комбинированная профилактика" else if (apfel == 2) "Умеренный риск ПОТР" else "Низкий риск ПОТР", apfel >= 3)
             }
 
             "nonverbal_pain_scale_post57" -> {
@@ -996,7 +995,7 @@ internal object MedicalCalculatorsV29Handlers {
                     "asa" -> "АСК: продолжить при высоком СС-риске (кроме нейрохирургии)"
                     else -> "Оценить совместимость терапии в день операции"
                 }
-                MedicalCalcOutput(if (b("is_emergency")) "Экстренно" else if (fastOk) "Голод соблюдён" else "Риск аспирации!", "Пост. № 57", "Твёрдая пища: ${fmt(solid, 1)} ч (≥6) • Прозр. жидкость: ${fmt(liq, 1)} ч (≥2)\n$medNote", if (!fastOk && !b("is_emergency")) "Недостаточное время голодания!" else "Готовность по режиму голодания", !fastOk && !b("is_emergency"))
+                MedicalCalcOutput(if (b("is_emergency")) "Экстренно" else if (fastOk) "Голод соблюдён" else "Риск аспирации!", "контроль", "Твёрдая пища: ${fmt(solid, 1)} ч (≥6) • Прозр. жидкость: ${fmt(liq, 1)} ч (≥2)\n$medNote", if (!fastOk && !b("is_emergency")) "Недостаточное время голодания!" else "Готовность по режиму голодания", !fastOk && !b("is_emergency"))
             }
 
             "grace_acs_score" -> {
@@ -1079,7 +1078,7 @@ internal object MedicalCalculatorsV29Handlers {
                     "cm_5_7" -> if (nh < 8) "4-е сутки" else if (nh <= 15) "6-е сутки" else "8-е сутки"
                     else -> "12-е сутки (после КТ-контроля)"
                 }
-                MedicalCalcOutput(fmt(dose, 1), "мг", "$tlt\nСтарт ОАК при ФП (Пост. № 1/2026): $dayOak", "Реперфузия и вторичная профилактика ИИ")
+                MedicalCalcOutput(fmt(dose, 1), "мг", "$tlt\nСтарт ОАК при ФП: $dayOak", "Реперфузия и вторичная профилактика ИИ")
             }
 
             "ica_stenosis_nascet_ecst" -> {
@@ -1106,9 +1105,9 @@ internal object MedicalCalculatorsV29Handlers {
                     "ufh" -> Triple("${fmtInt(75.0 * w)} ЕД", "болюс + ${fmtInt((if (m < 12) 28.0 else 20.0) * w)} ЕД/ч", "Контроль АЧТВ через 4–6 ч")
                     "warfarin" -> Triple(fmt(min(10.0, (if (b("liver_dysf")) 0.1 else 0.2) * w), 1), "мг/сут (старт)", "Целевое МНО 2,0–3,0")
                     "asa" -> Triple(fmt(min(100.0, 3.0 * w), 0), "мг/сут", "АСК 1–5 мг/кг/сут")
-                    else -> Triple("По весу", "Ривароксабан", "См. инструкцию / Пост. № 127")
+                    else -> Triple("По весу", "Ривароксабан", "См. инструкцию к препарату")
                 }
-                MedicalCalcOutput(valStr, unit, note, "Детская АКТ при инсульте (Пост. № 127)")
+                MedicalCalcOutput(valStr, unit, note, "Детская АКТ при инсульте")
             }
 
             "anc_absolute_neutrophils" -> {
