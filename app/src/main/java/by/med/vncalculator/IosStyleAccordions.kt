@@ -29,13 +29,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -633,7 +636,8 @@ fun <T> IosInlineDropdownSelector(
     maxDropdownHeight: Dp = 260.dp,
     animMode: AnimationMode = AppSettings.animationMode,
     cardScale: Float = AppSettings.cardFontSize.cardTextScaleFactor,
-    itemKey: ((T) -> Any)? = null
+    itemKey: ((T) -> Any)? = null,
+    searchable: Boolean = false
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
     val borderColor = rememberIosCardBorderColor(expanded, accentColor, animMode)
@@ -642,6 +646,17 @@ fun <T> IosInlineDropdownSelector(
         animationSpec = if (animMode == AnimationMode.OFF) snap() else tween(animMode.durationMs, easing = FastOutSlowInEasing),
         label = "ios_dropdown_chevron"
     )
+    var searchQuery by remember { mutableStateOf("") }
+    LaunchedEffect(expanded) {
+        if (!expanded) searchQuery = ""
+    }
+    val filteredItems = remember(items, searchQuery, searchable) {
+        if (!searchable || searchQuery.isBlank()) items
+        else {
+            val q = searchQuery.trim().lowercase()
+            items.filter { itemLabel(it).lowercase().contains(q) }
+        }
+    }
 
     Surface(
         shape = RoundedCornerShape(if (nested) 12.dp else 14.dp),
@@ -686,13 +701,70 @@ fun <T> IosInlineDropdownSelector(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
                     )
+                    if (searchable) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(9.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = "Поиск...",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp * cardScale),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 13.sp * cardScale,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Очистить",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp).clickable { searchQuery = "" }
+                                )
+                            }
+                        }
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        )
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = maxDropdownHeight)
                             .verticalScroll(rememberScrollState())
                     ) {
-                        items.forEachIndexed { index, item ->
+                        if (filteredItems.isEmpty()) {
+                            Text(
+                                text = "Ничего не найдено",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp * cardScale),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                            )
+                        }
+                        filteredItems.forEachIndexed { index, item ->
                             val k = itemKey?.invoke(item) ?: index
                             key(k) {
                                 if (index > 0) {

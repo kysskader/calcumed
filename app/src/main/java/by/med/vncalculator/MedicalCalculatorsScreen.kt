@@ -1069,7 +1069,11 @@ private fun MedicalCalculatorDetailScreen(
         calc.inputs.filter { it.help.isNotBlank() }
     }
     val doseUnitInput = remember(calc.inputs) {
-        if (calc.id == "infusomat_calculator") calc.inputs.firstOrNull { it.key == "dose_unit" } else null
+        when (calc.id) {
+            "infusomat_calculator" -> calc.inputs.firstOrNull { it.key == "dose_unit" }
+            "ufh_dosing_and_titration" -> calc.inputs.firstOrNull { it.key == "current_rate_unit" }
+            else -> null
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -1162,19 +1166,23 @@ private fun MedicalCalculatorDetailScreen(
                         var idx = 0
                         while (idx < visibleInputs.size) {
                             val inp = visibleInputs[idx]
-                            if (calc.id == "infusomat_calculator" && inp.key == "dose_unit") {
+                            val unitPairKey = doseUnitInput?.key
+                            if (unitPairKey != null && inp.key == unitPairKey) {
                                 idx += 1
                                 continue
                             }
                             val nextRaw = visibleInputs.getOrNull(idx + 1)
-                            val next = if (calc.id == "infusomat_calculator" && nextRaw?.key == "dose_unit") {
+                            val next = if (unitPairKey != null && nextRaw?.key == unitPairKey) {
                                 visibleInputs.getOrNull(idx + 2)
                             } else nextRaw
-                            val isInfDoseRow = calc.id == "infusomat_calculator" &&
-                                (inp.key == "dose_value" || inp.key == "rate_ml_h_input") &&
-                                doseUnitInput != null
-                            val nextIsInfDose = calc.id == "infusomat_calculator" &&
-                                (next?.key == "dose_value" || next?.key == "rate_ml_h_input")
+                            val isInfDoseRow = unitPairKey != null && (
+                                (calc.id == "infusomat_calculator" && (inp.key == "dose_value" || inp.key == "rate_ml_h_input")) ||
+                                    (calc.id == "ufh_dosing_and_titration" && inp.key == "current_rate_value")
+                                )
+                            val nextIsInfDose = unitPairKey != null && (
+                                (calc.id == "infusomat_calculator" && (next?.key == "dose_value" || next?.key == "rate_ml_h_input")) ||
+                                    (calc.id == "ufh_dosing_and_titration" && next?.key == "current_rate_value")
+                                )
                             val canPair = !isInfDoseRow && !nextIsInfDose &&
                                 inp.type == "number" &&
                                 next != null && next.type == "number" &&
@@ -1223,7 +1231,7 @@ private fun MedicalCalculatorDetailScreen(
                                     NumberInputBox(inp, db, inputMap, cardScale, { writeShared(inp, it) }, Modifier.weight(1f))
                                     NumberInputBox(next, db, inputMap, cardScale, { writeShared(next, it) }, Modifier.weight(1f))
                                 }
-                                idx = if (nextRaw?.key == "dose_unit" && calc.id == "infusomat_calculator") idx + 3 else idx + 2
+                                idx = if (unitPairKey != null && nextRaw?.key == unitPairKey) idx + 3 else idx + 2
                             } else {
                                 val curVal = inputMap[inp.key].orEmpty()
                                 when (inp.type) {
@@ -1299,7 +1307,8 @@ private fun MedicalCalculatorDetailScreen(
                                                     onExpandedChange = { enumExpandedMap[inp.key] = it },
                                                     nested = true,
                                                     animMode = animMode,
-                                                    cardScale = cardScale
+                                                    cardScale = cardScale,
+                                                    searchable = inp.enumValues.size >= 10
                                                 )
                                             }
                                             if (calc.id == "infusomat_calculator" && inp.key == "drug_preset_id" && activePreset != null) {

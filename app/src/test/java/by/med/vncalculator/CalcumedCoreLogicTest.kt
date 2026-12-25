@@ -657,4 +657,45 @@ class CalcumedCoreLogicTest {
         assertTrue("Expected 0,160 мг/мл in details, got: ${infPct!!.details}", infPct.details.contains("0,160"))
         assertEquals("3,00", infPct.primaryValue)
     }
+
+    @Test
+    fun testUfhDosingAndTitrationModes() {
+        // Start mode (no aPTT yet)
+        val start = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "ufh_dosing_and_titration",
+            mapOf(
+                "pathology_mode" to "acs_cardio",
+                "weight_kg" to "75",
+                "syringe_ufh_iu" to "25000",
+                "syringe_vol_ml" to "20",
+                "aptt_input_mode" to "none_start_only"
+            )
+        )
+        assertNotNull(start)
+        assertEquals("900 ЕД/ч", start!!.primaryValue)
+        assertTrue(start.details.contains("1. Болюс в/в: 4000 ЕД"))
+        assertTrue(start.details.contains("2. Инфузомат: 900 ЕД/ч"))
+
+        // Titration mode (R = 45/32 = 1.406 -> +40 U/kg bolus = 3000 U, +2 U/kg/h = +150 U/h)
+        // Current speed = 0.7 ml/h * 1250 U/ml = 875 U/h -> new = 1025 U/h (0.8 ml/h)
+        val titr = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "ufh_dosing_and_titration",
+            mapOf(
+                "pathology_mode" to "acs_cardio",
+                "weight_kg" to "75",
+                "syringe_ufh_iu" to "25000",
+                "syringe_vol_ml" to "20",
+                "aptt_input_mode" to "patient_and_control",
+                "aptt_patient_sec" to "45",
+                "aptt_control_sec" to "32",
+                "current_rate_value" to "0.7",
+                "current_rate_unit" to "ml_h"
+            )
+        )
+        assertNotNull(titr)
+        assertEquals("1025 ЕД/ч", titr!!.primaryValue)
+        assertTrue(titr.isWarning)
+        assertTrue("Expected repeat bolus 3000 ЕД, got: ${titr.details}", titr.details.contains("3000 ЕД"))
+        assertTrue("Expected new speed 1025 ЕД/ч, got: ${titr.details}", titr.details.contains("1025 ЕД/ч"))
+    }
 }

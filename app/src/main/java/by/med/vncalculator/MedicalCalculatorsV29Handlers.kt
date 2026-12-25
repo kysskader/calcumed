@@ -8,6 +8,15 @@ import kotlin.math.*
  */
 internal object MedicalCalculatorsV29Handlers {
 
+    private data class UfhTitrStep(
+        val reBolus: Double,
+        val deltaIuH: Double,
+        val pauseMin: Int,
+        val interp: String,
+        val warn: Boolean,
+        val nextCheck: String
+    )
+
     private fun fmt(v: Double, digits: Int = 1): String {
         if (!v.isFinite()) return "—"
         return String.format(java.util.Locale.US, "%.${digits}f", v).replace('.', ',')
@@ -469,22 +478,64 @@ internal object MedicalCalculatorsV29Handlers {
                     val p = d("aptt_patient_sec")
                     if (p != null) ratio = p / 32.0
                 }
-                val titr = if (ratio != null) {
-                    when {
-                        ratio < 1.2 -> "АЧТВ отн. ${fmt(ratio, 2)} (< 1,2): болюс 80 ЕД/кг, скорость +4 ЕД/кг/ч"
-                        ratio < 1.5 -> "АЧТВ отн. ${fmt(ratio, 2)} (1,2–1,49): болюс 40 ЕД/кг, скорость +2 ЕД/кг/ч"
-                        ratio <= 2.3 -> "АЧТВ отн. ${fmt(ratio, 2)} (1,5–2,3): ЦЕЛЕВОЙ ДИАПАЗОН — без изменений"
-                        ratio <= 3.0 -> "АЧТВ отн. ${fmt(ratio, 2)} (2,31–3,0): скорость −2 ЕД/кг/ч"
-                        else -> "АЧТВ отн. ${fmt(ratio, 2)} (> 3,0): СТОП на 1 ч, затем −3 ЕД/кг/ч"
+                if (apttMode == "none_start_only" || ratio == null) {
+                    val checkH = if (mode == "dic_hypercoag") "4" else "6"
+                    val step1 = if (bolus > 0) "1. Болюс в/в: ${fmtInt(bolus)} ЕД (${fmt(bolus / conc, 1)} мл)"
+                    else "1. Нагрузочный болюс не требуется"
+                    val step2 = "2. Инфузомат: ${fmtInt(startRate)} ЕД/ч (${fmt(startMlH, 1)} мл/ч)"
+                    val step3 = "3. Контроль АЧТВ через $checkH ч"
+                    MedicalCalcOutput(
+                        primaryValue = "${fmtInt(startRate)} ЕД/ч",
+                        unit = "(${fmt(startMlH, 1)} мл/ч)",
+                        details = "Конц. в шприце: ${fmtInt(conc)} ЕД/мл\n$step1\n$step2\n$step3",
+                        interpretation = "Стартовый режим НФГ — контроль АЧТВ через $checkH ч",
+                        isWarning = false
+                    )
+                } else {
+                    val curRateRaw = d("current_rate_value")
+                    val curUnit = s("current_rate_unit", "ml_h")
+                    val curIuH = curRateRaw?.takeIf { it > 0 }?.let { raw ->
+                        if (curUnit == "ml_h") raw * conc else raw
                     }
-                } else "Контроль АЧТВ через 6 ч после старта инфузии"
-                MedicalCalcOutput(
-                    primaryValue = "${fmtInt(startRate)} ЕД/ч",
-                    unit = "(${fmt(startMlH, 1)} мл/ч)",
-                    details = "Конц.: ${fmtInt(conc)} ЕД/мл • Болюс: ${fmtInt(bolus)} ЕД (${fmt(bolus / conc, 1)} мл)\n$titr",
-                    interpretation = if (ratio != null && ratio > 3.0) "Выраженная гипокоагуляция — риск кровотечения!" else "Стартовый режим НФГ",
-                    isWarning = ratio != null && (ratio > 3.0 || ratio < 1.2)
-                )
+                    val (reBolus, deltaIuH, pauseMin, interp, warn, nextCheck) = when {
+                        ratio < 1.2 -> UfhTitrStep(min(5000.0, 80.0 * w), 4.0 * w, 0, "Недостаточная антикоагуляция (R < 1,2) — болюс и повысить скорость", true, "через 6 ч")
+                        ratio < 1.5 -> UfhTitrStep(min(5000.0, 40.0 * w), 2.0 * w, 0, "Ниже целевого окна (R 1,2–1,49) — болюс и повысить скорость", true, "через 6 ч")
+                        ratio <= 2.3 -> UfhTitrStep(0.0, 0.0, 0, "Целевой диапазон АЧТВ (R 1,5–2,3) — оставить без изменений", false, "через 12–24 ч")
+                        ratio <= 3.0 -> UfhTitrStep(0.0, -2.0 * w, 0, "Выше целевого окна (R 2,31–3,0) — снизить скорость", true, "через 6 ч")
+                        else -> UfhTitrStep(0.0, -3.0 * w, 60, "Передозировка / риск кровотечения (R > 3,0) — СТОП на 1 час!", true, "через 6 ч")
+                    }
+                    val newIuH = curIuH?.let { max(0.0, it + deltaIuH) }
+                    val newMlH = newIuH?.div(conc)
+                    val deltaSign = if (deltaIuH > 0) "+" else "−"
+                    val step1 = when {
+                        pauseMin > 0 -> "1. Остановить инфузию на $pauseMin мин"
+                        reBolus > 0 -> "1. Повторный болюс в/в: ${fmtInt(reBolus)} ЕД (${fmt(reBolus / conc, 1)} мл)"
+                        else -> "1. Повторный болюс не нужен"
+                    }
+                    val step2 = when {
+                        newIuH != null && curIuH != null && deltaIuH != 0.0 ->
+                            "2. Скорость: ${fmtInt(curIuH)} → ${fmtInt(newIuH)} ЕД/ч (${fmt(curIuH / conc, 1)} → ${fmt(newMlH!!, 1)} мл/ч; Δ $deltaSign${fmtInt(abs(deltaIuH))} ЕД/ч)"
+                        newIuH != null ->
+                            "2. Скорость оставить прежней: ${fmtInt(newIuH)} ЕД/ч (${fmt(newMlH!!, 1)} мл/ч)"
+                        deltaIuH == 0.0 ->
+                            "2. Скорость инфузии оставить без изменений"
+                        else ->
+                            "2. Изменить скорость: $deltaSign${fmtInt(abs(deltaIuH))} ЕД/ч ($deltaSign${fmt(abs(deltaIuH) / conc, 2)} мл/ч). Укажите текущую скорость для точного итога."
+                    }
+                    val step3 = "3. Повторный контроль АЧТВ $nextCheck"
+                    val (pVal, pUnit) = when {
+                        newIuH != null -> "${fmtInt(newIuH)} ЕД/ч" to "(${fmt(newMlH!!, 1)} мл/ч)"
+                        deltaIuH == 0.0 -> "Без изменений" to "R(АЧТВ) = ${fmt(ratio, 2)}"
+                        else -> "$deltaSign${fmtInt(abs(deltaIuH))} ЕД/ч" to "($deltaSign${fmt(abs(deltaIuH) / conc, 2)} мл/ч)"
+                    }
+                    MedicalCalcOutput(
+                        primaryValue = pVal,
+                        unit = pUnit,
+                        details = "R(АЧТВ) = ${fmt(ratio, 2)} • Конц.: ${fmtInt(conc)} ЕД/мл\n$step1\n$step2\n$step3",
+                        interpretation = interp,
+                        isWarning = warn
+                    )
+                }
             }
 
             "burn_management_suite" -> {
