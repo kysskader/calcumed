@@ -85,7 +85,9 @@ data class SharedIndicatorDef(
 data class InfusomatDilution(
     val label: String,
     val amount: Double,
-    val volMl: Double
+    val volMl: Double,
+    val pct: Double = 0.0,
+    val ampMl: Double = 0.0
 )
 
 data class InfusomatPresetDef(
@@ -97,6 +99,8 @@ data class InfusomatPresetDef(
     val doseUnit: String,
     val rangeText: String,
     val diluent: String,
+    val defaultPct: Double = 0.0,
+    val defaultAmpMl: Double = 0.0,
     val quickDilutions: List<InfusomatDilution> = emptyList()
 )
 
@@ -256,7 +260,9 @@ object MedicalCalculatorsEngine {
                     InfusomatDilution(
                         label = qo.optString("label", ""),
                         amount = qo.optDouble("amount", 0.0),
-                        volMl = qo.optDouble("vol_ml", 50.0)
+                        volMl = qo.optDouble("vol_ml", 50.0),
+                        pct = qo.optDouble("pct", 0.0),
+                        ampMl = qo.optDouble("amp_ml", 0.0)
                     )
                 } else emptyList()
                 InfusomatPresetDef(
@@ -268,6 +274,8 @@ object MedicalCalculatorsEngine {
                     doseUnit = po.optString("dose_unit", "mcg_kg_min"),
                     rangeText = po.optString("range_text", ""),
                     diluent = po.optString("diluent", ""),
+                    defaultPct = po.optDouble("default_pct", 0.0),
+                    defaultAmpMl = po.optDouble("default_amp_ml", 0.0),
                     quickDilutions = qdList
                 )
             } else emptyList()

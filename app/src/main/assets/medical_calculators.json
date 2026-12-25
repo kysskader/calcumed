@@ -9169,15 +9169,15 @@
           "unit": "",
           "type": "enum",
           "values": [
-            "from_amount",
-            "from_percent"
+            "from_percent",
+            "from_amount"
           ],
           "value_labels": {
-            "from_amount": "По массе/ЕД",
-            "from_percent": "По % раствору"
+            "from_percent": "По % раствору",
+            "from_amount": "По массе/ЕД"
           },
           "help": "1% раствор = 10 мг/мл; 0,1% = 1 мг/мл; 0,01% = 0,1 мг/мл (100 мкг/мл).",
-          "default": "from_amount"
+          "default": "from_percent"
         },
         {
           "key": "drug_amount",
@@ -9223,7 +9223,8 @@
           "max": 50,
           "step": 0.01,
           "visible_if": "prep_mode == 'from_percent'",
-          "help": "Например: пропофол 1%, мидазолам 0,5%, клонидин 0,01%, фентанил 0,005%."
+          "help": "Например: пропофол 1%, мидазолам 0,5%, клонидин 0,01%, фентанил 0,005%.",
+          "default": 0.2
         },
         {
           "key": "ampoule_volume_ml",
@@ -9234,7 +9235,8 @@
           "max": 500,
           "step": 0.5,
           "visible_if": "prep_mode == 'from_percent'",
-          "help": "Сколько мл чистого раствора набрано в шприц."
+          "help": "Сколько мл чистого раствора набрано в шприц.",
+          "default": 4
         },
         {
           "key": "final_volume_ml",
@@ -9351,21 +9353,29 @@
           "source": "Пост. № 100 пп. 11, 19.3, 22.4, 25.2; № 99 п. 67; № 43 пп. 16.3, 17.3.2; № 118 пп. 28, 31.3",
           "quick_dilutions": [
             {
-              "label": "4 мг / 50 мл (80 мкг/мл)",
-              "amount": 4,
-              "vol_ml": 50
+              "label": "0,2% × 2 мл / 50 мл (4 мг)",
+              "amount": 4.0,
+              "vol_ml": 50.0,
+              "pct": 0.2,
+              "amp_ml": 2.0
             },
             {
-              "label": "8 мг / 50 мл (160 мкг/мл)",
-              "amount": 8,
-              "vol_ml": 50
+              "label": "0,2% × 4 мл / 50 мл (8 мг)",
+              "amount": 8.0,
+              "vol_ml": 50.0,
+              "pct": 0.2,
+              "amp_ml": 4.0
             },
             {
-              "label": "16 мг / 50 мл (320 мкг/мл)",
-              "amount": 16,
-              "vol_ml": 50
+              "label": "0,2% × 8 мл / 50 мл (16 мг)",
+              "amount": 16.0,
+              "vol_ml": 50.0,
+              "pct": 0.2,
+              "amp_ml": 8.0
             }
-          ]
+          ],
+          "default_pct": 0.2,
+          "default_amp_ml": 4.0
         },
         {
           "id": "epinephrine",
@@ -9384,16 +9394,22 @@
           "source": "Пост. № 100 пп. 19.3, 22.4, 25.2; № 99 п. 67; № 118 п. 51.5.1",
           "quick_dilutions": [
             {
-              "label": "5 мг / 50 мл (100 мкг/мл)",
-              "amount": 5,
-              "vol_ml": 50
+              "label": "0,1% × 5 мл / 50 мл (5 мг)",
+              "amount": 5.0,
+              "vol_ml": 50.0,
+              "pct": 0.1,
+              "amp_ml": 5.0
             },
             {
-              "label": "10 мг / 50 мл (200 мкг/мл)",
-              "amount": 10,
-              "vol_ml": 50
+              "label": "0,1% × 10 мл / 50 мл (10 мг)",
+              "amount": 10.0,
+              "vol_ml": 50.0,
+              "pct": 0.1,
+              "amp_ml": 10.0
             }
-          ]
+          ],
+          "default_pct": 0.1,
+          "default_amp_ml": 5.0
         },
         {
           "id": "dopamine",
@@ -9412,16 +9428,22 @@
           "source": "Пост. № 100 пп. 19.3, 25.2, 37.4; № 99 п. 67",
           "quick_dilutions": [
             {
-              "label": "200 мг / 50 мл (4 мг/мл)",
-              "amount": 200,
-              "vol_ml": 50
+              "label": "4% × 5 мл / 50 мл (200 мг)",
+              "amount": 200.0,
+              "vol_ml": 50.0,
+              "pct": 4.0,
+              "amp_ml": 5.0
             },
             {
-              "label": "400 мг / 50 мл (8 мг/мл)",
-              "amount": 400,
-              "vol_ml": 50
+              "label": "4% × 10 мл / 50 мл (400 мг)",
+              "amount": 400.0,
+              "vol_ml": 50.0,
+              "pct": 4.0,
+              "amp_ml": 10.0
             }
-          ]
+          ],
+          "default_pct": 4.0,
+          "default_amp_ml": 5.0
         },
         {
           "id": "dobutamine",
@@ -9468,16 +9490,22 @@
           "source": "Пост. № 100 пп. 19.3, 25.2, 37.4",
           "quick_dilutions": [
             {
-              "label": "10 мг / 50 мл (200 мкг/мл)",
-              "amount": 10,
-              "vol_ml": 50
+              "label": "1% × 1 мл / 50 мл (10 мг)",
+              "amount": 10.0,
+              "vol_ml": 50.0,
+              "pct": 1.0,
+              "amp_ml": 1.0
             },
             {
-              "label": "20 мг / 50 мл (400 мкг/мл)",
-              "amount": 20,
-              "vol_ml": 50
+              "label": "1% × 2 мл / 50 мл (20 мг)",
+              "amount": 20.0,
+              "vol_ml": 50.0,
+              "pct": 1.0,
+              "amp_ml": 2.0
             }
-          ]
+          ],
+          "default_pct": 1.0,
+          "default_amp_ml": 1.0
         },
         {
           "id": "levosimendan",
@@ -9552,16 +9580,22 @@
           "source": "Пост. № 99 Прил. 6",
           "quick_dilutions": [
             {
-              "label": "500 мг / 50 мл (1%)",
-              "amount": 500,
-              "vol_ml": 50
+              "label": "1% × 50 мл / 50 мл (500 мг)",
+              "amount": 500.0,
+              "vol_ml": 50.0,
+              "pct": 1.0,
+              "amp_ml": 50.0
             },
             {
-              "label": "1000 мг / 50 мл (2%)",
-              "amount": 1000,
-              "vol_ml": 50
+              "label": "2% × 50 мл / 50 мл (1000 мг)",
+              "amount": 1000.0,
+              "vol_ml": 50.0,
+              "pct": 2.0,
+              "amp_ml": 50.0
             }
-          ]
+          ],
+          "default_pct": 1.0,
+          "default_amp_ml": 50.0
         },
         {
           "id": "midazolam",
@@ -9580,16 +9614,22 @@
           "source": "Пост. № 99 Прил. 5, 6",
           "quick_dilutions": [
             {
-              "label": "50 мг / 10 мл",
-              "amount": 50,
-              "vol_ml": 10
+              "label": "0,5% × 10 мл / 50 мл (50 мг)",
+              "amount": 50.0,
+              "vol_ml": 50.0,
+              "pct": 0.5,
+              "amp_ml": 10.0
             },
             {
-              "label": "50 мг / 20 мл",
-              "amount": 50,
-              "vol_ml": 20
+              "label": "0,5% × 6 мл / 30 мл (30 мг)",
+              "amount": 30.0,
+              "vol_ml": 30.0,
+              "pct": 0.5,
+              "amp_ml": 6.0
             }
-          ]
+          ],
+          "default_pct": 0.5,
+          "default_amp_ml": 10.0
         },
         {
           "id": "diazepam",
@@ -9608,16 +9648,22 @@
           "source": "Пост. № 99 Прил. 5, 6",
           "quick_dilutions": [
             {
-              "label": "20 мг / 20 мл",
-              "amount": 20,
-              "vol_ml": 20
+              "label": "0,5% × 10 мл / 50 мл (50 мг)",
+              "amount": 50.0,
+              "vol_ml": 50.0,
+              "pct": 0.5,
+              "amp_ml": 10.0
             },
             {
-              "label": "20 мг / 20 мл",
-              "amount": 20,
-              "vol_ml": 20
+              "label": "0,5% × 4 мл / 20 мл (20 мг)",
+              "amount": 20.0,
+              "vol_ml": 20.0,
+              "pct": 0.5,
+              "amp_ml": 4.0
             }
-          ]
+          ],
+          "default_pct": 0.5,
+          "default_amp_ml": 10.0
         },
         {
           "id": "fentanyl",
@@ -9636,16 +9682,22 @@
           "source": "Пост. № 99 Прил. 6",
           "quick_dilutions": [
             {
-              "label": "1000 мг / 20 мл",
-              "amount": 1000,
-              "vol_ml": 20
+              "label": "0,005% × 10 мл / 50 мл (0,5 мг)",
+              "amount": 0.5,
+              "vol_ml": 50.0,
+              "pct": 0.005,
+              "amp_ml": 10.0
             },
             {
-              "label": "1000 мг / 20 мл",
-              "amount": 1000,
-              "vol_ml": 20
+              "label": "0,005% × 20 мл / 50 мл (1 мг)",
+              "amount": 1.0,
+              "vol_ml": 50.0,
+              "pct": 0.005,
+              "amp_ml": 20.0
             }
-          ]
+          ],
+          "default_pct": 0.005,
+          "default_amp_ml": 10.0
         },
         {
           "id": "morphine",
@@ -9664,16 +9716,22 @@
           "source": "Пост. № 99 Прил. 6",
           "quick_dilutions": [
             {
-              "label": "20 мг / 20 мл",
-              "amount": 20,
-              "vol_ml": 20
+              "label": "1% × 5 мл / 50 мл (50 мг)",
+              "amount": 50.0,
+              "vol_ml": 50.0,
+              "pct": 1.0,
+              "amp_ml": 5.0
             },
             {
-              "label": "20 мг / 20 мл",
-              "amount": 20,
-              "vol_ml": 20
+              "label": "1% × 2 мл / 20 мл (20 мг)",
+              "amount": 20.0,
+              "vol_ml": 20.0,
+              "pct": 1.0,
+              "amp_ml": 2.0
             }
-          ]
+          ],
+          "default_pct": 1.0,
+          "default_amp_ml": 5.0
         },
         {
           "id": "dexmedetomidine",
@@ -9776,16 +9834,22 @@
           "source": "Пост. № 99 п. 62, Прил. 6",
           "quick_dilutions": [
             {
-              "label": "500 мг / 50 мл",
-              "amount": 500,
-              "vol_ml": 50
+              "label": "5% × 4 мл / 50 мл (200 мг)",
+              "amount": 200.0,
+              "vol_ml": 50.0,
+              "pct": 5.0,
+              "amp_ml": 4.0
             },
             {
-              "label": "500 мг / 20 мл",
-              "amount": 500,
-              "vol_ml": 20
+              "label": "5% × 10 мл / 50 мл (500 мг)",
+              "amount": 500.0,
+              "vol_ml": 50.0,
+              "pct": 5.0,
+              "amp_ml": 10.0
             }
-          ]
+          ],
+          "default_pct": 5.0,
+          "default_amp_ml": 4.0
         },
         {
           "id": "haloperidol",
@@ -9804,16 +9868,15 @@
           "source": "Пост. № 99 п. 58",
           "quick_dilutions": [
             {
-              "label": "10 мг / 20 мл",
-              "amount": 10,
-              "vol_ml": 20
-            },
-            {
-              "label": "10 мг / 20 мл",
-              "amount": 10,
-              "vol_ml": 20
+              "label": "0,5% × 4 мл / 50 мл (20 мг)",
+              "amount": 20.0,
+              "vol_ml": 50.0,
+              "pct": 0.5,
+              "amp_ml": 4.0
             }
-          ]
+          ],
+          "default_pct": 0.5,
+          "default_amp_ml": 4.0
         },
         {
           "id": "heparin_ufh",
@@ -9888,16 +9951,22 @@
           "source": "Пост. № 100 п. 89.5",
           "quick_dilutions": [
             {
-              "label": "200 мг / 20 мл",
-              "amount": 200,
-              "vol_ml": 20
+              "label": "1% × 20 мл / 50 мл (200 мг)",
+              "amount": 200.0,
+              "vol_ml": 50.0,
+              "pct": 1.0,
+              "amp_ml": 20.0
             },
             {
-              "label": "200 мг / 20 мл",
-              "amount": 200,
-              "vol_ml": 20
+              "label": "1% × 10 мл / 50 мл (100 мг)",
+              "amount": 100.0,
+              "vol_ml": 50.0,
+              "pct": 1.0,
+              "amp_ml": 10.0
             }
-          ]
+          ],
+          "default_pct": 1.0,
+          "default_amp_ml": 20.0
         },
         {
           "id": "amiodarone",
@@ -9916,16 +9985,22 @@
           "source": "Пост. № 99 п. 27; КП ОКС; Пост. № 118 п. 34.2",
           "quick_dilutions": [
             {
-              "label": "900 мг / 50 мл",
-              "amount": 900,
-              "vol_ml": 50
+              "label": "5% × 6 мл / 50 мл (300 мг)",
+              "amount": 300.0,
+              "vol_ml": 50.0,
+              "pct": 5.0,
+              "amp_ml": 6.0
             },
             {
-              "label": "900 мг / 20 мл",
-              "amount": 900,
-              "vol_ml": 20
+              "label": "5% × 12 мл / 50 мл (600 мг)",
+              "amount": 600.0,
+              "vol_ml": 50.0,
+              "pct": 5.0,
+              "amp_ml": 12.0
             }
-          ]
+          ],
+          "default_pct": 5.0,
+          "default_amp_ml": 6.0
         },
         {
           "id": "lidocaine",
@@ -9944,16 +10019,22 @@
           "source": "Пост. № 118 п. 22.2; № 99 п. 27",
           "quick_dilutions": [
             {
-              "label": "400 мг / 40 мл",
-              "amount": 400,
-              "vol_ml": 40
+              "label": "2% × 50 мл / 50 мл (1000 мг)",
+              "amount": 1000.0,
+              "vol_ml": 50.0,
+              "pct": 2.0,
+              "amp_ml": 50.0
             },
             {
-              "label": "400 мг / 20 мл",
-              "amount": 400,
-              "vol_ml": 20
+              "label": "2% × 20 мл / 50 мл (400 мг)",
+              "amount": 400.0,
+              "vol_ml": 50.0,
+              "pct": 2.0,
+              "amp_ml": 20.0
             }
-          ]
+          ],
+          "default_pct": 2.0,
+          "default_amp_ml": 50.0
         },
         {
           "id": "urapidil",

@@ -918,14 +918,26 @@ private fun MedicalCalculatorDetailScreen(
                             if (activePreset.quickDilutions.isNotEmpty()) {
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     items(activePreset.quickDilutions, key = { it.label }) { dil ->
-                                        val isCurDil = inputMap["drug_amount"]?.replace(',', '.')?.toDoubleOrNull() == dil.amount &&
-                                            inputMap["final_volume_ml"]?.replace(',', '.')?.toDoubleOrNull() == dil.volMl
+                                        val isCurDil = if (dil.pct > 0 && dil.ampMl > 0 && inputMap["prep_mode"] == "from_percent") {
+                                            inputMap["stock_conc_pct"]?.replace(',', '.')?.toDoubleOrNull() == dil.pct &&
+                                                inputMap["ampoule_volume_ml"]?.replace(',', '.')?.toDoubleOrNull() == dil.ampMl &&
+                                                inputMap["final_volume_ml"]?.replace(',', '.')?.toDoubleOrNull() == dil.volMl
+                                        } else {
+                                            inputMap["drug_amount"]?.replace(',', '.')?.toDoubleOrNull() == dil.amount &&
+                                                inputMap["final_volume_ml"]?.replace(',', '.')?.toDoubleOrNull() == dil.volMl
+                                        }
                                         Surface(
                                             shape = RoundedCornerShape(9.dp),
                                             color = if (isCurDil) primaryColor else MaterialTheme.colorScheme.surface,
                                             border = if (isCurDil) null else BorderStroke(0.5.dp, primaryColor.copy(alpha = 0.45f)),
                                             modifier = Modifier.noRippleClickable {
-                                                inputMap["prep_mode"] = "from_amount"
+                                                if (dil.pct > 0 && dil.ampMl > 0) {
+                                                    inputMap["prep_mode"] = "from_percent"
+                                                    inputMap["stock_conc_pct"] = SharedIndicatorsState.formatNumberCompact(dil.pct, 3)
+                                                    inputMap["ampoule_volume_ml"] = SharedIndicatorsState.formatNumberCompact(dil.ampMl, 1)
+                                                } else {
+                                                    inputMap["prep_mode"] = "from_amount"
+                                                }
                                                 inputMap["drug_amount"] = SharedIndicatorsState.formatNumberCompact(dil.amount, 2)
                                                 inputMap["final_volume_ml"] = SharedIndicatorsState.formatNumberCompact(dil.volMl, 1)
                                             }
@@ -1014,7 +1026,13 @@ private fun MedicalCalculatorDetailScreen(
                                             writeShared(inp, opt)
                                             if (calc.id == "infusomat_calculator" && inp.key == "drug_preset_id" && opt != "custom") {
                                                 calc.drugPresets.firstOrNull { it.id == opt }?.let { preset ->
-                                                    inputMap["prep_mode"] = "from_amount"
+                                                    if (preset.defaultPct > 0 && preset.defaultAmpMl > 0) {
+                                                        inputMap["prep_mode"] = "from_percent"
+                                                        inputMap["stock_conc_pct"] = SharedIndicatorsState.formatNumberCompact(preset.defaultPct, 3)
+                                                        inputMap["ampoule_volume_ml"] = SharedIndicatorsState.formatNumberCompact(preset.defaultAmpMl, 1)
+                                                    } else {
+                                                        inputMap["prep_mode"] = "from_amount"
+                                                    }
                                                     inputMap["drug_amount"] = SharedIndicatorsState.formatNumberCompact(preset.defaultAmount, 2)
                                                     inputMap["final_volume_ml"] = SharedIndicatorsState.formatNumberCompact(preset.defaultVolMl, 1)
                                                     inputMap["dose_unit"] = preset.doseUnit

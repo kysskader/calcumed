@@ -638,5 +638,23 @@ class CalcumedCoreLogicTest {
         assertEquals("wells_pe", uiState.activeCalculatorId)
         uiState.navigateBack()
         assertNull(uiState.activeCalculatorId)
+
+        // Infusomat percent mode (0.2% x 4 ml / 50 ml = 0.16 mg/ml)
+        val infPct = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "infusomat_calculator",
+            mapOf(
+                "direction" to "dose_to_rate",
+                "prep_mode" to "from_percent",
+                "stock_conc_pct" to "0.2",
+                "ampoule_volume_ml" to "4",
+                "final_volume_ml" to "50",
+                "weight_kg" to "80",
+                "dose_unit" to "mcg_kg_min",
+                "dose_value" to "0.1"
+            )
+        )
+        assertNotNull(infPct)
+        assertTrue("Expected 0,160 мг/мл in details, got: ${infPct!!.details}", infPct.details.contains("0,160"))
+        assertEquals("3,00", infPct.primaryValue)
     }
 }
