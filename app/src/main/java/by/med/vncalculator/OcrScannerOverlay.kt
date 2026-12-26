@@ -64,7 +64,8 @@ import kotlin.math.min
 
 data class HybridOcrOutput(
     val latinText: String,
-    val cyrillicText: String
+    val cyrillicText: String,
+    val statusNote: String = ""
 )
 
 internal fun normalizeGrayscaleIllumination(gray: IntArray, w: Int, h: Int): IntArray {
@@ -230,14 +231,28 @@ object OfflineOcrEngine {
         bitmap: Bitmap
     ): HybridOcrOutput = coroutineScope {
         val mlKitDeferred = async(Dispatchers.IO) {
-            runCatching { recognizeLatinWithMlKit(bitmap) }.getOrElse { "" }
+            try {
+                recognizeLatinWithMlKit(bitmap) to null
+            } catch (e: Throwable) {
+                "" to (e.localizedMessage ?: e.javaClass.simpleName)
+            }
         }
         val tesseractDeferred = async(Dispatchers.IO) {
             runCatching { recognizeCyrillicWithTesseract(context, bitmap) }.getOrElse { "" }
         }
+        val (mlText, mlErr) = mlKitDeferred.await()
+        val rusText = tesseractDeferred.await()
+        val mlLines = mlText.lines().count { it.isNotBlank() }
+        val rusLines = rusText.lines().count { it.isNotBlank() }
+        val status = if (mlErr != null) {
+            "ML Kit ошибка: $mlErr • Rus: $rusLines стр."
+        } else {
+            "ML Kit: $mlLines стр. • Rus: $rusLines стр."
+        }
         HybridOcrOutput(
-            latinText = mlKitDeferred.await(),
-            cyrillicText = tesseractDeferred.await()
+            latinText = mlText,
+            cyrillicText = rusText,
+            statusNote = status
         )
     }
 }
@@ -486,15 +501,25 @@ fun OcrResultDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        "Результат",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp * cardScale,
-                        color = primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Результат",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp * cardScale,
+                            color = primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (parseResult.engineNote.isNotBlank()) {
+                            Text(
+                                parseResult.engineNote,
+                                fontSize = 10.5.sp * cardScale,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                     Row {
                         IconButton(onClick = onPickGallery) {
                             Icon(Icons.Default.PhotoLibrary, contentDescription = "Выбрать из галереи")

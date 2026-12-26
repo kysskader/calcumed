@@ -287,6 +287,7 @@ class OcrLabParserTest {
         assertEquals("6.15", byId["lactate"]?.value)
         assertEquals("262.4", byId["creatinine"]?.value)
         assertEquals("41", byId["crp"]?.value)
+        assertTrue(merged.rawText.contains("pH 7.360"))
 
         val prose = parseHybridOcrText(
             latinText = "Pycckas litepatypa",
@@ -294,5 +295,14 @@ class OcrLabParserTest {
         )
         assertFalse(prose.isLabSlip)
         assertTrue(prose.rawText.contains("Учебное пособие"))
+
+        // Even when Tesseract rus outputs more Cyrillic gibberish than Latin chars,
+        // ABG slip with more ML Kit fields must display ML Kit's clean rawText
+        val noisyAbg = parseHybridOcrText(
+            latinText = "pH 7.360\npO2 71 mmHg\npCO2 30.0 mmHg",
+            cyrillicText = "Сведения о пациенте Температура Пол Женский Газ крови Оксиметрия Электролит"
+        )
+        assertTrue(noisyAbg.isLabSlip)
+        assertTrue(noisyAbg.rawText.contains("pH 7.360"))
     }
 }

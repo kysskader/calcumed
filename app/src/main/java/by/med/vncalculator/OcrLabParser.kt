@@ -14,7 +14,8 @@ data class OcrLabField(
 data class OcrParseResult(
     val isLabSlip: Boolean,
     val fields: List<OcrLabField>,
-    val rawText: String
+    val rawText: String,
+    val engineNote: String = ""
 )
 
 private data class LabRule(
@@ -410,7 +411,8 @@ fun parseOcrLabText(
 fun parseHybridOcrText(
     latinText: String,
     cyrillicText: String,
-    sharedIndicators: Map<String, SharedIndicatorDef> = emptyMap()
+    sharedIndicators: Map<String, SharedIndicatorDef> = emptyMap(),
+    engineNote: String = ""
 ): OcrParseResult {
     val latinRes = parseOcrLabText(latinText, sharedIndicators)
     val cyrRes = parseOcrLabText(cyrillicText, sharedIndicators)
@@ -425,20 +427,27 @@ fun parseHybridOcrText(
     val fields = merged.values.toList()
     val isLab = fields.size >= 2
 
-    val cyrCount = cyrillicText.count { it in 'А'..'я' || it == 'Ё' || it == 'ё' }
-    val latCount = latinText.count { it in 'A'..'Z' || it in 'a'..'z' }
     val rawText = if (isLab) {
-        if (cyrCount > latCount * 2) cyrRes.rawText.ifBlank { latinRes.rawText }
-        else latinRes.rawText.ifBlank { cyrRes.rawText }
+        if (latinRes.fields.size >= cyrRes.fields.size && latinRes.rawText.isNotBlank()) {
+            latinRes.rawText
+        } else {
+            cyrRes.rawText.ifBlank { latinRes.rawText }
+        }
     } else {
-        if (cyrCount >= 10) cleanOcrPlainText(cyrillicText).ifBlank { cleanOcrPlainText(latinText) }
-        else cleanOcrPlainText(latinText).ifBlank { cleanOcrPlainText(cyrillicText) }
+        val rusWords = Regex("""[А-Яа-яЁё]{3,}""").findAll(cyrillicText).count()
+        val engWords = Regex("""[A-Za-z]{3,}""").findAll(latinText).count()
+        if (rusWords >= 3 && rusWords >= engWords) {
+            cleanOcrPlainText(cyrillicText).ifBlank { cleanOcrPlainText(latinText) }
+        } else {
+            cleanOcrPlainText(latinText).ifBlank { cleanOcrPlainText(cyrillicText) }
+        }
     }
 
     return OcrParseResult(
         isLabSlip = isLab,
         fields = fields,
-        rawText = rawText
+        rawText = rawText,
+        engineNote = engineNote
     )
 }
 

@@ -1424,7 +1424,8 @@ fun VnMainScreen() {
                             ocrParseResult = parseHybridOcrText(
                                 hybrid.latinText,
                                 hybrid.cyrillicText,
-                                VnCalculatorEngine.medicalCalculatorsDb?.sharedIndicators ?: emptyMap()
+                                VnCalculatorEngine.medicalCalculatorsDb?.sharedIndicators ?: emptyMap(),
+                                engineNote = hybrid.statusNote
                             )
                         }
                     }
