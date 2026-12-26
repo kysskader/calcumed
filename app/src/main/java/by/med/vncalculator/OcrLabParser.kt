@@ -236,7 +236,35 @@ private val LAB_RULES: List<LabRule> = listOf(
 private val REF_RANGE_TAIL = Regex("""[\[(]\s*\d+[.,]?\d*\s*[-–—]\s*\d+[.,]?\d*\s*[\])]""")
 private val REF_SECTION_START = Regex("""(?iu)референт""")
 
-fun parseOcrLabText(rawText: String): OcrParseResult {
+private val SKIPPED_SHARED_KEYS = setOf(
+    "sex", "gcs", "gcs_total", "nihss_total", "sofa_total", "bmi", "bsa_m2"
+)
+
+private val NOISE_ALIASES = setOf(
+    "кг", "см", "м", "лет", "г/л", "г/дл", "ммоль/л", "мкмоль/л", "ед/л", "е/л",
+    "%", "м/ж", "m/f", "мм рт. ст.", "уд/мин", "вдох/мин", "°c", "сек", "с", "мг/л", "мг/дл"
+)
+
+private fun sharedKeySanityRange(key: String): ClosedFloatingPointRange<Double> = when (key) {
+    "age_years" -> 0.1..120.0
+    "weight_kg" -> 1.0..300.0
+    "height_cm" -> 30.0..250.0
+    "sbp", "sbp_mmhg" -> 40.0..300.0
+    "dbp" -> 20.0..200.0
+    "hr", "hr_bpm" -> 20.0..250.0
+    "rr", "rr_bpm" -> 4.0..80.0
+    "temp_c", "temperature_c" -> 30.0..43.0
+    "spo2" -> 40.0..100.0
+    "ggt" -> 1.0..5000.0
+    "triglycerides" -> 0.1..100.0
+    "abg_ph" -> 6.5..7.9
+    else -> 0.01..50000.0
+}
+
+fun parseOcrLabText(
+    rawText: String,
+    sharedIndicators: Map<String, SharedIndicatorDef> = emptyMap()
+): OcrParseResult {
     val lines = rawText.lines()
     val cleanedLines = mutableListOf<String>()
     for (line in lines) {
@@ -249,8 +277,8 @@ fun parseOcrLabText(rawText: String): OcrParseResult {
     }
 
     val found = linkedMapOf<String, OcrLabField>()
+    // Pass 1: high-precision hospital/analyzer rules (Edan ABG, Mindray, Sysmex, coagulogram)
     for (line in cleanedLines) {
-        // Skip Mindray/ABG parenthetical temperature correction duplicates for primary gas lines
         if (line.contains("(T)", ignoreCase = true)) continue
         for (rule in LAB_RULES) {
             if (rule.id in found) continue
@@ -267,6 +295,51 @@ fun parseOcrLabText(rawText: String): OcrParseResult {
                 sharedKeys = rule.sharedKeys,
                 isCreatinineUmol = rule.isCreatinineUmol
             )
+        }
+    }
+
+    // Pass 2: fallback dictionary aliases from medical_calculators.json (shared_indicators_dictionary)
+    if (sharedIndicators.isNotEmpty()) {
+        val matchedSharedKeys = found.values.flatMap { it.sharedKeys }.toMutableSet()
+        val candidates = sharedIndicators.values
+            .filter { it.key !in SKIPPED_SHARED_KEYS && it.key !in matchedSharedKeys && it.aliases.isNotEmpty() }
+            .map { def ->
+                val cleanAliases = def.aliases
+                    .map { it.trim() }
+                    .filter { a ->
+                        val lower = a.lowercase()
+                        a.length >= 2 && lower !in NOISE_ALIASES && !a.all { ch -> ch.isDigit() || ch == '.' || ch == ',' }
+                    }
+                    .sortedByDescending { it.length }
+                def to cleanAliases
+            }
+            .filter { it.second.isNotEmpty() }
+
+        for (line in cleanedLines) {
+            if (line.contains("(T)", ignoreCase = true)) continue
+            for ((def, aliases) in candidates) {
+                if (def.key in matchedSharedKeys) continue
+                val range = sharedKeySanityRange(def.key)
+                for (alias in aliases) {
+                    val rx = Regex("""(?iu)(?<![a-zа-яё])${Regex.escape(alias)}(?![a-zа-яё])(?:\s*\([^)]*\))?[^\d\-]{0,12}(-?\d+(?:[.,]\d+)?)""")
+                    val m = rx.find(line) ?: continue
+                    val rawVal = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: continue
+                    if (rawVal !in range) continue
+                    val fid = "shared_${def.key}"
+                    if (fid !in found) {
+                        found[fid] = OcrLabField(
+                            id = fid,
+                            label = def.label,
+                            value = fmtOcrNum(rawVal, 2),
+                            unit = def.unit,
+                            sharedKeys = listOf(def.key),
+                            isCreatinineUmol = def.key.contains("creatinine")
+                        )
+                        matchedSharedKeys.add(def.key)
+                    }
+                    break
+                }
+            }
         }
     }
 

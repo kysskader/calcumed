@@ -79,7 +79,8 @@ data class SharedIndicatorDef(
     val key: String,
     val label: String,
     val unit: String,
-    val unitRef: String = ""
+    val unitRef: String = "",
+    val aliases: List<String> = emptyList()
 )
 
 data class InfusomatDilution(
@@ -368,13 +369,23 @@ object MedicalCalculatorsEngine {
             if (sdObj != null) {
                 sdObj.keys().forEach { sKey ->
                     val so = sdObj.optJSONObject(sKey) ?: return@forEach
+                    val aliasesArr = so.optJSONArray("aliases")
+                    val aliases = buildList {
+                        if (aliasesArr != null) {
+                            for (ai in 0 until aliasesArr.length()) {
+                                val a = aliasesArr.optString(ai).trim()
+                                if (a.isNotEmpty()) add(a)
+                            }
+                        }
+                    }
                     put(
                         sKey,
                         SharedIndicatorDef(
                             key = sKey,
                             label = so.optString("label", sKey),
                             unit = so.optString("unit", ""),
-                            unitRef = so.optString("unit_ref", "")
+                            unitRef = so.optString("unit_ref", ""),
+                            aliases = aliases
                         )
                     )
                 }

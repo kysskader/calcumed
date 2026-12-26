@@ -127,4 +127,34 @@ class OcrLabParserTest {
         assertFalse(res.isLabSlip)
         assertTrue(res.fields.isEmpty())
     }
+
+    @Test
+    fun parseUsingSharedIndicatorsDictionaryAliases() {
+        val dict = mapOf(
+            "ggt" to SharedIndicatorDef("ggt", "ГГТ", "Е/л", aliases = listOf("ггт", "ггтп", "ggt")),
+            "triglycerides" to SharedIndicatorDef("triglycerides", "Триглицериды", "ммоль/л", aliases = listOf("триглицериды", "тг", "tg")),
+            "hr_bpm" to SharedIndicatorDef("hr_bpm", "ЧСС", "уд/мин", aliases = listOf("чсс", "пульс", "hr")),
+            "sbp_mmhg" to SharedIndicatorDef("sbp_mmhg", "САД", "мм рт. ст.", aliases = listOf("сад", "sbp")),
+            "weight_kg" to SharedIndicatorDef("weight_kg", "Масса тела", "кг", aliases = listOf("вес", "кг"))
+        )
+        val slip = """
+            ГГТП 84 Ед/л
+            Триглицериды 2,35 ммоль/л
+            ЧСС 92 уд/мин
+            САД 135 мм рт. ст.
+        """.trimIndent()
+        val res = parseOcrLabText(slip, dict)
+        assertTrue(res.isLabSlip)
+        val byKey = res.fields.associateBy { it.sharedKeys.firstOrNull() }
+        assertEquals("84", byKey["ggt"]?.value)
+        assertEquals("2.35", byKey["triglycerides"]?.value)
+        assertEquals("92", byKey["hr_bpm"]?.value)
+        assertEquals("135", byKey["sbp_mmhg"]?.value)
+
+        // Bare unit alias "кг" must not falsely match inside plain text
+        val prose = "Пациентка похудела на 3 кг за последний месяц."
+        val proseRes = parseOcrLabText(prose, dict)
+        assertFalse(proseRes.isLabSlip)
+        assertTrue(proseRes.fields.isEmpty())
+    }
 }

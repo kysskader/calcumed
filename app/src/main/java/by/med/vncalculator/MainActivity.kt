@@ -1300,7 +1300,10 @@ fun VnMainScreen() {
                                         .getOrElse { "" }
                                     cropped.recycle()
                                     ocrProcessing = false
-                                    ocrParseResult = parseOcrLabText(text)
+                                    ocrParseResult = parseOcrLabText(
+                                        text,
+                                        VnCalculatorEngine.medicalCalculatorsDb?.sharedIndicators ?: emptyMap()
+                                    )
                                 }
                             }
                         )
