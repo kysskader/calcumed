@@ -48,7 +48,8 @@ fun AboutAndAuthorPage(
     channelUrl: String,
     count1657: Int,
     count1201: Int,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenWhatsNew: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -790,6 +791,18 @@ fun AboutAndAuthorPage(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenWhatsNew,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Что нового в v$WHATS_NEW_VERSION (слайды)",
+                            fontWeight = FontWeight.Medium
+                        )
                     }
 
                     Button(

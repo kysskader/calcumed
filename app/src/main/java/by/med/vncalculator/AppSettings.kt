@@ -476,6 +476,7 @@ object AppSettings {
     private const val KEY_SECTION_ORDER = "section_order_v22"
     private const val KEY_DISABLED_SECTIONS = "disabled_sections_v22"
     private const val KEY_HAS_ACCEPTED_LEGAL = "has_accepted_legal_v22"
+    private const val KEY_LAST_SEEN_WHATS_NEW = "last_seen_whats_new_version"
     private const val KEY_AIR_SCREENS_MIGRATED = "air_screens_migrated_v22"
 
     var themeMode by mutableStateOf(ThemeMode.SYSTEM)
@@ -565,6 +566,9 @@ object AppSettings {
         private set
 
     var hasAcceptedLegalDisclaimer by mutableStateOf(false)
+        private set
+
+    var lastSeenWhatsNewVersion by mutableStateOf("")
         private set
 
     var startSection by mutableStateOf(AppSection.VN_CALC)
@@ -681,6 +685,7 @@ object AppSettings {
 
         hasChosenWorkProfile = prefs.getBoolean(KEY_HAS_CHOSEN_WORK_PROFILE, false)
         hasAcceptedLegalDisclaimer = prefs.getBoolean(KEY_HAS_ACCEPTED_LEGAL, false)
+        lastSeenWhatsNewVersion = prefs.getString(KEY_LAST_SEEN_WHATS_NEW, "") ?: ""
         val savedCalcMode = prefs.getString(KEY_CALC_VIEW_MODE, CalcViewMode.LIST.name)
         calcViewMode = runCatching { CalcViewMode.valueOf(savedCalcMode ?: "") }.getOrDefault(CalcViewMode.LIST)
 
@@ -977,6 +982,14 @@ object AppSettings {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_HAS_ACCEPTED_LEGAL, true)
+            .apply()
+    }
+
+    fun markWhatsNewSeen(context: Context, version: String) {
+        lastSeenWhatsNewVersion = version
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAST_SEEN_WHATS_NEW, version)
             .apply()
     }
 
