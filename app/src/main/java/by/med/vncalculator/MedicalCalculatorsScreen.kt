@@ -1014,6 +1014,25 @@ private fun MedicalCalculatorDetailScreen(
 
     val snapshot = inputMap.toMap()
     val result = MedicalCalculatorsEngine.evaluateMedicalCalculator(calc.id, snapshot)
+    LaunchedEffect(calc.id, result?.primaryValue) {
+        val pv = result?.primaryValue?.trim().orEmpty()
+        if (pv.isNotBlank()) {
+            when (calc.id) {
+                "sofa_score" -> pv.replace(',', '.').toDoubleOrNull()?.let {
+                    sharedState.setIndicator("sofa_total", SharedIndicatorsState.formatNumberCompact(it, 0), "", IndicatorSource.CALCULATOR, db)
+                }
+                "nihss_adult" -> pv.replace(',', '.').toDoubleOrNull()?.let {
+                    sharedState.setIndicator("nihss_total", SharedIndicatorsState.formatNumberCompact(it, 0), "", IndicatorSource.CALCULATOR, db)
+                }
+                "gcs_adult" -> pv.replace("T", "").replace(',', '.').toDoubleOrNull()?.let {
+                    sharedState.setIndicator("gcs_total", SharedIndicatorsState.formatNumberCompact(it, 0), "", IndicatorSource.CALCULATOR, db)
+                }
+                "ckd_epi_mdrd" -> pv.replace(',', '.').toDoubleOrNull()?.let {
+                    sharedState.setIndicator("egfr_ml_min", SharedIndicatorsState.formatNumberCompact(it, 1), "", IndicatorSource.CALCULATOR, db)
+                }
+            }
+        }
+    }
     val primaryColor = MaterialTheme.colorScheme.primary
     val errorColor = MaterialTheme.colorScheme.error
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
@@ -1110,11 +1129,6 @@ private fun MedicalCalculatorDetailScreen(
             IconButton(onClick = onReset) {
                 Icon(Icons.Default.Refresh, contentDescription = "Сброс", tint = mutedColor)
             }
-        }
-
-        if (calc.id == "caprini_vte_score") {
-            CapriniFullScaleContent(vteState = vteState, cardScale = cardScale)
-            return@Column
         }
 
         LazyColumn(

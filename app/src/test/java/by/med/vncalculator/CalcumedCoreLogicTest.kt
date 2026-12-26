@@ -440,7 +440,7 @@ class CalcumedCoreLogicTest {
 
         val caprini = MedicalCalculatorsEngine.evaluateMedicalCalculator(
             "caprini_vte_score",
-            mapOf("age_band" to "y61_74", "surgery_type" to "major_gt45", "malignancy" to "true")
+            mapOf("c2_age61" to "true", "c2_major" to "true", "c2_cancer" to "true")
         )
         assertEquals("6", caprini?.primaryValue)
 
@@ -759,7 +759,7 @@ class CalcumedCoreLogicTest {
     }
 
     @Test
-    fun testAll101CalculatorsLiveExecution() {
+    fun testAll103CalculatorsLiveExecution() {
         val cases = listOf<Pair<String, Map<String, String>>>(
             "ckd_epi_mdrd" to mapOf("age_years" to "55", "sex" to "male", "creatinine_umol_l" to "90", "has_kidney_damage_markers" to "false", "weight_kg" to "75", "height_cm" to "175"),
             "aki_jelliffe" to mapOf("age_years" to "55", "sex" to "male", "creatinine_umol_l" to "90", "weight_kg" to "75", "height_cm" to "175"),
@@ -767,7 +767,7 @@ class CalcumedCoreLogicTest {
             "renal_maintenance_dose_post93" to mapOf("patient_ccr" to "45", "loading_dose_mg" to "1000", "normal_ccr" to "100"),
             "neurogenic_bladder_qol" to mapOf("q1" to "0", "q2" to "0", "q3" to "0", "q4" to "0", "q5" to "0", "q6" to "0", "q7" to "0", "q8" to "0"),
             "fluid_phys_requirement" to mapOf("weight_kg" to "75", "age_years" to "55", "base_profile" to "icu_adult", "age_band" to "m1_y1", "temp_c" to "36.6"),
-            "fluid_icu_balance" to mapOf("weight_kg" to "75", "age_years" to "55", "diuresis_ml" to "1500", "base_profile" to "icu_adult", "age_band" to "m1_y1", "has_fever" to "false", "temp_c" to "36.6", "rr_min" to "18", "sweating_level" to "none", "unhumidified_ivl" to "false", "has_gi_losses" to "false", "gastric_loss_ml" to "0", "small_bowel_loss_ml" to "0", "diarrhea_level" to "none", "bile_loss_ml" to "0", "pancreatic_loss_ml" to "0", "polyuria_excess_ml" to "0", "other_losses_ml" to "0", "has_third_space" to "false", "third_space_level" to "none", "has_actual_intake" to "false", "actual_intake_ml" to "2000", "endogenous_water_ml" to "300", "hidden_volume_ml" to "0"),
+            "fluid_icu_balance" to mapOf("weight_kg" to "75", "age_years" to "55", "diuresis_ml" to "1500", "base_profile" to "icu_adult", "age_band" to "m1_y1", "has_fever" to "false", "temp_c" to "36.6", "rr_min" to "18", "sweating_level" to "none", "unhumidified_ivl" to "false", "has_gi_losses" to "false", "gastric_loss_ml" to "0", "small_bowel_loss_ml" to "0", "diarrhea_level" to "none", "bile_loss_ml" to "0", "pancreatic_loss_ml" to "0", "other_losses_ml" to "0", "has_third_space" to "false", "third_space_level" to "none", "has_actual_intake" to "false", "actual_intake_ml" to "2000", "endogenous_water_ml" to "300"),
             "fluid_water_deficit" to mapOf("deficit_method" to "ht_randall", "weight_kg" to "75", "sex" to "male", "ht" to "48", "na_plasma" to "148"),
             "fluid_dehydration_pct" to mapOf("calc_mode" to "by_weights", "patient_group" to "adult", "weight_before_kg" to "75", "weight_now_kg" to "67.5", "weight_kg" to "75", "dehydration_pct" to "7"),
             "sodium_deficit_hyponatremia" to mapOf("weight_kg" to "75", "sex" to "male", "na_target" to "125", "na_current" to "120"),
@@ -823,7 +823,7 @@ class CalcumedCoreLogicTest {
             "improve_bleeding_score" to mapOf("gfr_band" to "ge_60", "age_band" to "le_40", "is_male" to "false", "active_cancer" to "false", "rheum_disease" to "false", "cvc" to "false", "in_icu" to "false", "inr_gt_1_5" to "false", "platelets_lt_50" to "false", "prior_bleed_3m" to "false", "active_gi_ulcer" to "false"),
             "khorana_vte_score" to mapOf("cancer_site" to "other", "platelets" to "180", "hb_g_l" to "125", "esa_used" to "false", "wbc" to "9", "bmi" to "26"),
             "four_ts_hit" to mapOf("thrombocytopenia" to "0", "timing" to "0", "thrombosis" to "0", "other_causes" to "0"),
-            "sofa_score" to mapOf("pf_ratio" to "280", "resp_support" to "false", "platelets" to "180", "bilirubin_umol_l" to "20", "cardio_grade" to "0", "gcs" to "15", "creatinine_umol_l" to "10", "urine_output_ml_day" to "1500", "baseline_sofa" to "0"),
+            "sofa_score" to mapOf("pao2_mmhg" to "85", "fio2_frac" to "0.21", "resp_support" to "false", "platelets" to "180", "bilirubin_umol_l" to "20", "cardio_grade" to "0", "gcs" to "15", "creatinine_umol_l" to "10", "urine_output_ml_day" to "1500", "baseline_sofa" to "0"),
             "news2_score" to mapOf("rr" to "18", "spo2_scale" to "scale_1", "spo2" to "96", "on_oxygen" to "false", "sbp" to "120", "hr" to "90", "consciousness" to "A", "temp_c" to "37.2"),
             "gcs_adult" to mapOf("patient_age_group" to "adult", "gcs_eye" to "4", "verbal_intubated" to "false", "gcs_verbal" to "5", "gcs_motor" to "6"),
             "four_adult" to mapOf("four_eye" to "4", "four_motor" to "4", "four_brainstem" to "4", "four_resp" to "4"),
@@ -852,16 +852,18 @@ class CalcumedCoreLogicTest {
             "ais_thrombolysis_and_antithrombotic" to mapOf("weight_kg" to "75", "drug" to "alteplase", "infarct_size_cm" to "lt_2", "nihss" to "6", "glucose_mmol" to "10"),
             "ica_stenosis_nascet_ecst" to mapOf("a_residual_mm" to "2", "b_distal_mm" to "5", "c_bulb_mm" to "8"),
             "pediatric_stroke_anticoag_post127" to mapOf("drug_mode" to "enoxaparin", "weight_kg" to "75", "age_months" to "60", "anti_xa" to "10", "aptt_sec" to "10", "inr" to "1.2", "liver_dysf" to "false"),
-            "anc_absolute_neutrophils" to mapOf("wbc" to "9", "segs_pct" to "60", "bands_pct" to "0", "temp_c" to "37.2"),
+            "anc_absolute_neutrophils" to mapOf("wbc" to "4.5", "segs_pct" to "50", "bands_pct" to "4", "platelets" to "180", "hb_g_l" to "125", "creatinine_umol" to "95", "weight_kg" to "75", "age_years" to "55", "sex" to "male", "bilirubin_umol" to "18", "alt_ul" to "10", "ast_ul" to "10"),
             "mascc_febrile_neutropenia" to mapOf("burden" to "5", "no_hypotension" to "true", "no_copd" to "true", "solid_or_no_fungal" to "true", "no_dehydration" to "true", "outpatient_onset" to "true", "age_lt_60" to "true"),
             "anticoagulant_reversal_antidotes" to mapOf("anticoag" to "warfarin", "weight_kg" to "75", "inr" to "3.5", "ufh_dose_iu" to "5000", "lmwh_dose_mg" to "80", "hours_since_dose" to "1.0"),
-            "caprini_vte_score" to mapOf("age_band" to "lt_41", "surgery_type" to "none", "bmi_gt_25" to "false", "varicose_veins" to "false", "swollen_legs" to "false", "recent_major_surgery_1m" to "false", "sepsis_or_pneumonia_1m" to "false", "lung_disease_copd" to "false", "ami_or_chf_1m" to "false", "ibd_history" to "false", "bed_rest_medical" to "false", "immobilization_cast_1m" to "false", "bed_rest_gt_72h" to "false", "central_venous_access" to "false", "malignancy" to "false", "prior_vte" to "false", "family_history_vte" to "false", "thrombophilia" to "false", "stroke_1m" to "false", "multiple_trauma_1m" to "false", "spinal_cord_injury_1m" to "false"),
+            "caprini_vte_score" to mapOf("c1_age41" to "false", "c1_minor" to "false", "c1_prev_major" to "false", "c1_varicose" to "false", "c1_ibd" to "false", "c1_swollen" to "false", "c1_bmi" to "false", "c1_mi" to "false", "c1_chf" to "false", "c1_sepsis" to "false", "c1_pneumonia" to "false", "c1_copd" to "false", "c1_bed" to "false", "c1_ocp" to "false", "c1_preg" to "false", "c1_obstetric" to "false", "c1_other" to "false", "c2_age61" to "false", "c2_arthroscopy" to "false", "c2_major" to "false", "c2_laparoscopy" to "false", "c2_cancer" to "false", "c2_bed72" to "false", "c2_cast" to "false", "c2_cvc" to "false", "c3_age75" to "false", "c3_vte" to "false", "c3_family_vte" to "false", "c3_leiden" to "false", "c3_prothrombin" to "false", "c3_lupus" to "false", "c3_acl" to "false", "c3_homocysteine" to "false", "c3_hit" to "false", "c3_thromb" to "false", "c5_stroke" to "false", "c5_arthro" to "false", "c5_hip_fx" to "false", "c5_trauma" to "false"),
             "wells_dvt" to mapOf("wells_mode" to "dvt", "prior_vte" to "false", "active_cancer" to "false", "immobilization_or_surgery" to "false", "dvt_paralysis_cast" to "false", "dvt_tenderness" to "false", "dvt_entire_leg_swollen" to "false", "dvt_calf_diff_3cm" to "false", "dvt_pitting_edema" to "false", "dvt_collateral_veins" to "false", "dvt_alt_diagnosis" to "false", "pe_dvt_signs" to "false", "pe_most_likely" to "false", "pe_hr_gt_100" to "false", "pe_hemoptysis" to "false"),
             "child_pugh_score" to mapOf("bilirubin_umol_l" to "25", "albumin_g_l" to "36", "inr" to "1.2", "ascites" to "1", "encephalopathy" to "1"),
             "meld_na_score" to mapOf("creatinine_mg_dl" to "1.0", "bilirubin_mg_dl" to "1.5", "inr" to "1.2", "na_mmol_l" to "135", "dialysis_twice_week" to "false"),
             "blood_volume_and_abl" to mapOf("weight_kg" to "70", "patient_group" to "adult_male", "ht_initial" to "40", "ht_target" to "24"),
             "apache2" to mapOf("age_years" to "55", "gcs" to "15", "temp_c" to "36.8", "map_mmhg" to "85", "hr" to "85", "rr" to "16", "oxy_band" to "norm", "ph" to "7.4", "sodium" to "140", "potassium" to "4.0", "creatinine_umol" to "85", "has_aki" to "false", "ht" to "40", "wbc" to "8", "chronic_health" to "none"),
-            "saps2" to mapOf("age_years" to "60", "gcs" to "15", "hr" to "85", "sbp" to "120", "temp_c" to "36.8", "pao2_fio2_vent" to "none", "urine_l_day" to "ge_1", "urea_mmol" to "6", "wbc" to "8", "potassium" to "4.0", "sodium" to "140", "hco3" to "24", "bilirubin_umol" to "12", "chronic_disease" to "none", "admission_type" to "medical")
+            "saps2" to mapOf("age_years" to "60", "gcs" to "15", "hr" to "85", "sbp" to "120", "temp_c" to "36.8", "pao2_fio2_vent" to "none", "urine_l_day" to "ge_1", "urea_mmol" to "6", "wbc" to "8", "potassium" to "4.0", "sodium" to "140", "hco3" to "24", "bilirubin_umol" to "12", "chronic_disease" to "none", "admission_type" to "medical"),
+            "karnofsky_kps" to mapOf("kps_score" to "90"),
+            "ecog_performance_status" to mapOf("ecog_score" to "0")
         )
         val failures = mutableListOf<String>()
         for ((id, inputs) in cases) {
@@ -881,5 +883,15 @@ class CalcumedCoreLogicTest {
             }
         }
         assertTrue("Failed calculators (${failures.size}/${cases.size}):\n" + failures.joinToString("\n"), failures.isEmpty())
+
+        // Extra spot-checks for items 1-10
+        val anti = MedicalCalculatorsEngine.evaluateMedicalCalculator("anticoagulant_reversal_antidotes", mapOf("anticoag" to "warfarin", "weight_kg" to "80", "inr" to "5.0"))!!
+        assertTrue(anti.details.contains("Препарат:") && anti.details.contains("Дозировка:") && anti.details.contains("Способ введения:"))
+        val cap = MedicalCalculatorsEngine.evaluateMedicalCalculator("caprini_vte_score", mapOf("c1_age41" to "true", "c2_major" to "true", "c5_stroke" to "true"))!!
+        assertEquals("8", cap.primaryValue)
+        val fbOver = MedicalCalculatorsEngine.evaluateMedicalCalculator("fluid_icu_balance", mapOf("weight_kg" to "70", "diuresis_ml" to "1000", "has_actual_intake" to "true", "actual_intake_ml" to "4500"))!!
+        assertTrue("Expected Гипергидратация, got ${fbOver.interpretation}", fbOver.interpretation.contains("Гипергидратация"))
+        val fbUnder = MedicalCalculatorsEngine.evaluateMedicalCalculator("fluid_icu_balance", mapOf("weight_kg" to "70", "diuresis_ml" to "2500", "has_actual_intake" to "true", "actual_intake_ml" to "1000"))!!
+        assertTrue("Expected Гипогидратация, got ${fbUnder.interpretation}", fbUnder.interpretation.contains("Гипогидратация"))
     }
 }

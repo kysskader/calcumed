@@ -243,7 +243,6 @@ internal object MedicalCalculatorsV29Handlers {
                             diarrheaByLevel +
                             (d("bile_loss_ml", 0.0) ?: 0.0) +
                             (d("pancreatic_loss_ml", 0.0) ?: 0.0) +
-                            (d("polyuria_excess_ml", 0.0) ?: 0.0) +
                             (d("other_losses_ml", 0.0) ?: 0.0)
                         val thirdSpace = when (s("third_space_level", "none")) {
                             "ileus_1_2" -> 1000.0; "ileus_3_peritonitis" -> 2000.0; else -> 0.0
@@ -251,15 +250,39 @@ internal object MedicalCalculatorsV29Handlers {
                         val insensible = base * 0.35 + feverAdd + ivlAdd + rrAdd + sweatAdd
                         val totalOut = diuresis + path + thirdSpace + insensible
                         val endo = d("endogenous_water_ml", 300.0) ?: 300.0
-                        val hidden = d("hidden_volume_ml", 0.0) ?: 0.0
-                        val needIntake = max(0.0, totalOut - endo - hidden)
+                        val needIntake = max(0.0, totalOut - endo)
                         val actual = d("actual_intake_ml")
-                        val balLine = if (actual != null) "\nФактический гидробаланс: ${if (actual + endo + hidden - totalOut >= 0) "+" else ""}${fmtInt(actual + endo + hidden - totalOut)} мл/сут" else ""
+                        val (interpTxt, warnFlag, balSection) = if (actual != null) {
+                            val bal = actual + endo - totalOut
+                            val sign = if (bal >= 0) "+" else ""
+                            when {
+                                bal < -500 -> Triple(
+                                    "Гипогидратация (дефицит ${fmtInt(abs(bal))} мл/сут)",
+                                    true,
+                                    "\nФактический баланс: $sign${fmtInt(bal)} мл/сут — восполнить дефицит кристаллоидами/энтерально под контролем диуреза и АД."
+                                )
+                                bal > 1000 -> Triple(
+                                    "Гипергидратация / перегрузка ($sign${fmtInt(bal)} мл/сут)",
+                                    true,
+                                    "\nФактический баланс: $sign${fmtInt(bal)} мл/сут — ограничить инфузию, оценить показания к диуретикам (фуросемид), контроль отёков и лёгких."
+                                )
+                                else -> Triple(
+                                    "Сбалансированный гидробаланс ($sign${fmtInt(bal)} мл/сут)",
+                                    false,
+                                    "\nФактический баланс: $sign${fmtInt(bal)} мл/сут — продолжить текущую тактику."
+                                )
+                            }
+                        } else Triple(
+                            "Расчётная потребность во введении (за вычетом эндогенной воды ${fmtInt(endo)} мл)",
+                            false,
+                            ""
+                        )
                         MedicalCalcOutput(
                             primaryValue = fmtInt(needIntake),
                             unit = "мл/сут",
-                            details = "Физиол. база: ${fmtInt(base)} мл • Неощут.+лихорадка: ${fmtInt(insensible)} мл\nДиурез: ${fmtInt(diuresis)} • Пат. потери+3-е простр.: ${fmtInt(path + thirdSpace)} мл$elderlyNote$balLine",
-                            interpretation = "Расчётная потребность во введении (за вычетом эндогенной воды ${fmtInt(endo)} мл)"
+                            details = "Базовая потребность: ${fmtInt(base)} мл\nПотери (дыхание, кожа, лихорадка): ${fmtInt(insensible)} мл\nДиурез: ${fmtInt(diuresis)} мл • Пат. потери и 3-е простр.: ${fmtInt(path + thirdSpace)} мл\nЭндогенная вода (вычитается): −${fmtInt(endo)} мл$elderlyNote$balSection",
+                            interpretation = interpTxt,
+                            isWarning = warnFlag
                         )
                     }
                     "water_deficit_randall" -> {
@@ -897,7 +920,9 @@ internal object MedicalCalculatorsV29Handlers {
             }
 
             "sofa_score" -> {
-                val pf = d("pf_ratio", 450.0) ?: 450.0
+                val pao2 = d("pao2_mmhg")
+                val fio2 = d("fio2_frac", 0.21) ?: 0.21
+                val pf = if (pao2 != null && fio2 > 0) pao2 / fio2 else (d("pf_ratio", 450.0) ?: 450.0)
                 val sup = b("resp_support")
                 val r = when { pf < 100 && sup -> 4; pf < 200 && sup -> 3; pf < 300 -> 2; pf < 400 -> 1; else -> 0 }
                 val plt = d("platelets", 200.0) ?: 200.0
@@ -1293,8 +1318,84 @@ internal object MedicalCalculatorsV29Handlers {
                 val seg = req("segs_pct") ?: return null
                 val band = d("bands_pct", 0.0) ?: 0.0
                 val anc = wbc * (seg + band) / 100.0
-                val interp = when { anc < 0.5 -> "Тяжёлая нейтропения (< 0,5)" ; anc < 1.0 -> "Умеренная нейтропения (0,5–1,0)"; anc < 1.5 -> "Лёгкая нейтропения (1,0–1,5)"; else -> "Норма (≥ 1,5)" }
-                MedicalCalcOutput(fmt(anc, 2), "×10⁹/л", "${fmtInt(anc * 1000.0)} кл/мкл", interp, anc < 1.0)
+                val lines = mutableListOf<String>()
+                var blockChemo = false
+                lines.add("АЧН: ${fmt(anc, 2)}×10⁹/л (${fmtInt(anc * 1000.0)} кл/мкл) — " + when {
+                    anc >= 1.5 -> "норма для ХМТ (≥ 1,5)"
+                    anc >= 1.0 -> "снижено (перенос курса)"
+                    anc >= 0.5 -> "нейтропения 3 ст. (курс противопоказан)"
+                    else -> "тяжёлая нейтропения / агранулоцитоз!"
+                })
+                if (anc < 1.5) blockChemo = true
+
+                val plt = d("platelets")
+                if (plt != null) {
+                    val pTxt = when {
+                        plt >= 100 -> "норма (≥ 100)"
+                        plt >= 75 -> "погранично (75–99; допустимо лишь в ряде схем)"
+                        else -> { blockChemo = true; "снижены (< 75 — перенос курса!)" }
+                    }
+                    lines.add("Тромбоциты: ${fmt(plt, 0)}×10⁹/л — $pTxt")
+                }
+                val hb = d("hb_g_l")
+                if (hb != null) {
+                    val hTxt = when {
+                        hb >= 90 -> "норма (≥ 90 г/л)"
+                        hb >= 80 -> "снижен (80–89 — осторожно, контроль)"
+                        else -> { blockChemo = true; "анемия < 80 г/л — вопрос о гемотрансфузии / ЭПО" }
+                    }
+                    lines.add("Гемоглобин: ${fmt(hb, 0)} г/л — $hTxt")
+                }
+                val cr = d("creatinine_umol"); val wt = d("weight_kg"); val age = d("age_years")
+                if (cr != null && wt != null && age != null && cr > 0) {
+                    val isF = s("sex", "male") == "female"
+                    val crcl = ((140.0 - age) * wt * (if (isF) 1.04 else 1.23)) / cr
+                    lines.add("КК (Кокрофт–Голт): ${fmt(crcl, 0)} мл/мин" + if (crcl < 50) " — коррекция нефротоксичных препаратов (цисплатин/карбоплатин)!" else " — норма")
+                }
+                val bil = d("bilirubin_umol"); val alt = d("alt_ul"); val ast = d("ast_ul")
+                if (bil != null || alt != null || ast != null) {
+                    val parts = listOfNotNull(
+                        bil?.let { "билирубин ${fmt(it, 1)}" },
+                        alt?.let { "АЛТ ${fmt(it, 0)}" },
+                        ast?.let { "АСТ ${fmt(it, 0)}" }
+                    ).joinToString(", ")
+                    val hepWarn = (bil != null && bil > 21) || (alt != null && alt > 80) || (ast != null && ast > 80)
+                    lines.add("Печень: $parts" + if (hepWarn) " — проверить коррекцию для таксанов/антрациклинов/иринотекана!" else " — в норме")
+                }
+                if (anc < 1.5) {
+                    lines.add("Тактика: перенос ХМТ, повторный ОАК через 3–7 дн, консультация онколога/гематолога; рассмотреть Г-КСФ (филграстим 5 мкг/кг/сут п/к).")
+                }
+                if (anc < 0.5) {
+                    lines.add("Внимание: при t° ≥ 38 °C — фебрильная нейтропения! Немедленные посевы крови и антибиотики широкого спектра (цефепим / пиперациллин-тазобактам / меропенем).")
+                }
+                val interp = when {
+                    anc < 0.5 -> "Тяжёлая нейтропения (< 0,5) — допуск к ХМТ ЗАПРЕЩЁН!"
+                    blockChemo -> "Требуется перенос курса или коррекция доз ХМТ"
+                    else -> "Допуск к большинству схем ХМТ возможен"
+                }
+                MedicalCalcOutput(fmt(anc, 2), "×10⁹/л (АЧН)", lines.joinToString("\n"), interp, blockChemo)
+            }
+
+            "karnofsky_kps" -> {
+                val kps = i("kps_score", 90).coerceIn(0, 100)
+                val ecog = when { kps >= 90 -> 0; kps >= 70 -> 1; kps >= 50 -> 2; kps >= 30 -> 3; kps >= 10 -> 4; else -> 5 }
+                val rec = when {
+                    kps >= 80 -> "Хороший функциональный статус — возможна стандартная системная химиотерапия."
+                    kps >= 50 -> "Ограниченная активность — рассмотреть щадящие режимы ХМТ / редукцию доз и усиленную поддержку."
+                    else -> "Тяжёлое ограничение активности — приоритет симптоматической и паллиативной терапии."
+                }
+                MedicalCalcOutput("$kps%", "KPS (ECOG $ecog)", "Соответствует шкале ECOG: $ecog\n$rec", "Функциональный статус по Карновскому", kps < 50)
+            }
+
+            "ecog_performance_status" -> {
+                val ecog = i("ecog_score", 0).coerceIn(0, 5)
+                val kpsTxt = when (ecog) { 0 -> "90–100%"; 1 -> "70–80%"; 2 -> "50–60%"; 3 -> "30–40%"; 4 -> "10–20%"; else -> "0%" }
+                val rec = when {
+                    ecog <= 1 -> "Хороший статус — допуск к стандартным режимам ХМТ, хирургии и лучевой терапии."
+                    ecog == 2 -> "Умеренное снижение активности — возможны редукция доз, монотерапия и поддерживающая терапия."
+                    else -> "Низкая переносимость системного лечения — приоритет паллиативной помощи (если опухоль не высокочувствительна)."
+                }
+                MedicalCalcOutput("$ecog", "ECOG (KPS $kpsTxt)", "Соответствует индексу Карновского: $kpsTxt\n$rec", "Статус активности ECOG (ВОЗ)", ecog >= 3)
             }
 
             "mascc_febrile_neutropenia" -> {
@@ -1311,36 +1412,73 @@ internal object MedicalCalculatorsV29Handlers {
                         val inr = d("inr", 3.5) ?: 3.5
                         val dosePerKg = when { inr > 6 -> 50; inr >= 4 -> 35; else -> 25 }
                         val tot = min(dosePerKg * 100.0, dosePerKg * w)
-                        MedicalCalcOutput("${fmtInt(tot)} ЕД", "4-фКПК + вит. K₁ 10 мг", "При отсутствии КПК: СЗП 15–20 мл/кг", "Реверсия АВК (МНО ${fmt(inr, 1)})", true)
+                        MedicalCalcOutput(
+                            primaryValue = "${fmtInt(tot)} ЕД",
+                            unit = "4-фКПК",
+                            details = "Препарат: 4-факторный концентрат протромбинового комплекса (4-фКПК)\nДозировка: ${fmtInt(tot)} ЕД ($dosePerKg ЕД/кг, макс. ${dosePerKg * 100} ЕД)\nСпособ введения: в/в медленно (скорость по инструкции, обычно 3–5 мл/мин)\nДополнительно: Витамин K₁ (фитоменадион) 10 мг в/в медленно за 30 мин. При отсутствии 4-фКПК — СЗП 15–20 мл/кг (${fmtInt(15 * w)}–${fmtInt(20 * w)} мл).",
+                            interpretation = "Экстренная реверсия варфарина (МНО ${fmt(inr, 1)})",
+                            isWarning = true
+                        )
                     }
                     "ufh" -> {
                         val ufh = d("ufh_dose_iu", 5000.0) ?: 5000.0
                         val h = d("hours_since_dose", 1.0) ?: 1.0
                         val mult = when { h < 0.5 -> 1.0; h <= 2.0 -> 0.5; else -> 0.25 }
                         val mg = min(50.0, (ufh / 100.0) * mult)
-                        MedicalCalcOutput("${fmt(mg, 1)} мг", "Протамина сульфат", "Медленно в/в (не > 50 мг за 10 мин)", "Реверсия НФГ", true)
+                        MedicalCalcOutput(
+                            primaryValue = "${fmt(mg, 1)} мг",
+                            unit = "Протамина сульфат",
+                            details = "Препарат: Протамина сульфат\nДозировка: ${fmt(mg, 1)} мг (макс. 50 мг на введение)\nСпособ введения: в/в очень медленно (не быстрее 50 мг за 10 мин — риск гипотонии и анафилаксии)\nДополнительно: контроль АЧТВ через 15–30 мин после введения.",
+                            interpretation = "Экстренная реверсия НФГ",
+                            isWarning = true
+                        )
                     }
                     "enoxaparin" -> {
                         val mgE = d("lmwh_dose_mg", 80.0) ?: 80.0
                         val h = d("hours_since_dose", 1.0) ?: 1.0
                         val prot = if (h <= 8) mgE else mgE * 0.5
-                        MedicalCalcOutput("${fmt(prot, 0)} мг", "Протамина сульфат", "Нейтрализует до ~60% анти-Xa активности", "Реверсия эноксапарина", true)
+                        MedicalCalcOutput(
+                            primaryValue = "${fmt(prot, 0)} мг",
+                            unit = "Протамина сульфат",
+                            details = "Препарат: Протамина сульфат\nДозировка: ${fmt(prot, 0)} мг (${if (h <= 8) "1 мг на 1 мг эноксапарина" else "0,5 мг на 1 мг — прошло > 8 ч"})\nСпособ введения: в/в медленно за 10–15 мин\nДополнительно: нейтрализует лишь ~60% анти-Ха активности; при продолжающемся кровотечении — гемостатическая терапия.",
+                            interpretation = "Частичная реверсия эноксапарина",
+                            isWarning = true
+                        )
                     }
-                    "dabigatran" -> MedicalCalcOutput("5 г", "Идаруцизумаб в/в", "2 флакона по 2,5 г болюсно/быстрой инфузией", "Специфический антидот дабигатрана", true)
-                    else -> MedicalCalcOutput("25–50 ЕД/кг", "4-фКПК в/в", "При недоступности андексанета альфа", "Реверсия ингибиторов фактора Xa", true)
+                    "dabigatran" -> MedicalCalcOutput(
+                        primaryValue = "5 г",
+                        unit = "Идаруцизумаб",
+                        details = "Препарат: Идаруцизумаб (специфический антидот)\nДозировка: 5 г (2 флакона по 2,5 г)\nСпособ введения: в/в два последовательных болюса/короткие инфузии по 2,5 г (≤ 5–10 мин каждый)\nДополнительно: при отсутствии — активированный уголь (если приём < 2 ч), гемодиализ, транексамовая кислота 1 г в/в.",
+                        interpretation = "Экстренная реверсия дабигатрана",
+                        isWarning = true
+                    )
+                    else -> MedicalCalcOutput(
+                        primaryValue = "${fmtInt(25 * w)}–${fmtInt(50 * w)} ЕД",
+                        unit = "4-фКПК",
+                        details = "Препарат: 4-факторный концентрат протромбинового комплекса (4-фКПК)\nДозировка: 25–50 ЕД/кг (${fmtInt(25 * w)}–${fmtInt(50 * w)} ЕД)\nСпособ введения: в/в медленно по инструкции\nДополнительно: транексамовая кислота 1 г в/в; при приёме < 2 ч — активированный уголь 50 г внутрь.",
+                        interpretation = "Реверсия ингибиторов фактора Xa (ривароксабан / апиксабан)",
+                        isWarning = true
+                    )
                 }
             }
 
             "caprini_vte_score" -> {
-                val ageP = when (s("age_band", "lt_41")) { "ge_75" -> 3; "y61_74" -> 2; "y41_60" -> 1; else -> 0 }
-                val surgP = when (s("surgery_type", "none")) { "major_arthro_trauma" -> 5; "major_gt45" -> 2; "minor" -> 1; else -> 0 }
-                val p1 = listOf("bmi_gt_25","varicose_veins","swollen_legs","recent_major_surgery_1m","sepsis_or_pneumonia_1m","lung_disease_copd","ami_or_chf_1m","ibd_history","bed_rest_medical").count { b(it) }
-                val p2 = listOf("immobilization_cast_1m","bed_rest_gt_72h","central_venous_access","malignancy").count { b(it) } * 2
-                val p3 = listOf("prior_vte","family_history_vte","thrombophilia").count { b(it) } * 3
-                val p5 = listOf("stroke_1m","multiple_trauma_1m","spinal_cord_injury_1m").count { b(it) } * 5
-                val tot = ageP + surgP + p1 + p2 + p3 + p5
-                val risk = when { tot == 0 -> "Очень низкий (ранняя активизация)"; tot <= 2 -> "Низкий (мех. профилактика)"; tot <= 4 -> "Умеренный (НМГ/НФГ или мех. профилактика)"; else -> "Высокий (НМГ/НФГ + мех. профилактика!)" }
-                MedicalCalcOutput("$tot", "баллов (Caprini)", "Возраст:$ageP • Операция:$surgP • Факторы:${p1+p2+p3+p5}", risk, tot >= 5)
+                val p1Keys = listOf("c1_age41","c1_minor","c1_prev_major","c1_varicose","c1_ibd","c1_swollen","c1_bmi","c1_mi","c1_chf","c1_sepsis","c1_pneumonia","c1_copd","c1_bed","c1_ocp","c1_preg","c1_obstetric","c1_other")
+                val p2Keys = listOf("c2_age61","c2_arthroscopy","c2_major","c2_laparoscopy","c2_cancer","c2_bed72","c2_cast","c2_cvc")
+                val p3Keys = listOf("c3_age75","c3_vte","c3_family_vte","c3_leiden","c3_prothrombin","c3_lupus","c3_acl","c3_homocysteine","c3_hit","c3_thromb")
+                val p5Keys = listOf("c5_stroke","c5_arthro","c5_hip_fx","c5_trauma")
+                val p1 = p1Keys.count { b(it) }
+                val p2 = p2Keys.count { b(it) } * 2
+                val p3 = p3Keys.count { b(it) } * 3
+                val p5 = p5Keys.count { b(it) } * 5
+                val tot = p1 + p2 + p3 + p5
+                val (risk, tactic) = when {
+                    tot == 0 -> "Очень низкий риск ВТЭО (< 0,5%)" to "Ранняя и частая активизация. Фармакопрофилактика не требуется."
+                    tot <= 2 -> "Низкий риск ВТЭО (~1,5%)" to "Механическая профилактика (компрессионный трикотаж / ППК) и ранняя активизация."
+                    tot <= 4 -> "Умеренный риск ВТЭО (~3%)" to "Профилактические дозы НМГ/НФГ + механическая профилактика (обычно 7–10 сут)."
+                    else -> "Высокий риск ВТЭО (~6%+)" to "Продлённая фармакопрофилактика НМГ (до 28–35 сут при онкологии/эндопротезировании) + компрессия."
+                }
+                MedicalCalcOutput("$tot", "баллов (Caprini)", "Вклад: +1:$p1 • +2:$p2 • +3:$p3 • +5:$p5\n$tactic", risk, tot >= 5)
             }
 
             "wells_dvt_and_pe" -> {

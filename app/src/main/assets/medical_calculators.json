@@ -980,7 +980,7 @@
     {
       "id": "icu_resuscitation",
       "name": "Интенсивная терапия, КОС, электролиты и ИВЛ",
-      "formulas_count": 26,
+      "formulas_count": 28,
       "profile_priority": {
         "inpatient": 1,
         "polyclinic": 9
@@ -1705,7 +1705,7 @@
         }
       ],
       "reference_guide": "• Обязательно сверять с разделом почечной коррекции конкретного препарата (для ряда АМП, напр. цефтриаксона, моксифлоксацина, линезолида, метронидазола, коррекция не требуется).",
-      "short_name": "Поддерж. доза при ПН",
+      "short_name": "Поддерживающая доза при ПН",
       "secondary_categories": [],
       "when_to_use": "Ориентировочный расчет поддерживающей дозы лекарства (каждые 12 ч) пропорционально снижению КК/рСКФ при сохранении полной первой (нагрузочной) дозы.",
       "result_precision": 2,
@@ -1941,7 +1941,7 @@
     {
       "id": "fluid_phys_requirement",
       "name": "Физиологическая потребность в жидкости",
-      "short_name": "Физ. потребность",
+      "short_name": "Физиологическая потребность",
       "specialty": "Интенсивная терапия, КОС, электролиты и ИВЛ",
       "category_id": "icu_resuscitation",
       "secondary_categories": [
@@ -2394,7 +2394,7 @@
           "max": 20000,
           "default": 1500,
           "visible_if": "tab_mode == 'icu_balance_and_losses' || tab_mode == 'hyperhydration_balance'",
-          "help": "Обычный измеренный суточный диурез (учитывается в водном балансе: введено − диурез − прочие потери). «Полиурия (избыток)» ниже — только избыток сверх 100–150 мл/ч."
+          "help": "Измеренный объём мочи за 24 часа. Используется напрямую в расчёте водного баланса."
         },
         {
           "key": "base_profile",
@@ -2506,7 +2506,7 @@
         },
         {
           "key": "has_gi_losses",
-          "label": "Потери ЖКТ / дренажи / свищи / полиурия",
+          "label": "Потери ЖКТ / дренажи / свищи",
           "type": "boolean",
           "default": false,
           "help": "Раскрывает поля объёмов потерь за сутки"
@@ -2580,18 +2580,6 @@
           "help": "До 1000–2000 мл/сут. (свищ / дренаж)"
         },
         {
-          "key": "polyuria_excess_ml",
-          "label": "Полиурия (избыток)",
-          "unit": "мл/сут",
-          "type": "number",
-          "min": 0,
-          "max": 15000,
-          "default": 0,
-          "optional": true,
-          "visible_if": "has_gi_losses",
-          "help": "При несахарном диабете / осмотическом диурезе. (избыток сверх 100–150 мл/ч)"
-        },
-        {
           "key": "other_losses_ml",
           "label": "Прочие потери",
           "unit": "мл/сут",
@@ -2658,21 +2646,9 @@
           "optional": true,
           "visible_if": "has_actual_intake",
           "help": "У взрослых 250–400 мл/сут (стандарт = 300 мл). (метаболическая)"
-        },
-        {
-          "key": "hidden_volume_ml",
-          "label": "Скрытый объем",
-          "unit": "мл/сут",
-          "type": "number",
-          "min": 0,
-          "max": 4000,
-          "default": 0,
-          "optional": true,
-          "visible_if": "has_actual_intake",
-          "help": "Часто 500–1200 мл/сут; вычитается из оставшегося к введению объема. (растворители АБ, инфузоматы)"
         }
       ],
-      "formula_text": "1) ОРИТ: База = 25 мл/кг (рестриктивно 20; 35; дети Холлидей–Сегар 100/50/20 или 120/100/80/60/50).\nЛихорадка: ОРИТ +3 мл/кг на 1 °C > 37,5 °C. ИВЛ без увлажнения: +900 мл (800–1000). ЧД > 20: +1 мл/кг за вдох.\nЦелевой объем к введению = (База + Перспирация + Пат. потери − Эндогенная вода − Скрытый объем).\n2) Рендал (Ht > 40%): Д (л) = (1 − 40/Ht) × 0,2 × M.\n3) Na⁺: кровопотеря = 0,2 × M × (1 − Na/142); гипернатриемия: Д_ОВО = k × M × (Na/140 − 1), k=0,6 (М) / 0,5 (Ж), и в/к вариант PDF = 0,2 × M × (1 − 142/Na).\n4) % дегидратации: Д (л) = M × (%/100).\n5) Гипергидратация: V₁ = 40×m + k×500 − 300; V₂ = 14,5×m + k×500 + d − 200; V' = V₁ − V₂ (k=0 при <37; k=1 при 37–38,9; k=2 при ≥39 °C).",
+      "formula_text": "• Потребность = (Диурез + Неощутимые потери + Лихорадка + Патологические потери + 3-е пространство) − Эндогенная вода.\n• Фактический баланс = (Введено + Эндогенная вода) − Все потери.",
       "formula_expression": "// Dispatch by tab_mode; base_ml = profile_calc(weight_kg, base_profile, age_band); fever_ml = (base_profile startsWith 'post40_100') ? max(0, temp_c - 37.0) * 10 * weight_kg : max(0, temp_c - 37.5) * 3 * weight_kg; resp_ml = (unhumidified_ivl ? 900 : 0) + ((rr_min && !unhumidified_ivl) ? max(0, rr_min - 20) * weight_kg : 0); target_total_ml = base_ml + fever_ml + resp_ml + sweat_ml + total_path_losses_ml - endogenous_water_ml; infusible_after_hidden_ml = max(0, target_total_ml - hidden_volume_ml); rate_ml_h = infusible_after_hidden_ml / 24.0; randall_L = (ht > 40) ? (1 - 40.0/ht) * 0.2 * weight_kg : 0; na_bleed_L = 0.2 * weight_kg * (1 - na_plasma/142.0); na_hyper_tbw_L = ((sex=='male') ? 0.6 : 0.5) * weight_kg * (na_plasma/140.0 - 1); na_hyper_ecf_L = 0.2 * weight_kg * (1 - 142.0/na_plasma); dehyd_L = weight_kg * (dehydration_pct / 100.0); k_hh = (temp_c >= 39) ? 2 : ((temp_c >= 37) ? 1 : 0); V1 = 40*weight_kg + k_hh*500 - 300; V2 = 14.5*weight_kg + k_hh*500 + diuresis_ml - 200; V_diff = V1 - V2",
       "result_unit": "мл/сут и мл/ч (дефициты — л)",
       "result_precision": 0,
@@ -2963,7 +2939,7 @@
         }
       ],
       "limitations": "• Формула Рендала некорректна при кровопотере, гемолизе, анемии и переливании ЭКК.\n• Коэффициенты потерь по эпизодам (рвота/диарея/парез) — ориентировочные; при наличии дренажей всегда использовать фактический объем.\n• При ХСН, ОРДС и ОПП/анурии ограничивать объем (рестриктивный режим 20–25 мл/кг или вкладка V₁−V₂).",
-      "clinical_pearls": "• Скрытый объем растворителей АБ и инфузоматов нередко достигает 500–1200 мл/сут — обязательно вычитать из плановой инфузии!\n• Безопасное снижение Na⁺ при гипернатриемии: Шпаргалка ОРИТ — ≤ 0,5 ммоль/л/ч; — острая ≤ 1 ммоль/л/ч, хроническая ≤ 10 ммоль/л/сут.\n• Эндогенная вода у взрослых = 250–400 мл/сут (в = 300 мл).",
+      "clinical_pearls": "• Эндогенная (метаболическая) вода у взрослых ≈ 250–400 мл/сут (в расчёте 300 мл).\n• При фактическом введении всегда оценивайте гидробаланс: дефицит < −500 мл — гипогидратация, избыток > +1000 мл — риск гипергидратации и отёка лёгких.",
       "reference_guide": "• Потребность в Na⁺: 1,0–1,5 ммоль/кг/сут (~70–100 ммоль); K⁺: 0,7–1,0 ммоль/кг/сут (~50–70 ммоль).\n• 10 мл 7,5% KCl = 10 ммоль K⁺; 10 мл 4% KCl = 5,3 ммоль K⁺; 10 мл 25% MgSO₄ ≈ 10 ммоль Mg²⁺.",
       "copy_template": "Баланс жидкости ({tab_label}, {weight_kg} кг): к введению {target_total_ml} мл/сут (с учетом скрытого объема {hidden_volume_ml} мл → инфузия {infusible_after_hidden_ml} мл/сут ≈ {rate_ml_h} мл/ч). Ожидаемые потери электролитов и стартовые растворы — см. карточку.",
       "related_calculators": [
@@ -4320,7 +4296,7 @@
     {
       "id": "body_weight_and_anthropometry",
       "name": "Антропометрия ОРИТ: ИМТ, IBW/PBW (ARDSNet), вес для ИВЛ, Лоренц/ММТ, AdjBW и ППТ",
-      "short_name": "ИМТ / IBW / Лоренц / AdjBW",
+      "short_name": "ИМТ, идеальный и скорректированный вес",
       "specialty": "Интенсивная терапия, КОС, электролиты и ИВЛ",
       "category_id": "icu_resuscitation",
       "secondary_categories": [
@@ -5735,7 +5711,7 @@
     {
       "id": "burn_energy_adult",
       "name": "Калории при ожогах — взрослые (Торонто / ХБ)",
-      "short_name": "Калории ожоги (взр.)",
+      "short_name": "Калории при ожогах (взрослые)",
       "specialty": "Комбустиология (ожоги и отморожения)",
       "category_id": "combustiology",
       "secondary_categories": [
@@ -5877,7 +5853,7 @@
     {
       "id": "burn_energy_pediatric",
       "name": "Калории при ожогах — дети (Шофилд)",
-      "short_name": "Калории ожоги (дети)",
+      "short_name": "Калории при ожогах (дети)",
       "specialty": "Комбустиология (ожоги и отморожения)",
       "category_id": "combustiology",
       "secondary_categories": [
@@ -6048,7 +6024,7 @@
         }
       ],
       "reference_guide": "• Базетт — стандарт в покое и ортостазе\n• Фремингем — при нагрузочных тестах\n• Фредерик — при лечении ЛУ-ТБ.",
-      "short_name": "QTc (Базетт/Фредерик)",
+      "short_name": "Интервал QTc (Базетт, Фредерик)",
       "secondary_categories": [],
       "when_to_use": "Оценка корригированного интервала QT для диагностики синдрома удлиненного QT и мониторинга безопасности амиодарона, соталола, галоперидола, бедаквилина, моксифлоксацина.",
       "result_precision": 2,
@@ -7414,7 +7390,7 @@
         }
       ],
       "reference_guide": "• При индукции иммунной толерантности целевое восстановление — 1,4–1,6.",
-      "short_name": "Recovery FVIII/FIX",
+      "short_name": "Восстановление фактора свёртывания",
       "secondary_categories": [],
       "when_to_use": "Контроль восстановления in vivo факторов VIII/IX и ранний скрининг скрытого ингибитора.",
       "result_precision": 2,
@@ -7428,8 +7404,8 @@
       "id": "dic_sic_stage1",
       "name": "Этап 1: Сепсис-индуцированная коагулопатия (SIC)",
       "short_name": "SIC (этап 1 ДВС)",
-      "specialty": "Онкология и гематология",
-      "category_id": "oncology_hematology",
+      "specialty": "Интенсивная терапия, КОС, электролиты и ИВЛ",
+      "category_id": "icu_resuscitation",
       "secondary_categories": [
         "icu_resuscitation"
       ],
@@ -7474,7 +7450,8 @@
           "max": 24,
           "step": 1,
           "optional": true,
-          "help": "SOFA 0 = 0; 1 = +1; ≥ 2 = +2 (максимум 2 балла в шкале SIC). (для SIC)"
+          "help": "Подставляется автоматически после расчёта в калькуляторе SOFA!",
+          "shared_key": "sofa_total"
         }
       ],
       "sub_scales_reference": {
@@ -7591,8 +7568,8 @@
       "id": "dic_isth_stage2",
       "name": "Этап 2: Явный ДВС-синдром (ISTH Overt DIC)",
       "short_name": "ISTH (явный ДВС)",
-      "specialty": "Онкология и гематология",
-      "category_id": "oncology_hematology",
+      "specialty": "Интенсивная терапия, КОС, электролиты и ИВЛ",
+      "category_id": "icu_resuscitation",
       "secondary_categories": [
         "icu_resuscitation"
       ],
@@ -8282,7 +8259,7 @@
         }
       ],
       "reference_guide": "• Не применять при отсутствии гипоальбуминемии (< 30 г/л).",
-      "short_name": "Альбумин (дети)",
+      "short_name": "Доза альбумина (дети)",
       "secondary_categories": [],
       "when_to_use": "Расчет дозы 10% / 20% альбумина при тяжелой гипоальбуминемии (< 30 г/л) у детей с сепсисом и печеночной недостаточностью.",
       "result_precision": 2,
@@ -8395,7 +8372,7 @@
         }
       ],
       "reference_guide": "• Максимальный срок хранения ЭКК для недоношенных — 5 дней от заготовки.",
-      "short_name": "ЭКК недоношенным",
+      "short_name": "Переливание эритроцитов (недоношенные)",
       "secondary_categories": [],
       "when_to_use": "Точный расчет объема трансфузии ЭКК у недоношенных новорожденных и детей до 3 мес.",
       "result_precision": 2,
@@ -11647,14 +11624,23 @@
       "when_to_use": "При поступлении в ОРИТ, при подозрении на сепсис (критерий Sepsis-3: острый прирост ΔSOFA ≥ 2 баллов на фоне инфекции), ежедневно в динамике и для подстановки в шкалу SIC.",
       "inputs": [
         {
-          "key": "pf_ratio",
-          "label": "Дыхание: индекс PaO₂ / FiO₂",
+          "key": "pao2_mmhg",
+          "label": "PaO₂",
           "unit": "мм рт. ст.",
           "type": "number",
-          "min": 20,
-          "max": 700,
-          "step": 1,
-          "help": "≥400: 0; <400: +1; <300: +2; <200 (с респ."
+          "default": 85,
+          "shared_key": "pao2_mmhg",
+          "unit_ref": "gas_pressure",
+          "help": "Парциальное давление кислорода в артериальной крови (индекс PaO₂/FiO₂ считается автоматически)."
+        },
+        {
+          "key": "fio2_frac",
+          "label": "FiO₂ (доля)",
+          "unit": "0,21–1,0",
+          "type": "number",
+          "default": 0.21,
+          "shared_key": "fio2_frac",
+          "help": "Доля кислорода во вдыхаемой смеси (воздух = 0,21; 40% = 0,4)."
         },
         {
           "key": "resp_support",
@@ -11991,7 +11977,7 @@
     {
       "id": "gcs_adult",
       "name": "Шкала комы Глазго (ШКГ — взрослые и дети)",
-      "short_name": "ШКГ (взр. / дети)",
+      "short_name": "ШКГ (взрослые и дети)",
       "specialty": "Интенсивная терапия, КОС, электролиты и ИВЛ",
       "category_id": "icu_resuscitation",
       "secondary_categories": [
@@ -13363,7 +13349,7 @@
     {
       "id": "ett_and_guedel_sizes",
       "name": "Размеры ЭТТ, глубина фиксации, LMA и воздуховоды Гведела",
-      "short_name": "Размеры ЭТТ / Гведела",
+      "short_name": "Размеры ЭТТ и воздуховодов",
       "specialty": "Анестезиология и периоперационная медицина",
       "category_id": "anesthesiology_perioperative",
       "secondary_categories": [
@@ -13747,7 +13733,7 @@
     {
       "id": "ponv_apfel_post57",
       "name": "Риск и профилактика ПОТР (Apfel)",
-      "short_name": "ПОТР (Apfel)",
+      "short_name": "Риск ПОТР (Apfel)",
       "specialty": "Анестезиология и периоперационная медицина",
       "category_id": "anesthesiology_perioperative",
       "secondary_categories": [],
@@ -13846,7 +13832,7 @@
     {
       "id": "nonverbal_pain_scale_post57",
       "name": "Оценка боли у невербальных пациентов",
-      "short_name": "Боль (невербальн.)",
+      "short_name": "Невербальная шкала боли",
       "specialty": "Анестезиология и периоперационная медицина",
       "category_id": "anesthesiology_perioperative",
       "secondary_categories": [
@@ -13999,7 +13985,7 @@
     {
       "id": "preop_fasting_and_meds_post57",
       "name": "Предоперационный чек-лист: голодание, СД и отмена ЛП",
-      "short_name": "Голод / отмена ЛП",
+      "short_name": "Предоперационное голодание и препараты",
       "specialty": "Анестезиология и периоперационная медицина",
       "category_id": "anesthesiology_perioperative",
       "secondary_categories": [
@@ -14441,7 +14427,7 @@
     {
       "id": "nihss_adult",
       "name": "Шкала инсульта NIHSS (взрослые и дети)",
-      "short_name": "NIHSS (взр. / дети)",
+      "short_name": "NIHSS (взрослые и дети)",
       "specialty": "Неврология и инсульт",
       "category_id": "neurology_stroke",
       "secondary_categories": [
@@ -15635,7 +15621,7 @@
     {
       "id": "ais_thrombolysis_and_antithrombotic",
       "name": "ВВ ТЛТ при ишемическом инсульте (алтеплаза / тенектеплаза) и старт ОАК",
-      "short_name": "ТЛТ / ОАК при ИИ",
+      "short_name": "Тромболизис и ОАК при инсульте",
       "specialty": "Неврология и инсульт",
       "category_id": "neurology_stroke",
       "secondary_categories": [
@@ -15704,7 +15690,8 @@
           "step": 1,
           "optional": true,
           "default": 6,
-          "help": "Влияет на день старта ОАК при очагах 2–5 и 5–7 см. (для срока старта ОАК, опц.)"
+          "help": "Подставляется автоматически после расчёта в шкале NIHSS!",
+          "shared_key": "nihss_total"
         },
         {
           "key": "glucose_mmol",
@@ -15860,7 +15847,7 @@
     {
       "id": "pediatric_stroke_anticoag_post127",
       "name": "Антитромботическая терапия ИМ у детей: НМГ/анти-Ха, НФГ, варфарин, ривароксабан",
-      "short_name": "АКТ при ИМ (дети)",
+      "short_name": "Антитромботическая терапия (дети)",
       "specialty": "Педиатрия и неонатология",
       "category_id": "pediatrics",
       "secondary_categories": [
@@ -16071,8 +16058,8 @@
     },
     {
       "id": "anc_absolute_neutrophils",
-      "name": "Абсолютное число нейтрофилов (АНЧ / ANC) и степень нейтропении",
-      "short_name": "АНЧ (ANC)",
+      "name": "Абсолютное число нейтрофилов (АЧН) и допуск к ХМТ",
+      "short_name": "АЧН и допуск к ХМТ",
       "specialty": "Онкология и гематология",
       "category_id": "oncology_hematology",
       "secondary_categories": [
@@ -16086,61 +16073,117 @@
       "inputs": [
         {
           "key": "wbc",
-          "label": "Лейкоциты крови (WBC)",
+          "label": "Лейкоциты",
           "unit": "×10⁹/л",
           "type": "number",
-          "min": 0.01,
-          "max": 500,
-          "step": 0.1,
-          "unit_ref": "cell_count",
-          "default_unit": "e9_L",
-          "allowed_units": [
-            "e9_L",
-            "per_uL"
-          ],
-          "min_by_unit": {
-            "e9_L": 0.01,
-            "per_uL": 10
-          },
-          "max_by_unit": {
-            "e9_L": 500,
-            "per_uL": 500000
-          },
-          "help": "Автоперевод ×10⁹/л (тыс./мкл) ↔ кл/мкл (×1000).",
-          "shared_key": "wbc"
+          "default": 4.5,
+          "shared_key": "wbc_10e9",
+          "help": "Общее число лейкоцитов крови."
         },
         {
           "key": "segs_pct",
-          "label": "Сегментоядерные нейтрофилы",
+          "label": "Сегментоядерные",
           "unit": "%",
           "type": "number",
-          "min": 0,
-          "max": 100,
-          "step": 0.5,
-          "help": "Доля зрелых сегментоядерных нейтрофилов в лейкоформуле."
+          "default": 50,
+          "help": "Процент сегментоядерных нейтрофилов."
         },
         {
           "key": "bands_pct",
-          "label": "Палочкоядерные нейтрофилы",
+          "label": "Палочкоядерные",
           "unit": "%",
           "type": "number",
-          "min": 0,
-          "max": 100,
-          "step": 0.5,
-          "default": 0,
-          "help": "Обязательно включаются в расчёт АНЧ!"
+          "default": 4,
+          "help": "Процент палочкоядерных нейтрофилов (опционально).",
+          "optional": true
         },
         {
-          "key": "temp_c",
-          "label": "Температура тела",
-          "unit": "°C",
+          "key": "platelets",
+          "label": "Тромбоциты (для ХМТ)",
+          "unit": "×10⁹/л",
           "type": "number",
-          "min": 34.0,
-          "max": 42.5,
-          "step": 0.1,
           "optional": true,
-          "help": "Критерий лихорадки при ФН: однократно ≥ 38,3 °C ИЛИ ≥ 38,0 °C более 1 ч. (опц., скрининг ФН)",
-          "shared_key": "temperature_c"
+          "shared_key": "platelets_10e9",
+          "help": "Стандартный порог допуска к большинству схем ХМТ: ≥ 100×10⁹/л (в ряде схем от 75)."
+        },
+        {
+          "key": "hb_g_l",
+          "label": "Гемоглобин (для ХМТ)",
+          "unit": "г/л",
+          "type": "number",
+          "optional": true,
+          "shared_key": "hb_g_l",
+          "help": "Обычно требуется ≥ 80–90 г/л."
+        },
+        {
+          "key": "creatinine_umol",
+          "label": "Креатинин (Кокрофт–Голт)",
+          "unit": "мкмоль/л",
+          "type": "number",
+          "optional": true,
+          "shared_key": "creatinine_umol",
+          "unit_ref": "creatinine",
+          "help": "Обязателен для цисплатина и карбоплатина (доза по формуле Калверта)."
+        },
+        {
+          "key": "weight_kg",
+          "label": "Масса тела",
+          "unit": "кг",
+          "type": "number",
+          "optional": true,
+          "shared_key": "weight_kg",
+          "unit_ref": "body_mass"
+        },
+        {
+          "key": "age_years",
+          "label": "Возраст",
+          "unit": "лет",
+          "type": "number",
+          "optional": true,
+          "shared_key": "age_years"
+        },
+        {
+          "key": "sex",
+          "label": "Пол",
+          "unit": "",
+          "type": "enum",
+          "default": "male",
+          "values": [
+            "male",
+            "female"
+          ],
+          "value_labels": {
+            "male": "Мужской",
+            "female": "Женский"
+          },
+          "optional": true,
+          "shared_key": "sex"
+        },
+        {
+          "key": "bilirubin_umol",
+          "label": "Билирубин общий",
+          "unit": "мкмоль/л",
+          "type": "number",
+          "optional": true,
+          "shared_key": "bilirubin_umol",
+          "unit_ref": "bilirubin",
+          "help": "Критичен для таксанов, антрациклинов, иринотекана."
+        },
+        {
+          "key": "alt_ul",
+          "label": "АЛТ",
+          "unit": "ЕД/л",
+          "type": "number",
+          "optional": true,
+          "help": "Печёночная проба для коррекции доз цитостатиков."
+        },
+        {
+          "key": "ast_ul",
+          "label": "АСТ",
+          "unit": "ЕД/л",
+          "type": "number",
+          "optional": true,
+          "help": "Печёночная проба для коррекции доз цитостатиков."
         }
       ],
       "formula_text": "АНЧ (×10⁹/л) = WBC (×10⁹/л) × (Сегм_% + Палоч_%) / 100.\nАНЧ (кл/мкл) = АНЧ (×10⁹/л) × 1000.",
@@ -16149,36 +16192,32 @@
       "result_precision": 2,
       "interpretation": [
         {
-          "condition": "anc >= 1.5",
-          "severity": "normal",
-          "label": "≥ 1,5 ×10⁹/л (≥ 1500/мкл) — клинически значимой нейтропении нет",
-          "meaning": "При 1,5–1,8/2,0 возможна лёгкая нейтропения (CTCAE ст. 1: от ВГН до 1,5).",
-          "clinical_action": "Как правило, безопасно для проведения большинства стандартных схем ХТ."
+          "label": "АЧН ≥ 1,5×10⁹/л (≥ 1500/мкл)",
+          "meaning": "Норма — допуск к большинству схем ХМТ по нейтрофилам.",
+          "clinical_action": "Проверить тромбоциты (≥ 100), Hb (≥ 80–90), КК и печёночные пробы.",
+          "severity": "normal"
         },
         {
-          "condition": "anc >= 1.0 && anc < 1.5",
-          "severity": "info",
-          "label": "1,0–1,49 ×10⁹/л (1000–1499/мкл) — нейтропения II ст. (умеренная)",
-          "meaning": "Лёгкое/умеренное повышение риска инфекций.",
-          "clinical_action": "Наблюдение, проверка порога допуска для конкретной схемы ХТ (часто отсрочка при < 1,5)."
+          "label": "АЧН 1,0–1,49×10⁹/л (лёгкая)",
+          "meaning": "Нейтропения 2 ст. — обычно требуется перенос курса ХМТ.",
+          "clinical_action": "Отложить курс на 3–7 дней, повторный ОАК, консультация онколога; при необходимости Г-КСФ.",
+          "severity": "info"
         },
         {
-          "condition": "anc >= 0.5 && anc < 1.0",
-          "severity": "warning",
-          "label": "0,5–0,99 ×10⁹/л (500–999/мкл) — нейтропения III ст.",
-          "meaning": "Значимый риск бактериальных инфекций (при лихорадке и прогнозе падения < 0,5 за 48 ч = ФЕБРИЛЬНАЯ НЕЙТРОПЕНИЯ!).",
-          "clinical_action": "При t° ≥ 38,0–38,3 °C — рассчитать MASCC и начать эмпирическую антибактериальную терапию как при ФН!"
+          "label": "АЧН 0,5–0,99×10⁹/л (умеренная)",
+          "meaning": "Нейтропения 3 ст. — курс ХМТ противопоказан.",
+          "clinical_action": "Отсрочка ХМТ, обсудить Г-КСФ (филграстим 5 мкг/кг/сут п/к), контроль температуры и ОАК.",
+          "severity": "warning"
         },
         {
-          "condition": "anc < 0.5",
-          "severity": "critical",
-          "label": "< 0,5 ×10⁹/л (< 500/мкл) — ТЯЖЁЛАЯ нейтропения IV ст. (агранулоцитоз)",
-          "meaning": "Очень высокий риск жизнеугрожающего сепсиса (при < 0,1 — глубокий агранулоцитоз!). При t° ≥ 38,3 °C (или ≥ 38,0 °C >1 ч) — ЭКСТРЕННАЯ фебрильная нейтропения!",
-          "clinical_action": "При лихорадке: 2 гемокультуры, немедленный старт в/в антисинегнойного β-лактама в 1-й час (цефепим / пиперациллин-тазобактам / меропенем — по локальному протоколу!), оценка по шкале MASCC (`mascc_febrile_neutropenia`)!"
+          "label": "АЧН < 0,5×10⁹/л (тяжёлая)",
+          "meaning": "Агранулоцитоз / нейтропения 4 ст. — высокий риск сепсиса!",
+          "clinical_action": "При лихорадке ≥ 38 °C — фебрильная нейтропения: срочные посевы крови, антибиотики (цефепим/пиперациллин-тазобактам/меропенем), Г-КСФ, госпитализация.",
+          "severity": "critical"
         }
       ],
       "limitations": "• Не учитывает длительность и глубину ожидаемого надира (> 7 сут = высокий риск независимо от других факторов!).\n• Автоматический гемоанализатор иногда ошибочно включает незрелые/эозинофильные формы или бласты при лейкозах — при сомнении нужна ручная микроскопия мазка!",
-      "clinical_pearls": "• Не забывайте проверять сумму % формулы (при сумме сегм.+палоч. > 100% — ошибка ввода!).",
+      "clinical_pearls": "• Стандартные пороги допуска к ХМТ: АЧН ≥ 1,5×10⁹/л (1500/мкл), тромбоциты ≥ 100×10⁹/л (в ряде схем от 75), гемоглобин ≥ 80–90 г/л.\n• При АЧН < 1,5 или тромбоцитах < 75 — отложить курс, рассмотреть Г-КСФ (филграстим), консультацию онколога/гематолога.\n• При температуре ≥ 38 °C и АЧН < 0,5 (фебрильная нейтропения) — экстренная антибактериальная терапия широкого спектра!",
       "reference_guide": "• Всегда сочетайте оценку лихорадочной нейтропении со шкалой «MASCC (ФН)».",
       "related_calculators": [
         "mascc_febrile_neutropenia",
@@ -16186,7 +16225,7 @@
       ],
       "copy_template": "АНЧ (ANC): {anc} ×10⁹/л ({anc_ul} кл/мкл) [WBC {wbc}, С:{segs_pct}%, П:{bands_pct}%] — {label}.",
       "icon_key": "biotech",
-      "card_subtitle": "Расчёт абсолютного числа нейтрофилов по общему числу лейкоцитов и доле сегментоядерных + палочкоядерных…"
+      "card_subtitle": "Оценка нейтропении и критерии допуска к химиотерапии (тромбоциты, Hb, КК, печень)"
     },
     {
       "id": "mascc_febrile_neutropenia",
@@ -16303,7 +16342,7 @@
     {
       "id": "anticoagulant_reversal_antidotes",
       "name": "Реверсия антикоагулянтов: расчёт антидотов (протамин, 4-фКПК, вит. K, идаруцизумаб)",
-      "short_name": "Антидоты (АК)",
+      "short_name": "Антидоты антикоагулянтов",
       "specialty": "Онкология и гематология",
       "category_id": "oncology_hematology",
       "secondary_categories": [
@@ -16460,8 +16499,8 @@
     },
     {
       "id": "caprini_vte_score",
-      "name": "Шкала Caprini (риск ВТЭО у хирургических пациентов)",
-      "short_name": "Caprini (ВТЭО хир.)",
+      "name": "Шкала Caprini (риск ВТЭО в хирургии)",
+      "short_name": "Caprini (хирургический ВТЭО)",
       "specialty": "Хирургия",
       "category_id": "surgery",
       "secondary_categories": [
@@ -16474,196 +16513,277 @@
       "when_to_use": "Перед любым плановым или экстренным хирургическим вмешательством и при поступлении в хирургический стационар.",
       "inputs": [
         {
-          "key": "age_band",
-          "label": "Возраст пациента",
-          "unit": "",
-          "type": "enum",
-          "default": "lt_41",
-          "values": [
-            "lt_41",
-            "y41_60",
-            "y61_74",
-            "ge_75"
-          ],
-          "value_labels": {
-            "lt_41": "≤ 40 лет (0 баллов)",
-            "y41_60": "41–60 лет (+1 балл)",
-            "y61_74": "61–74 года (+2 балла)",
-            "ge_75": "≥ 75 лет (+3 балла)"
-          },
-          "help": "Взаимоисключающий выбор возрастной группы."
-        },
-        {
-          "key": "surgery_type",
-          "label": "Планируемая / выполненная операция",
-          "unit": "",
-          "type": "enum",
-          "default": "none",
-          "values": [
-            "none",
-            "minor",
-            "major_gt45",
-            "major_arthro_trauma"
-          ],
-          "value_labels": {
-            "none": "Нет операции (0)",
-            "minor": "Малая операция < 45 мин (+1)",
-            "major_gt45": "Большая операция > 45 мин / лапароскопия > 45 мин / артроскопия (+2)",
-            "major_arthro_trauma": "Эндопротезирование крупного сустава / перелом бедра, таза, голени (+5)"
-          },
-          "help": "Выберите наиболее значимый вариант."
-        },
-        {
-          "key": "bmi_gt_25",
-          "label": "ИМТ > 25 кг/м²",
+          "key": "c1_age41",
+          "label": "Возраст 41–60 лет (+1)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "Избыточная масса тела или ожирение."
+          "default": false
         },
         {
-          "key": "varicose_veins",
-          "label": "Варикозное расширение вен",
+          "key": "c1_minor",
+          "label": "Малое хирургическое вмешательство (< 45 мин) (+1)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "Клинически значимый варикоз нижних конечностей."
+          "default": false
         },
         {
-          "key": "swollen_legs",
-          "label": "Отёки нижних конечностей",
+          "key": "c1_prev_major",
+          "label": "Обширная операция в анамнезе (< 1 мес) (+1)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "Текущие отёки ног."
+          "default": false
         },
         {
-          "key": "recent_major_surgery_1m",
-          "label": "Большая операция в предшествующий месяц",
+          "key": "c1_varicose",
+          "label": "Варикозные вены нижних конечностей (+1)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "За последние 30 дней."
+          "default": false
         },
         {
-          "key": "sepsis_or_pneumonia_1m",
-          "label": "Сепсис / тяжёлая инфекция / пневмония (< 1 мес)",
+          "key": "c1_ibd",
+          "label": "Воспалительные заболевания кишечника в анамнезе (+1)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "За последний месяц."
+          "default": false
         },
         {
-          "key": "lung_disease_copd",
-          "label": "Тяжёлое заболевание лёгких (вкл. ХОБЛ)",
+          "key": "c1_swollen",
+          "label": "Отёки нижних конечностей сейчас (+1)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "Хроническая патология лёгких."
+          "default": false
         },
         {
-          "key": "ami_or_chf_1m",
-          "label": "Острый ИМ или ХСН (< 1 мес)",
+          "key": "c1_bmi",
+          "label": "ИМТ > 25 кг/м² (+1)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "За последний месяц."
+          "default": false
         },
         {
-          "key": "ibd_history",
-          "label": "Воспалительное заболевание кишечника (ВЗК)",
+          "key": "c1_mi",
+          "label": "Острый инфаркт миокарда (< 1 мес) (+1)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "НЯК, болезнь Крона."
+          "default": false
         },
         {
-          "key": "bed_rest_medical",
-          "label": "Постельный режим / терапевтический пациент",
+          "key": "c1_chf",
+          "label": "Хроническая сердечная недостаточность (< 1 мес) (+1)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "Ограничение подвижности (< 72 ч)."
+          "default": false
         },
         {
-          "key": "immobilization_cast_1m",
-          "label": "Иммобилизация конечности (гипс/ортез, < 1 мес)",
+          "key": "c1_sepsis",
+          "label": "Сепсис (< 1 мес) (+1)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "Гипсовая повязка или лонгета за последний месяц."
+          "default": false
         },
         {
-          "key": "bed_rest_gt_72h",
-          "label": "Постельный режим > 72 часов",
+          "key": "c1_pneumonia",
+          "label": "Тяжёлое заболевание лёгких, вкл. пневмонию (< 1 мес) (+1)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "Не встаёт с постели более 3 суток."
+          "default": false
         },
         {
-          "key": "central_venous_access",
-          "label": "Центральный венозный катетер (ЦВК)",
+          "key": "c1_copd",
+          "label": "Нарушение функции лёгких (ХОБЛ) (+1)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "Наличие ЦВК или порт-системы."
+          "default": false
         },
         {
-          "key": "malignancy",
-          "label": "Злокачественное новообразование (активное или в анамнезе)",
+          "key": "c1_bed",
+          "label": "Терапевтический пациент на постельном режиме (+1)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "ЗНО / химиотерапия."
+          "default": false
         },
         {
-          "key": "prior_vte",
-          "label": "ТГВ или ТЭЛА в анамнезе",
+          "key": "c1_ocp",
+          "label": "Оральные контрацептивы или ЗГТ (+1)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "Подтверждённый эпизод ВТЭО."
+          "default": false
         },
         {
-          "key": "family_history_vte",
-          "label": "Семейный анамнез ВТЭО",
+          "key": "c1_preg",
+          "label": "Беременность или послеродовый период (< 1 мес) (+1)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "Тромбозы у кровных родственников."
+          "default": false
         },
         {
-          "key": "thrombophilia",
-          "label": "Тромбофилия (Лейден, протромбин G20210A, АФС, дефицит PC/PS/AT-III)",
+          "key": "c1_obstetric",
+          "label": "Осложнённый акушерский анамнез (+1)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "Подтверждённая наследственная или приобретённая тромбофилия."
+          "default": false
         },
         {
-          "key": "stroke_1m",
-          "label": "Инсульт (< 1 мес)",
+          "key": "c1_other",
+          "label": "Другие факторы риска (+1)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "Острое нарушение мозгового кровообращения за последний месяц."
+          "default": false
         },
         {
-          "key": "multiple_trauma_1m",
-          "label": "Политравма / множественные травмы (< 1 мес)",
+          "key": "c2_age61",
+          "label": "Возраст 61–74 лет (+2)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "Тяжёлая сочетанная травма."
+          "default": false
         },
         {
-          "key": "spinal_cord_injury_1m",
-          "label": "Острое повреждение спинного мозга / паралич (< 1 мес)",
+          "key": "c2_arthroscopy",
+          "label": "Артроскопическая хирургия (+2)",
           "unit": "",
           "type": "boolean",
-          "default": false,
-          "help": "Параплегия или тетраплегия."
+          "default": false
+        },
+        {
+          "key": "c2_major",
+          "label": "Обширная открытая операция (> 45 мин) (+2)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c2_laparoscopy",
+          "label": "Лапароскопическая операция (> 45 мин) (+2)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c2_cancer",
+          "label": "Злокачественное новообразование (+2)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c2_bed72",
+          "label": "Постельный режим > 72 часов (+2)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c2_cast",
+          "label": "Иммобилизация конечности (гипс / ортез < 1 мес) (+2)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c2_cvc",
+          "label": "Центральный венозный катетер (+2)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c3_age75",
+          "label": "Возраст ≥ 75 лет (+3)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c3_vte",
+          "label": "ТГВ / ТЭЛА в анамнезе (+3)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c3_family_vte",
+          "label": "Семейный анамнез тромбозов (+3)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c3_leiden",
+          "label": "Мутация фактора V Лейдена (+3)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c3_prothrombin",
+          "label": "Мутация протромбина G20210A (+3)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c3_lupus",
+          "label": "Волчаночный антикоагулянт (+3)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c3_acl",
+          "label": "Антитела к кардиолипину / АФС (+3)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c3_homocysteine",
+          "label": "Повышенный гомоцистеин (+3)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c3_hit",
+          "label": "Гепарин-индуцированная тромбоцитопения в анамнезе (+3)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c3_thromb",
+          "label": "Другие врождённые/приобретённые тромбофилии (+3)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c5_stroke",
+          "label": "Инсульт (< 1 мес) (+5)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c5_arthro",
+          "label": "Плановое эндопротезирование ТБС/КС (+5)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c5_hip_fx",
+          "label": "Перелом бедра, таза или голени (< 1 мес) (+5)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "c5_trauma",
+          "label": "Острая травма спинного мозга / паралич (< 1 мес) (+5)",
+          "unit": "",
+          "type": "boolean",
+          "default": false
         }
       ],
       "formula_text": "Сумма баллов всех отмеченных факторов риска (Caprini 2005).",
@@ -16672,36 +16792,32 @@
       "result_precision": 0,
       "interpretation": [
         {
-          "condition": "score == 0",
-          "severity": "normal",
           "label": "0 баллов — очень низкий риск (< 0,5%)",
-          "meaning": "Минимальная вероятность послеоперационного ВТЭО.",
-          "clinical_action": "Ранняя и частая активизация. Фармакопрофилактика и компрессия не требуются."
+          "meaning": "Минимальная вероятность ВТЭО.",
+          "clinical_action": "Ранняя и частая активизация. Фармакопрофилактика не требуется.",
+          "severity": "normal"
         },
         {
-          "condition": "score >= 1 && score <= 2",
-          "severity": "info",
           "label": "1–2 балла — низкий риск (~1,5%)",
-          "meaning": "Невысокий риск ТГВ/ТЭЛА.",
-          "clinical_action": "Механическая профилактика (эластичные чулки / перемежающаяся пневмокомпрессия) + ранняя активизация."
+          "meaning": "Низкий риск послеоперационного тромбоза.",
+          "clinical_action": "Механическая профилактика (компрессионный трикотаж) и ранняя активизация.",
+          "severity": "info"
         },
         {
-          "condition": "score >= 3 && score <= 4",
-          "severity": "warning",
           "label": "3–4 балла — умеренный риск (~3%)",
-          "meaning": "Клинически значимый риск послеоперационного ВТЭО.",
-          "clinical_action": "Фармакопрофилактика НМГ (эноксапарин 40 мг п/к 1 р/сут) или НФГ 5000 ЕД п/к 2–3 р/сут + механическая профилактика."
+          "meaning": "Умеренная вероятность ВТЭО.",
+          "clinical_action": "НМГ/НФГ в профилактических дозах + механическая профилактика (обычно 7–10 сут).",
+          "severity": "warning"
         },
         {
-          "condition": "score >= 5",
-          "severity": "critical",
-          "label": "≥ 5 баллов — ВЫСОКИЙ риск ВТЭО (~6% и выше)",
-          "meaning": "Высокая вероятность ТГВ/ТЭЛА в периоперационном периоде.",
-          "clinical_action": "Комбинированная профилактика: НМГ + механическая компрессия. При онкохирургии и эндопротезировании — продлённая профилактика до 28–35 дней."
+          "label": "≥ 5 баллов — высокий риск (~6%+)",
+          "meaning": "Высокий риск ТГВ/ТЭЛА.",
+          "clinical_action": "Продлённая фармакопрофилактика НМГ (до 28–35 сут при онкологии/эндопротезировании) + компрессия.",
+          "severity": "critical"
         }
       ],
       "limitations": "• Разработана для хирургических пациентов; у терапевтических используйте «Padua (ВТЭО тер.)».",
-      "clinical_pearls": "• Перед антикоагуляцией оцените риск кровотечения («IMPROVE bleeding») и функцию почек («СКФ / КК»).",
+      "clinical_pearls": "• Выбирайте только ОДНУ возрастную категорию (41–60: +1; 61–74: +2; ≥ 75: +3).\n• При высоком риске кровотечений (HAS-BLED ≥ 3, активное кровотечение) используйте механическую профилактику (компрессионный трикотаж, ППК).",
       "reference_guide": "• Парные шкалы: «Padua (ВТЭО тер.)», «IMPROVE bleeding», «Wells (ТГВ / ТЭЛА)».",
       "related_calculators": [
         "padua_vte_score",
@@ -17182,7 +17298,7 @@
     {
       "id": "blood_volume_and_abl",
       "name": "ОЦК и допустимая кровопотеря (ABL до целевого Ht)",
-      "short_name": "ОЦК и допустим. кровопотеря",
+      "short_name": "ОЦК и допустимая кровопотеря",
       "specialty": "Хирургия",
       "category_id": "surgery",
       "secondary_categories": [
@@ -17791,6 +17907,154 @@
       "copy_template": "Тяжесть ОРИТ ({tab_mode}): APACHE II {apache2} б. (~{apache_mort}%) | SAPS II {saps2} б. (~{saps_mort}%) — {label}.",
       "icon_key": "monitoring",
       "card_subtitle": "Оценка тяжести в ОРИТ и расчёт ожидаемой госпитальной летальности (%)"
+    },
+    {
+      "id": "karnofsky_kps",
+      "name": "Индекс Карновского (KPS, 0–100%)",
+      "short_name": "Индекс Карновского",
+      "card_subtitle": "Оценка функционального статуса онкологического пациента с переводом в ECOG",
+      "specialty": "Онкология и гематология",
+      "category_id": "oncology_hematology",
+      "icon_key": "accessibility",
+      "population": "adults",
+      "source_protocol": "Karnofsky DA et al. (1948); Постановление МЗ РБ № 60 (онкология)",
+      "description": "Количественная оценка активности и потребности в уходе у онкологических пациентов (0–100%).",
+      "when_to_use": "Перед началом и в ходе противоопухолевого лечения (ХМТ, лучевой терапии), а также для решения вопроса о паллиативной помощи.",
+      "inputs": [
+        {
+          "key": "kps_score",
+          "label": "Состояние пациента",
+          "unit": "",
+          "type": "enum",
+          "default": "90",
+          "values": [
+            "100",
+            "90",
+            "80",
+            "70",
+            "60",
+            "50",
+            "40",
+            "30",
+            "20",
+            "10",
+            "0"
+          ],
+          "value_labels": {
+            "100": "100% — Норма, жалоб и признаков болезни нет",
+            "90": "90% — Обычная активность, минимальные симптомы",
+            "80": "80% — Активность с усилием, есть симптомы",
+            "70": "70% — Обслуживает себя сам, но не может работать",
+            "60": "60% — Иногда нужна помощь, большую часть делает сам",
+            "50": "50% — Требует значительной помощи и мед. ухода",
+            "40": "40% — Инвалидизирован, нужен спец. уход",
+            "30": "30% — Тяжёлая инвалидизация, показана госпитализация",
+            "20": "20% — Очень тяжёлое состояние, активная поддерживающая терапия",
+            "10": "10% — Терминальное состояние",
+            "0": "0% — Смерть"
+          },
+          "help": "Соответствие ECOG: 90–100% = 0; 70–80% = 1; 50–60% = 2; 30–40% = 3; 10–20% = 4; 0% = 5."
+        }
+      ],
+      "clinical_pearls": "• KPS ≥ 70% обычно позволяет проводить стандартную системную химиотерапию.\n• При KPS ≤ 40% системная ХМТ, как правило, не показана (приоритет — симптоматическая и паллиативная помощь).",
+      "limitations": "• Субъективная оценка врача; не заменяет оценку органной функции и гериатрический скрининг.",
+      "formula_text": "Выбор одного из 11 уровней (100%..0%) с автоматическим переводом в шкалу ECOG.",
+      "result_unit": "%",
+      "interpretation": [
+        {
+          "label": "80–100% (ECOG 0–1)",
+          "meaning": "Полная или почти полная самообслуживаемость.",
+          "clinical_action": "Возможна стандартная противоопухолевая терапия.",
+          "severity": "normal"
+        },
+        {
+          "label": "50–70% (ECOG 1–2)",
+          "meaning": "Ограниченная активность, периодическая помощь.",
+          "clinical_action": "Индивидуализация схем/доз ХМТ и поддерживающей терапии.",
+          "severity": "warning"
+        },
+        {
+          "label": "10–40% (ECOG 3–4)",
+          "meaning": "Тяжёлое ограничение, преимущественно постельный режим.",
+          "clinical_action": "Преимущественно симптоматическая/паллиативная помощь.",
+          "severity": "critical"
+        }
+      ],
+      "reference_guide": "KPS 90–100 ≈ ECOG 0 • KPS 70–80 ≈ ECOG 1 • KPS 50–60 ≈ ECOG 2 • KPS 30–40 ≈ ECOG 3 • KPS 10–20 ≈ ECOG 4.",
+      "related_calculators": [
+        "ecog_performance_status",
+        "anc_absolute_neutrophils",
+        "bsa_mosteller_and_dubois"
+      ]
+    },
+    {
+      "id": "ecog_performance_status",
+      "name": "Шкала статуса активности ECOG (ВОЗ, 0–5)",
+      "short_name": "Шкала ECOG",
+      "card_subtitle": "Международная оценка общего состояния онкологического пациента (0–5) с переводом в Карновского",
+      "specialty": "Онкология и гематология",
+      "category_id": "oncology_hematology",
+      "icon_key": "directions_walk",
+      "population": "adults",
+      "source_protocol": "Oken MM et al. (1982); Постановление МЗ РБ № 60 (онкология)",
+      "description": "Простая 6-уровневая шкала активности (ECOG/ВОЗ) для допуска к ХМТ и оценки прогноза.",
+      "when_to_use": "Планирование химиотерапии, участие в протоколах лечения и оценка показаний к паллиативной терапии.",
+      "inputs": [
+        {
+          "key": "ecog_score",
+          "label": "Уровень активности пациента",
+          "unit": "",
+          "type": "enum",
+          "default": "0",
+          "values": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5"
+          ],
+          "value_labels": {
+            "0": "0 — Полностью активен, без ограничений",
+            "1": "1 — Лёгкая работа доступна, тяжёлая ограничена",
+            "2": "2 — Амбулаторный, > 50% времени вне постели",
+            "3": "3 — Ограниченный самообслуживанием, > 50% в постели",
+            "4": "4 — Полностью прикован к постели / креслу",
+            "5": "5 — Смерть"
+          },
+          "help": "Используется совместно с индексом Карновского, АЧН и лабораторными анализами перед каждым курсом ХМТ."
+        }
+      ],
+      "clinical_pearls": "• ECOG 0–1 — стандартный допуск к интенсивным схемам ХМТ.\n• ECOG 2 — возможна редукция доз или монотерапия.\n• ECOG 3–4 — риск токсичности превышает пользу; показана паллиативная помощь (исключение — высокочувствительные опухоли).",
+      "limitations": "• Оценивает функциональный статус на момент осмотра, не учитывает обратимость симптомов.",
+      "formula_text": "Прямая шкала 0–5 баллов (ВОЗ / ECOG) с переводом в индекс Карновского.",
+      "result_unit": "ECOG",
+      "interpretation": [
+        {
+          "label": "ECOG 0–1 (KPS 70–100%)",
+          "meaning": "Хороший функциональный статус.",
+          "clinical_action": "Стандартные режимы ХМТ/хирургии/лучевой терапии.",
+          "severity": "normal"
+        },
+        {
+          "label": "ECOG 2 (KPS 50–60%)",
+          "meaning": "Умеренное снижение активности.",
+          "clinical_action": "Рассмотреть щадящие схемы/редукцию доз и усиленную поддержку.",
+          "severity": "warning"
+        },
+        {
+          "label": "ECOG 3–4 (KPS 10–40%)",
+          "meaning": "Тяжёлое ограничение активности.",
+          "clinical_action": "Приоритет — симптоматическая и паллиативная терапия.",
+          "severity": "critical"
+        }
+      ],
+      "reference_guide": "0 → KPS 90–100% • 1 → 70–80% • 2 → 50–60% • 3 → 30–40% • 4 → 10–20% • 5 → 0%.",
+      "related_calculators": [
+        "karnofsky_kps",
+        "anc_absolute_neutrophils",
+        "mascc_febrile_neutropenia"
+      ]
     }
   ],
   "unit_conversions": {
