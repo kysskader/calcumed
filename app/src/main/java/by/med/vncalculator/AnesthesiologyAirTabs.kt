@@ -24,9 +24,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -118,14 +120,69 @@ private fun AirSummaryAccordion(
 }
 
 @Composable
+internal fun FormattedClinicalLines(
+    text: String,
+    cardScale: Float,
+    accentColor: Color = MaterialTheme.colorScheme.primary
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val err = MaterialTheme.colorScheme.error
+    val tert = MaterialTheme.colorScheme.tertiary
+    val lines = remember(text) { text.lines().map { it.trim() }.filter { it.isNotEmpty() } }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        lines.forEach { raw ->
+            val clean = raw.removePrefix("•").trim()
+            val colonIdx = clean.indexOf(':')
+            val isLabeled = colonIdx in 2..40 && !clean.substring(0, colonIdx).contains("http")
+            val styled = if (isLabeled) {
+                buildAnnotatedString {
+                    pushStyle(SpanStyle(fontWeight = FontWeight.Bold, color = accentColor))
+                    append(clean.substring(0, colonIdx + 1))
+                    pop()
+                    append(" ")
+                    append(formatClinicalText(clean.substring(colonIdx + 1).trim(), primary, muted, err, tert))
+                }
+            } else {
+                formatClinicalText(clean, primary, muted, err, tert)
+            }
+            Text(
+                text = styled,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 14.2.sp * cardScale,
+                    lineHeight = 20.5.sp * cardScale
+                ),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+private fun AirMetricPill(label: String, value: String, cardScale: Float, isAlert: Boolean = false) {
+    val accent = if (isAlert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = accent.copy(alpha = if (isAlert) 0.12f else 0.09f),
+        border = BorderStroke(0.7.dp, accent.copy(alpha = 0.28f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, fontSize = 11.2.sp * cardScale, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, fontSize = 12.6.sp * cardScale, fontWeight = FontWeight.Bold, color = accent)
+        }
+    }
+}
+
+@Composable
 private fun AirCompactNumField(label: String, value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier) {
-    OutlinedTextField(
+    IosLabeledDecimalInputField(
+        label = label,
         value = value,
         onValueChange = { s -> onValueChange(s.filter { it.isDigit() || it == '.' || it == ',' || it == '-' }) },
-        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        shape = RoundedCornerShape(10.dp),
         modifier = modifier
     )
 }
@@ -136,12 +193,12 @@ private fun AirCompactCheckRow(label: String, checked: Boolean, onCheckedChange:
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 2.dp),
+            .padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange, modifier = Modifier.size(22.dp))
-        Text(label, fontSize = 13.sp * cardScale, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        Text(label, fontSize = 13.2.sp * cardScale, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -389,16 +446,17 @@ internal fun PreopUnifiedAssessmentTab(
                             )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ModulePillToggle("Мужской", !isFemale, {
-                            isFemale = false; isPregnant = false
-                            sharedState.setIndicator("sex", "male", "", IndicatorSource.MANUAL, db)
-                        }, cardScale, modifier = Modifier.weight(1f))
-                        ModulePillToggle("Женский", isFemale, {
-                            isFemale = true
-                            sharedState.setIndicator("sex", "female", "", IndicatorSource.MANUAL, db)
-                        }, cardScale, modifier = Modifier.weight(1f))
-                    }
+                    ClinicalSegmentedTrack(
+                        options = listOf("Мужской", "Женский"),
+                        selectedIndex = if (isFemale) 1 else 0,
+                        onSelect = { idx ->
+                            val fem = idx == 1
+                            isFemale = fem
+                            if (!fem) isPregnant = false
+                            sharedState.setIndicator("sex", if (fem) "female" else "male", "", IndicatorSource.MANUAL, db)
+                        },
+                        cardScale = cardScale
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AirCompactNumField("Возраст, лет", ageText, {
                             ageText = it
@@ -510,14 +568,21 @@ internal fun PreopUnifiedAssessmentTab(
             ) {
                 Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Сводка тревог и ключевых цифр", fontWeight = FontWeight.Bold, fontSize = 15.sp * cardScale, color = primary)
-                    Text(
-                        text = "ASA $asaClass${if (isEmergency) "E" else ""} • МНОАР ${fmtAir(mnoarScore, 1)} б. ($mnoarGrade)" +
-                            (if (!isChild) " • STOP-BANG $stopBang/8 • RCRI $rcriScore/6" else " • Педиатрический профиль") +
-                            (bmi?.let { " • ИМТ ${fmtAir(it, 1)}" } ?: ""),
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.8.sp * cardScale,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AirMetricPill("ASA", "$asaClass${if (isEmergency) "E" else ""}", cardScale, isAlert = asaClass in listOf("IV", "V"))
+                        AirMetricPill("МНОАР", "${fmtAir(mnoarScore, 1)} б. ($mnoarGrade)", cardScale, isAlert = mnoarScore >= 5.5)
+                        if (!isChild) {
+                            AirMetricPill("STOP-BANG", "$stopBang/8", cardScale, isAlert = stopBang >= 5)
+                            AirMetricPill("RCRI", "$rcriScore/6", cardScale, isAlert = rcriScore >= 2)
+                        } else {
+                            AirMetricPill("Профиль", "Ребёнок", cardScale)
+                        }
+                        bmi?.let { AirMetricPill("ИМТ", fmtAir(it, 1), cardScale, isAlert = it >= 35.0) }
+                        abl?.let { AirMetricPill("ABL", "${fmtAir(it, 0)} мл", cardScale) }
+                    }
                     alerts.forEach { a ->
                         Surface(shape = RoundedCornerShape(10.dp), color = errorColor.copy(alpha = 0.10f), border = BorderStroke(0.6.dp, errorColor.copy(alpha = 0.3f))) {
                             Row(modifier = Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -556,7 +621,7 @@ internal fun PreopUnifiedAssessmentTab(
                 onToggle = { expandedBlock = if (expandedBlock == "airway") null else "airway" },
                 cardScale = cardScale
             ) {
-                Text(airwayText, fontSize = 13.8.sp * cardScale, lineHeight = 20.sp * cardScale)
+                FormattedClinicalLines(airwayText, cardScale, primary)
             }
         }
         item {
@@ -567,7 +632,7 @@ internal fun PreopUnifiedAssessmentTab(
                 onToggle = { expandedBlock = if (expandedBlock == "drugs") null else "drugs" },
                 cardScale = cardScale
             ) {
-                Text(drugsText, fontSize = 13.8.sp * cardScale, lineHeight = 20.sp * cardScale)
+                FormattedClinicalLines(drugsText, cardScale, primary)
             }
         }
         item {
@@ -578,7 +643,7 @@ internal fun PreopUnifiedAssessmentTab(
                 onToggle = { expandedBlock = if (expandedBlock == "fluid") null else "fluid" },
                 cardScale = cardScale
             ) {
-                Text(fluidText, fontSize = 13.8.sp * cardScale, lineHeight = 20.sp * cardScale)
+                FormattedClinicalLines(fluidText, cardScale, primary)
             }
         }
         item {
@@ -589,12 +654,13 @@ internal fun PreopUnifiedAssessmentTab(
                 onToggle = { expandedBlock = if (expandedBlock == "risks") null else "risks" },
                 cardScale = cardScale
             ) {
-                Text(medsText, fontSize = 13.8.sp * cardScale, lineHeight = 20.sp * cardScale)
+                FormattedClinicalLines(medsText, cardScale, primary)
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun IcuQuickInputTab(
     cardScale: Float,
@@ -713,14 +779,16 @@ internal fun IcuQuickInputTab(
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Пациент", fontWeight = FontWeight.Bold, fontSize = 14.sp * cardScale, color = primary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ModulePillToggle("Мужской", !isFemale, {
-                            isFemale = false; sharedState.setIndicator("sex", "male", "", IndicatorSource.MANUAL, db)
-                        }, cardScale, Modifier.weight(1f))
-                        ModulePillToggle("Женский", isFemale, {
-                            isFemale = true; sharedState.setIndicator("sex", "female", "", IndicatorSource.MANUAL, db)
-                        }, cardScale, modifier = Modifier.weight(1f))
-                    }
+                    ClinicalSegmentedTrack(
+                        options = listOf("Мужской", "Женский"),
+                        selectedIndex = if (isFemale) 1 else 0,
+                        onSelect = { idx ->
+                            val fem = idx == 1
+                            isFemale = fem
+                            sharedState.setIndicator("sex", if (fem) "female" else "male", "", IndicatorSource.MANUAL, db)
+                        },
+                        cardScale = cardScale
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AirCompactNumField("Возраст, лет", ageText, {
                             ageText = it; if (it.isNotBlank()) sharedState.setIndicator("age_years", it, "лет", IndicatorSource.MANUAL, db)
@@ -800,7 +868,20 @@ internal fun IcuQuickInputTab(
             ) {
                 Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Сводка тревог и ключевых цифр ОРИТ", fontWeight = FontWeight.Bold, fontSize = 15.sp * cardScale, color = primary)
-                    Text(keyLine, fontWeight = FontWeight.SemiBold, fontSize = 13.8.sp * cardScale, color = MaterialTheme.colorScheme.onSurface)
+                    if (map == null && shockIdx == null && pf == null && diuMlKgH == null && crCl == null) {
+                        Text(keyLine, fontSize = 13.sp * cardScale, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            map?.let { AirMetricPill("САД", fmtAir(it, 0), cardScale, isAlert = it < 65.0 && !isChild) }
+                            shockIdx?.let { AirMetricPill("ШИ", fmtAir(it, 2), cardScale, isAlert = it > 1.0) }
+                            pf?.let { AirMetricPill("P/F", fmtAir(it, 0), cardScale, isAlert = it <= 200.0) }
+                            diuMlKgH?.let { AirMetricPill("Диурез", "${fmtAir(it, 2)} мл/кг/ч", cardScale, isAlert = it < 0.5) }
+                            crCl?.let { AirMetricPill("CrCl", "${fmtAir(it, 0)} мл/мин", cardScale, isAlert = it < 50.0) }
+                        }
+                    }
                     alerts.forEach { a ->
                         Surface(shape = RoundedCornerShape(10.dp), color = errorColor.copy(alpha = 0.10f), border = BorderStroke(0.6.dp, errorColor.copy(alpha = 0.3f))) {
                             Row(modifier = Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -836,14 +917,15 @@ internal fun IcuQuickInputTab(
                 onToggle = { expandedBlock = if (expandedBlock == "ivl") null else "ivl" },
                 cardScale = cardScale
             ) {
-                Text(
+                FormattedClinicalLines(
                     "Должная масса (PBW): ${fmtAir(pbw, 1)} кг\n" +
                         "Целевой Vt: 4 мл/кг = ${fmtAir(pbw * 4, 0)} • 6 мл/кг = ${fmtAir(pbw * 6, 0)} • 8 мл/кг = ${fmtAir(pbw * 8, 0)} мл\n" +
                         "PEEP по ARDSNet (FiO₂ ${fmtAir(fio2Pct, 0)}%): $peep см H₂O\n" +
                         (pf?.let { "Индекс P/F: ${fmtAir(it, 0)} мм рт. ст.\n" } ?: "") +
                         (sf?.let { "Индекс S/F: ${fmtAir(it, 0)}\n" } ?: "") +
                         "Цели безопасности: Pplat ≤ 30, ΔP < 15 см H₂O.",
-                    fontSize = 13.8.sp * cardScale, lineHeight = 20.sp * cardScale
+                    cardScale,
+                    primary
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AssistChip(onClick = { onOpenCalculator("ivl_pbw_vt_peep") }, label = { Text("Параметры ИВЛ", fontSize = 11.5.sp * cardScale) })
@@ -864,11 +946,12 @@ internal fun IcuQuickInputTab(
                     val (vitals, hypo, _) = pediatricVitalNorms(age)
                     "Нормы для возраста: $vitals\nПорог гипотензии: САД $hypo\n"
                 } else ""
-                Text(
+                FormattedClinicalLines(
                     pedsLine +
                         "Норадреналин (1-я линия): 0,05–0,5 мкг/кг/мин (${fmtAir(w * 0.05, 1)}–${fmtAir(w * 0.5, 1)} мкг/мин)\n" +
-                        "При септическом шоке: болюс сбалансированного кристаллоида (ориентир до 30 мл/кг), посевы, антибиотик в 1-й час, контроль лактата.",
-                    fontSize = 13.8.sp * cardScale, lineHeight = 20.sp * cardScale
+                        "Септический шок: болюс сбалансированного кристаллоида (ориентир до 30 мл/кг), посевы, антибиотик в 1-й час, контроль лактата.",
+                    cardScale,
+                    primary
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AssistChip(onClick = { onOpenCalculator("infusomat_calculator") }, label = { Text("Инфузомат", fontSize = 11.5.sp * cardScale) })
@@ -885,12 +968,14 @@ internal fun IcuQuickInputTab(
                 onToggle = { expandedBlock = if (expandedBlock == "renal") null else "renal" },
                 cardScale = cardScale
             ) {
-                Text(
+                FormattedClinicalLines(
                     "Базовая потребность: " + (if (isChild) "${fmtAir(hollidaySegar421(w), 0)} мл/ч (правило 4–2–1)" else "${fmtAir(w * 25.0, 0)} мл/сут (25 мл/кг)") + "\n" +
                         (diuMlKgH?.let { "Диурез: ${fmtAir(it, 2)} мл/кг/ч (${if (it < 0.5) "олигурия!" else if (diu!! > 3000) "полиурия" else "норма"})\n" } ?: "") +
                         (crCl?.let { "Клиренс креатинина (CG): ${fmtAir(it, 0)} мл/мин\n" } ?: "") +
-                        "Безопасный подъём Na⁺ ≤ 8–10 ммоль/л/сут. При K⁺ ≥ 6,0 или изменениях ЭКГ — глюконат Ca²⁺ 10% + инсулин/глюкоза.",
-                    fontSize = 13.8.sp * cardScale, lineHeight = 20.sp * cardScale
+                        "Коррекция Na⁺: не быстрее 8–10 ммоль/л/сут.\n" +
+                        "Гиперкалиемия (≥ 6,0 или ЭКГ): глюконат Ca²⁺ 10% + инсулин/глюкоза.",
+                    cardScale,
+                    primary
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AssistChip(onClick = { onOpenCalculator("fluid_icu_balance") }, label = { Text("Баланс", fontSize = 11.5.sp * cardScale) })
@@ -908,12 +993,13 @@ internal fun IcuQuickInputTab(
                 onToggle = { expandedBlock = if (expandedBlock == "sedation") null else "sedation" },
                 cardScale = cardScale
             ) {
-                Text(
+                FormattedClinicalLines(
                     "Оптимальная цель: поверхностная седация RASS 0..−1 (оценка через 15 мин, 1 ч, далее каждые 4–6 ч).\n" +
                         "Фентанил (инфузия): ${fmtAir(w * 0.5, 0)}–${fmtAir(w * 2.0, 0)} мкг/ч (0,5–2,0 мкг/кг/ч)\n" +
                         "Пропофол: ${fmtAir(w * 0.5, 1)}–${fmtAir(w * 3.0, 1)} мг/ч • Дексмедетомидин: ${fmtAir(w * 0.2, 0)}–${fmtAir(w * 0.7, 0)} мкг/ч\n" +
-                        "Делирий: скрининг CAM-ICU 2 раза в смену (при RASS ≥ −3); при делирии избегать бензодиазепинов.",
-                    fontSize = 13.8.sp * cardScale, lineHeight = 20.sp * cardScale
+                        "Делирий: скрининг CAM-ICU 2 раза в смену (при RASS ≥ −3); избегать бензодиазепинов.",
+                    cardScale,
+                    primary
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AssistChip(onClick = { onOpenCalculator("rass_sedation_scale") }, label = { Text("RASS", fontSize = 11.5.sp * cardScale) })

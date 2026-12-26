@@ -228,15 +228,11 @@ fun AntibioticBuilderScreen(
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f), border = BorderStroke(1.dp, primary.copy(alpha = 0.35f))) {
                     Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Рекомендуемая эмпирическая схема", fontWeight = FontWeight.Bold, fontSize = 14.8.sp * cardScale, color = primary)
-                        recommendations.forEach { r ->
-                            Text("• $r", fontSize = 13.8.sp * cardScale, lineHeight = 20.sp * cardScale, color = MaterialTheme.colorScheme.onSurface)
-                        }
+                        FormattedClinicalLines(recommendations.joinToString("\n"), cardScale, primary)
                         if (actions.isNotEmpty()) {
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             Text("Обязательные действия", fontWeight = FontWeight.Bold, fontSize = 12.8.sp * cardScale, color = primary)
-                            actions.forEach { a ->
-                                Text("• $a", fontSize = 13.sp * cardScale, lineHeight = 18.5.sp * cardScale)
-                            }
+                            FormattedClinicalLines(actions.joinToString("\n"), cardScale, primary)
                         }
                         OutlinedButton(
                             onClick = {
@@ -262,9 +258,7 @@ fun AntibioticBuilderScreen(
                                 Icon(Icons.Default.Warning, contentDescription = null, tint = errorColor, modifier = Modifier.size(18.dp))
                                 Text("Несовместимо / Не рекомендуется", fontWeight = FontWeight.Bold, fontSize = 14.sp * cardScale, color = errorColor)
                             }
-                            incompatibilities.forEach { inc ->
-                                Text("• $inc", fontSize = 13.2.sp * cardScale, lineHeight = 19.sp * cardScale, color = MaterialTheme.colorScheme.onSurface)
-                            }
+                            FormattedClinicalLines(incompatibilities.joinToString("\n"), cardScale, errorColor)
                         }
                     }
                 }
