@@ -344,11 +344,53 @@ fun parseOcrLabText(
     }
 
     val fields = found.values.toList()
+    val isLab = fields.size >= 2
     return OcrParseResult(
-        isLabSlip = fields.size >= 2,
+        isLabSlip = isLab,
         fields = fields,
-        rawText = rawText.trim()
+        rawText = if (isLab) rawText.trim() else cleanOcrPlainText(rawText)
     )
+}
+
+fun cleanOcrPlainText(raw: String): String {
+    if (raw.isBlank()) return ""
+    // Rejoin hyphenated word breaks across newlines
+    val dehyphenated = raw
+        .replace("\r\n", "\n")
+        .replace(Regex("""(?<=[А-Яа-яЁёA-Za-z])-\s*\n\s*(?=[а-яёa-z])"""), "")
+
+    val paragraphs = mutableListOf<String>()
+    val current = StringBuilder()
+
+    for (rawLine in dehyphenated.lines()) {
+        val cleaned = rawLine
+            .trim()
+            .replace(Regex("""^[\|\[\]]+\s*"""), "")
+            .replace(Regex("""\s*[\|\[\]]+$"""), "")
+            .trim()
+        if (cleaned.isEmpty()) {
+            if (current.isNotEmpty()) {
+                paragraphs.add(current.toString())
+                current.clear()
+            }
+            continue
+        }
+        if (current.isEmpty()) {
+            current.append(cleaned)
+        } else {
+            val prevEndsSentence = current.last() in ".!?;:"
+            val startsContinuation = cleaned.first().isLowerCase() || cleaned.first() in ",;:"
+            if (!prevEndsSentence || startsContinuation) {
+                current.append(' ').append(cleaned)
+            } else {
+                paragraphs.add(current.toString())
+                current.clear()
+                current.append(cleaned)
+            }
+        }
+    }
+    if (current.isNotEmpty()) paragraphs.add(current.toString())
+    return paragraphs.joinToString("\n\n").trim()
 }
 
 fun formatOcrLabSummary(fields: List<OcrLabField>): String =

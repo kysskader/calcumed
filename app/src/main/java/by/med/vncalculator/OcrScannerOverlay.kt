@@ -8,11 +8,14 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -54,17 +57,23 @@ import kotlin.math.min
 
 object OfflineOcrEngine {
     private val LANGUAGES = listOf("rus", "eng")
+    private const val TESSDATA_VERSION = "tessdata_best_v1"
 
     private fun ensureTessdata(context: Context): File {
         val dir = File(context.filesDir, "tessdata")
         if (!dir.exists()) dir.mkdirs()
+        val marker = File(dir, ".version")
+        val needsRefresh = !marker.exists() || marker.readText().trim() != TESSDATA_VERSION
         for (lang in LANGUAGES) {
             val out = File(dir, "$lang.traineddata")
-            if (!out.exists() || out.length() < 100_000L) {
+            if (needsRefresh || !out.exists() || out.length() < 1_000_000L) {
                 context.assets.open("tessdata/$lang.traineddata").use { input ->
                     out.outputStream().use { output -> input.copyTo(output) }
                 }
             }
+        }
+        if (needsRefresh) {
+            runCatching { marker.writeText(TESSDATA_VERSION) }
         }
         return dir
     }
@@ -80,7 +89,6 @@ object OfflineOcrEngine {
         val targetH = max(1, (src.height * scale).toInt())
         val scaled = if (scale != 1f) Bitmap.createScaledBitmap(src, targetW, targetH, true) else src
 
-        // Neutral grayscale without aggressive contrast clipping so Tesseract LSTM keeps decimal dots & thin fonts
         val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val gray = ColorMatrix().apply { setSaturation(0f) }
@@ -103,7 +111,13 @@ object OfflineOcrEngine {
         try {
             val ok = api.init(context.filesDir.absolutePath, langMode)
             if (!ok) return@withContext ""
-            api.pageSegMode = TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK
+            api.setVariable("user_defined_dpi", "300")
+            api.setVariable("preserve_interword_spaces", "1")
+            api.pageSegMode = if (langMode == "rus") {
+                TessBaseAPI.PageSegMode.PSM_AUTO
+            } else {
+                TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK
+            }
             api.setImage(prepared)
             api.utF8Text ?: ""
         } finally {
@@ -135,6 +149,8 @@ fun OcrCropDialog(
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
     var activeHandle by remember { mutableIntStateOf(0) } // 1=LT, 2=RT, 3=LB, 4=RB, 5=move
 
+    BackHandler(onBack = onCancel)
+
     fun fittedImageRect(container: IntSize): FloatArray {
         val bmpW = bitmap.width.toFloat().coerceAtLeast(1f)
         val bmpH = bitmap.height.toFloat().coerceAtLeast(1f)
@@ -148,16 +164,23 @@ fun OcrCropDialog(
         return floatArrayOf(imgLeft, imgTop, imgW, imgH)
     }
 
-    Dialog(
-        onDismissRequest = onCancel,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    // Rendered as a true full-screen overlay (not Dialog) so system bar insets always keep bottom buttons visible
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0E1116))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF0E1116))
-                .systemBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -268,19 +291,19 @@ fun OcrCropDialog(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             ClinicalSegmentedTrack(
                 options = listOf("Анализы (rus+eng)", "Текст (rus)"),
                 selectedIndex = langIndex,
                 onSelect = { langIndex = it },
                 cardScale = 0.95f
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
                     onClick = onCancel,
                     modifier = Modifier.weight(1f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f))
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.55f))
                 ) {
                     Text("Отмена", color = Color.White)
                 }
@@ -338,14 +361,13 @@ fun OcrResultDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
-                .systemBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface
         ) {

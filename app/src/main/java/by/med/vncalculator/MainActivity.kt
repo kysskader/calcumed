@@ -881,6 +881,76 @@ fun VnMainScreen() {
                 }
             }
 
+            var ocrTempFile by remember { mutableStateOf<File?>(null) }
+            var ocrCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
+            var ocrProcessing by remember { mutableStateOf(false) }
+            var ocrParseResult by remember { mutableStateOf<OcrParseResult?>(null) }
+
+            val ocrGalleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+                if (uri != null) {
+                    scope.launch {
+                        val bmp = withContext(Dispatchers.IO) {
+                            runCatching {
+                                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                            }.getOrNull()
+                        }
+                        if (bmp != null) ocrCropBitmap = bmp
+                        else Toast.makeText(context, "Не удалось открыть фото", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+
+            val ocrCameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok: Boolean ->
+                val f = ocrTempFile
+                if (ok && f != null && f.exists()) {
+                    scope.launch {
+                        val bmp = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val raw = BitmapFactory.decodeFile(f.absolutePath) ?: return@runCatching null
+                                val exif = runCatching { ExifInterface(f.absolutePath) }.getOrNull()
+                                val rot = when (exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                                    else -> 0f
+                                }
+                                if (rot != 0f) {
+                                    val m = Matrix().apply { postRotate(rot) }
+                                    val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+                                    if (rotated !== raw) raw.recycle()
+                                    rotated
+                                } else raw
+                            }.getOrNull()
+                        }
+                        runCatching { f.delete() }
+                        ocrTempFile = null
+                        if (bmp != null) ocrCropBitmap = bmp
+                        else Toast.makeText(context, "Не удалось прочитать снимок", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    runCatching { f?.delete() }
+                    ocrTempFile = null
+                }
+            }
+
+            fun launchOcrCamera() {
+                val dir = File(context.cacheDir, "ocr").apply { mkdirs() }
+                val file = File(dir, "scan_${System.currentTimeMillis()}.jpg")
+                ocrTempFile = file
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                ocrCameraLauncher.launch(uri)
+            }
+
+            val ocrPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                if (granted) launchOcrCamera()
+                else Toast.makeText(context, "Нужно разрешение на камеру (долгое нажатие — галерея)", Toast.LENGTH_SHORT).show()
+            }
+
+            fun startOcrCapture() {
+                val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                if (hasPerm) launchOcrCamera() else ocrPermLauncher.launch(Manifest.permission.CAMERA)
+            }
+
             Scaffold(
                 topBar = {
                     if (!isProtocolFullscreenActive) Column(modifier = Modifier.fillMaxWidth()) {
@@ -1050,10 +1120,6 @@ fun VnMainScreen() {
             ) { paddingValues ->
                 val animMode = AppSettings.animationMode
                 var ocrFabVisible by remember { mutableStateOf(true) }
-                var ocrTempFile by remember { mutableStateOf<File?>(null) }
-                var ocrCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
-                var ocrProcessing by remember { mutableStateOf(false) }
-                var ocrParseResult by remember { mutableStateOf<OcrParseResult?>(null) }
 
                 LaunchedEffect(currentSection) { ocrFabVisible = true }
 
@@ -1065,71 +1131,6 @@ fun VnMainScreen() {
                             return Offset.Zero
                         }
                     }
-                }
-
-                val ocrGalleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-                    if (uri != null) {
-                        scope.launch {
-                            val bmp = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                                }.getOrNull()
-                            }
-                            if (bmp != null) ocrCropBitmap = bmp
-                            else Toast.makeText(context, "Не удалось открыть фото", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-
-                val ocrCameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok: Boolean ->
-                    val f = ocrTempFile
-                    if (ok && f != null && f.exists()) {
-                        scope.launch {
-                            val bmp = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val raw = BitmapFactory.decodeFile(f.absolutePath) ?: return@runCatching null
-                                    val exif = runCatching { ExifInterface(f.absolutePath) }.getOrNull()
-                                    val rot = when (exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                                        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                                        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                                        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                                        else -> 0f
-                                    }
-                                    if (rot != 0f) {
-                                        val m = Matrix().apply { postRotate(rot) }
-                                        val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
-                                        if (rotated !== raw) raw.recycle()
-                                        rotated
-                                    } else raw
-                                }.getOrNull()
-                            }
-                            runCatching { f.delete() }
-                            ocrTempFile = null
-                            if (bmp != null) ocrCropBitmap = bmp
-                            else Toast.makeText(context, "Не удалось прочитать снимок", Toast.LENGTH_SHORT).show()
-                        }
-                    } else {
-                        runCatching { f?.delete() }
-                        ocrTempFile = null
-                    }
-                }
-
-                fun launchOcrCamera() {
-                    val dir = File(context.cacheDir, "ocr").apply { mkdirs() }
-                    val file = File(dir, "scan_${System.currentTimeMillis()}.jpg")
-                    ocrTempFile = file
-                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                    ocrCameraLauncher.launch(uri)
-                }
-
-                val ocrPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                    if (granted) launchOcrCamera()
-                    else Toast.makeText(context, "Нужно разрешение на камеру (долгое нажатие — галерея)", Toast.LENGTH_SHORT).show()
-                }
-
-                fun startOcrCapture() {
-                    val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                    if (hasPerm) launchOcrCamera() else ocrPermLauncher.launch(Manifest.permission.CAMERA)
                 }
 
                 val showOcrFabOnSection = AppSettings.showOcrScannerFab &&
@@ -1300,67 +1301,6 @@ fun VnMainScreen() {
                         }
                     }
 
-                    ocrCropBitmap?.let { bmp ->
-                        OcrCropDialog(
-                            bitmap = bmp,
-                            onRotate = { ocrCropBitmap = rotateBitmap90(bmp) },
-                            onPickGallery = {
-                                ocrCropBitmap = null
-                                ocrGalleryLauncher.launch("image/*")
-                            },
-                            onCancel = { ocrCropBitmap = null },
-                            onRecognize = { cropped, lang ->
-                                ocrCropBitmap = null
-                                ocrProcessing = true
-                                scope.launch {
-                                    val text = runCatching { OfflineOcrEngine.recognizeBitmap(context, cropped, lang) }
-                                        .getOrElse { "" }
-                                    cropped.recycle()
-                                    ocrProcessing = false
-                                    ocrParseResult = parseOcrLabText(
-                                        text,
-                                        VnCalculatorEngine.medicalCalculatorsDb?.sharedIndicators ?: emptyMap()
-                                    )
-                                }
-                            }
-                        )
-                    }
-
-                    if (ocrProcessing) {
-                        AlertDialog(
-                            onDismissRequest = {},
-                            confirmButton = {},
-                            title = { Text("Распознавание (оффлайн)...") },
-                            text = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
-                                    Text("Обработка снимка на устройстве", style = MaterialTheme.typography.bodyMedium)
-                                }
-                            }
-                        )
-                    }
-
-                    ocrParseResult?.let { res ->
-                        OcrResultDialog(
-                            parseResult = res,
-                            sharedIndicatorsState = sharedIndicatorsState,
-                            doseCalcState = doseCalcState,
-                            cardScale = AppSettings.cardFontSize.cardTextScaleFactor,
-                            onRescanCamera = {
-                                ocrParseResult = null
-                                startOcrCapture()
-                            },
-                            onPickGallery = {
-                                ocrParseResult = null
-                                ocrGalleryLauncher.launch("image/*")
-                            },
-                            onDismiss = { ocrParseResult = null }
-                        )
-                    }
-
                     // Подсказка о свайпе вверх при запуске
                     AnimatedVisibility(
                         visible = showSwipeHint && AppSettings.hasChosenWorkProfile && panelProgress.value < 0.05f,
@@ -1460,6 +1400,68 @@ fun VnMainScreen() {
                         animatePanelTo(0f)
                         scope.launch { drawerState.open() }
                     }
+                )
+            }
+
+            // Полноэкранный слой обрезки OCR поверх верхней и нижней панелей (гарантирует отступы от системной навигации)
+            ocrCropBitmap?.let { bmp ->
+                OcrCropDialog(
+                    bitmap = bmp,
+                    onRotate = { ocrCropBitmap = rotateBitmap90(bmp) },
+                    onPickGallery = {
+                        ocrCropBitmap = null
+                        ocrGalleryLauncher.launch("image/*")
+                    },
+                    onCancel = { ocrCropBitmap = null },
+                    onRecognize = { cropped, lang ->
+                        ocrCropBitmap = null
+                        ocrProcessing = true
+                        scope.launch {
+                            val text = runCatching { OfflineOcrEngine.recognizeBitmap(context, cropped, lang) }
+                                .getOrElse { "" }
+                            cropped.recycle()
+                            ocrProcessing = false
+                            ocrParseResult = parseOcrLabText(
+                                text,
+                                VnCalculatorEngine.medicalCalculatorsDb?.sharedIndicators ?: emptyMap()
+                            )
+                        }
+                    }
+                )
+            }
+
+            if (ocrProcessing) {
+                AlertDialog(
+                    onDismissRequest = {},
+                    confirmButton = {},
+                    title = { Text("Распознавание (оффлайн)...") },
+                    text = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                            Text("Обработка снимка (tessdata_best)", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                )
+            }
+
+            ocrParseResult?.let { res ->
+                OcrResultDialog(
+                    parseResult = res,
+                    sharedIndicatorsState = sharedIndicatorsState,
+                    doseCalcState = doseCalcState,
+                    cardScale = AppSettings.cardFontSize.cardTextScaleFactor,
+                    onRescanCamera = {
+                        ocrParseResult = null
+                        startOcrCapture()
+                    },
+                    onPickGallery = {
+                        ocrParseResult = null
+                        ocrGalleryLauncher.launch("image/*")
+                    },
+                    onDismiss = { ocrParseResult = null }
                 )
             }
         }

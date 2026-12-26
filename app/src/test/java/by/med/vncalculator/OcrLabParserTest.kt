@@ -157,4 +157,20 @@ class OcrLabParserTest {
         assertFalse(proseRes.isLabSlip)
         assertTrue(proseRes.fields.isEmpty())
     }
+
+    @Test
+    fun cleanOcrPlainText_rejoinsHyphenationAndSoftBreaks() {
+        val raw = """
+            | Учебное пособие для 5 класса
+            учреждений обра-
+            зования, реализующих программы.
+
+            | В двух частях |
+            Часть 2
+        """.trimIndent()
+        val cleaned = cleanOcrPlainText(raw)
+        assertTrue(cleaned.contains("Учебное пособие для 5 класса учреждений образования, реализующих программы."))
+        assertTrue(cleaned.contains("\n\nВ двух частях Часть 2"))
+        assertFalse(cleaned.contains("|"))
+    }
 }
