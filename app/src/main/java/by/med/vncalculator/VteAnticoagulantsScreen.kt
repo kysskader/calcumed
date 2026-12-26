@@ -204,6 +204,22 @@ fun VteAnticoagulantsTab(
 }
 
 @Composable
+internal fun CapriniFullScaleContent(
+    vteState: VteUiState,
+    cardScale: Float
+) {
+    val db = VnCalculatorEngine.vteDb ?: return
+    val compact = AppSettings.compactCards
+    LaunchedEffect(Unit) {
+        vteState.selectedScale = VteScaleType.CAPRINI
+    }
+    if (vteState.selectedScale != VteScaleType.CAPRINI) {
+        vteState.selectedScale = VteScaleType.CAPRINI
+    }
+    VteScalesSection(db = db, state = vteState, cardScale = cardScale, compact = compact)
+}
+
+@Composable
 private fun VteScalesSection(
     db: VteAnticoagulantsDb,
     state: VteUiState,

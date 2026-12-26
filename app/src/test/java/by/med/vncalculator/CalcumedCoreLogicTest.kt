@@ -698,4 +698,63 @@ class CalcumedCoreLogicTest {
         assertTrue("Expected repeat bolus 3000 ЕД, got: ${titr.details}", titr.details.contains("3000 ЕД"))
         assertTrue("Expected new speed 1025 ЕД/ч, got: ${titr.details}", titr.details.contains("1025 ЕД/ч"))
     }
+
+    @Test
+    fun testV22OverhaulCalculators() {
+        // Water deficit Randall guards against negative when Ht <= norm
+        val wdLow = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "fluid_water_deficit",
+            mapOf("deficit_method" to "ht_randall", "weight_kg" to "75", "sex" to "male", "ht" to "22")
+        )
+        assertNotNull(wdLow)
+        assertEquals("0", wdLow!!.primaryValue)
+
+        // Dehydration % by weights: 75 -> 67.5 kg = 10% = 7500 ml
+        val deh = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "fluid_dehydration_pct",
+            mapOf("calc_mode" to "by_weights", "patient_group" to "adult", "weight_before_kg" to "75", "weight_now_kg" to "67.5")
+        )
+        assertNotNull(deh)
+        assertEquals("7500", deh!!.primaryValue)
+        assertTrue(deh.unit.contains("10,0%"))
+
+        // Potassium deficit includes ml/h for both 7.5% and 4% KCl
+        val kDef = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "potassium_deficit_kcl",
+            mapOf("k_actual" to "2.5", "k_target" to "4.0", "weight_kg" to "70", "access_type" to "peripheral")
+        )
+        assertNotNull(kDef)
+        assertTrue(kDef!!.details.contains("мл/ч"))
+
+        // Full 17-parameter SAPS II computes score and mortality %
+        val saps = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "saps2",
+            mapOf("age_years" to "60", "gcs" to "15", "hr" to "85", "sbp" to "120", "temp_c" to "36.8", "admission_type" to "medical")
+        )
+        assertNotNull(saps)
+        assertEquals("18", saps!!.primaryValue) // age 60 (+12) + medical (+6)
+        assertTrue(saps.interpretation.contains("%"))
+
+        // Unified Wells supports both DVT and PE modes
+        val wDvt = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "wells_dvt",
+            mapOf("wells_mode" to "dvt", "dvt_entire_leg_swollen" to "true", "dvt_calf_diff_3cm" to "true")
+        )
+        assertNotNull(wDvt)
+        assertEquals("2", wDvt!!.primaryValue)
+        val wPe = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "wells_dvt",
+            mapOf("wells_mode" to "pe", "pe_dvt_signs" to "true", "pe_hr_gt_100" to "true")
+        )
+        assertNotNull(wPe)
+        assertEquals("4,5", wPe!!.primaryValue)
+
+        // Integrated ABG bicarbonate correction when pH < 7.15
+        val abg = MedicalCalculatorsEngine.evaluateMedicalCalculator(
+            "abg_interpret",
+            mapOf("ph" to "7.10", "paco2_mmhg" to "30", "hco3_mmol" to "9", "be_mmol" to "-18", "weight_kg" to "70")
+        )
+        assertNotNull(abg)
+        assertTrue(abg!!.details.contains("NaHCO₃"))
+    }
 }

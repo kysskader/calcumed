@@ -183,7 +183,11 @@ internal object MedicalCalculatorsV29Handlers {
 
             "fluid_balance_and_losses" -> {
                 val tab = s("tab_mode", "icu_balance_and_losses")
-                val w = req("weight_kg") ?: return null
+                val w = (if (tab == "dehydration_percent" && s("calc_mode", "by_percent") == "by_weights") {
+                    d("weight_before_kg") ?: d("weight_kg")
+                } else {
+                    req("weight_kg")
+                }) ?: return null
                 if (w <= 0) return null
                 val isFemale = s("sex", "male") == "female"
                 val ageYears = d("age_years")
@@ -262,37 +266,76 @@ internal object MedicalCalculatorsV29Handlers {
                         val ht = req("ht") ?: return null
                         if (ht <= 0) return null
                         val htNorm = if (isFemale) 40.0 else 45.0
-                        val def = 0.2 * w * (1.0 - htNorm / ht) * 1000.0
-                        MedicalCalcOutput(
-                            primaryValue = fmtInt(def),
-                            unit = "мл",
-                            details = "Ht нормы: ${fmtInt(htNorm)}% • Ht факт.: ${fmt(ht, 1)}%",
-                            interpretation = if (def > 0) "Дефицит жидкости (гемоконцентрация)" else "Дефицита по Ht нет",
-                            isWarning = def > 2000
-                        )
+                        if (ht <= htNorm) {
+                            MedicalCalcOutput(
+                                primaryValue = "0",
+                                unit = "мл",
+                                details = "Ht факт.: ${fmt(ht, 1)}% ≤ Ht нормы (${fmtInt(htNorm)}%).\nФормула Рендала применима ТОЛЬКО при гемоконцентрации (Ht > ${fmtInt(htNorm)}%) без кровотечения/анемии.\nИспользуйте расчёт по Na⁺ плазмы или по % потери массы тела.",
+                                interpretation = "Дефицита воды по гематокриту нет",
+                                isWarning = false
+                            )
+                        } else {
+                            val def = 0.2 * w * (1.0 - htNorm / ht) * 1000.0
+                            MedicalCalcOutput(
+                                primaryValue = fmtInt(def),
+                                unit = "мл",
+                                details = "Ht нормы: ${fmtInt(htNorm)}% • Ht факт.: ${fmt(ht, 1)}%\nВосполнить 50% расчётного дефицита (${fmtInt(def * 0.5)} мл) в первые 12–24 ч с контролем Ht и диуреза.",
+                                interpretation = "Дефицит жидкости (гемоконцентрация)",
+                                isWarning = def > 2000
+                            )
+                        }
                     }
                     "water_deficit_sodium" -> {
                         val na = req("na_plasma") ?: return null
                         val coeff = if (isFemale) 0.5 else 0.6
                         val tbw = w * coeff
-                        val defL = tbw * (na / 140.0 - 1.0)
+                        val defL = max(0.0, tbw * (na / 140.0 - 1.0))
+                        val defMl = defL * 1000.0
                         MedicalCalcOutput(
-                            primaryValue = fmtInt(defL * 1000.0),
+                            primaryValue = fmtInt(defMl),
                             unit = "мл",
-                            details = "TBW: ${fmt(tbw, 1)} л (коэф. ${fmt(coeff, 1)}) • Целевой Na⁺: 140 ммоль/л",
-                            interpretation = if (defL > 0) "Дефицит свободной воды (корректировать медленно: ≤ 8–10 ммоль/л/сут)" else "Дефицита свободной воды нет",
+                            details = if (defMl > 0) "Общая вода (TBW): ${fmt(tbw, 1)} л (коэф. ${fmt(coeff, 1)}) • Цель Na⁺: 140 ммоль/л\n50% объёма (${fmtInt(defMl * 0.5)} мл) восполнить за 12–24 ч (5% глюкоза / 0,45% NaCl / энтеральная вода).\nСнижать Na⁺ ≤ 0,5 ммоль/л/ч и ≤ 8–10 ммоль/л за 24 ч!"
+                            else "Na⁺ факт.: ${fmt(na, 1)} ммоль/л ≤ 140 ммоль/л — свободный дефицит воды отсутствует.",
+                            interpretation = if (defL > 0) "Дефицит свободной воды (гипернатриемия)" else "Дефицита свободной воды нет",
                             isWarning = na >= 155
                         )
                     }
                     "dehydration_percent" -> {
-                        val pct = req("dehydration_pct") ?: return null
-                        val defMl = w * pct * 10.0
+                        val mode = s("calc_mode", "by_percent")
+                        val isChild = s("patient_group", "adult") == "child"
+                        val (baseW, pct, defMl) = if (mode == "by_weights") {
+                            val wb = req("weight_before_kg") ?: return null
+                            val wn = req("weight_now_kg") ?: return null
+                            if (wb <= 0) return null
+                            val lossKg = max(0.0, wb - wn)
+                            Triple(wb, (lossKg / wb) * 100.0, lossKg * 1000.0)
+                        } else {
+                            val p = req("dehydration_pct") ?: return null
+                            Triple(w, max(0.0, p), max(0.0, w * p * 10.0))
+                        }
+                        val (deg, tactic, warn) = when {
+                            pct < 5.0 -> Triple(
+                                "I степень (лёгкий эксикоз, < 5%)",
+                                "1. Оральная регидратация (дробное выпаивание ОРС) за 4–6 ч.\n2. Прибавить к суточной физиологической потребности и текущим потерям.",
+                                false
+                            )
+                            pct <= 10.0 -> Triple(
+                                "II степень (среднетяжёлый эксикоз, 5–10%)",
+                                "1. Комбинированная регидратация: ~${fmtInt(defMl * 0.5)} мл энтерально (при отсутствии неукротимой рвоты) + ~${fmtInt(defMl * 0.5)} мл в/в кристаллоидами.\n2. При рвоте/отказе от питья — весь объём парентерально.",
+                                true
+                            )
+                            else -> Triple(
+                                "III степень (тяжёлый эксикоз, > 10% — риск шока!)",
+                                "1. Экстренный болюс кристаллоидов в/в: ${fmtInt(if (isChild) baseW * 20.0 else min(baseW * 30.0, 2000.0))} мл.\n2. Далее восполнить оставшийся дефицит + физиологическую потребность под контролем диуреза и гемодинамики.",
+                                true
+                            )
+                        }
                         MedicalCalcOutput(
                             primaryValue = fmtInt(defMl),
-                            unit = "мл",
-                            details = "Масса: ${fmt(w, 1)} кг • Степень дегидратации: ${fmt(pct, 1)}%",
-                            interpretation = "Объём дефицита для возмещения (плюс физиол. потребность)",
-                            isWarning = pct >= 6
+                            unit = "мл (${fmt(pct, 1)}%)",
+                            details = "Исходная масса: ${fmt(baseW, 1)} кг • Потеря: ${fmt(pct, 1)}%\n$tactic",
+                            interpretation = deg,
+                            isWarning = warn
                         )
                     }
                     else -> {
@@ -325,36 +368,68 @@ internal object MedicalCalculatorsV29Handlers {
                         val phCalc = 6.10 + log10(hco3 / (0.03 * paco2))
                         val consistent = abs(ph - phCalc) <= 0.08
                         val hPlus = 24.0 * paco2 / hco3
+                        val course = s("course", "unknown")
                         val primary = when {
                             ph < 7.35 && hco3 < 22 -> "Метаболический ацидоз"
                             ph < 7.35 && paco2 > 45 -> "Респираторный ацидоз"
                             ph > 7.45 && hco3 > 26 -> "Метаболический алкалоз"
                             ph > 7.45 && paco2 < 35 -> "Респираторный алкалоз"
-                            else -> "Норма / компенсированное расстройство"
+                            else -> "pH в норме / компенсированное нарушение"
                         }
                         val comp = when {
                             ph < 7.35 && hco3 < 22 -> {
                                 val exp = 1.5 * hco3 + 8.0
-                                "Ожидаемое PaCO₂ (Винтер): ${fmt(exp - 2, 1)}–${fmt(exp + 2, 1)} мм рт. ст."
+                                "Компенсация (Винтер): ожидаемое PaCO₂ ${fmt(exp - 2, 1)}–${fmt(exp + 2, 1)} мм рт. ст."
                             }
                             ph > 7.45 && hco3 > 26 -> {
                                 val exp = 0.7 * (hco3 - 24.0) + 40.0
-                                "Ожидаемое PaCO₂: ${fmt(exp - 5, 1)}–${fmt(exp + 5, 1)} мм рт. ст."
+                                "Компенсация: ожидаемое PaCO₂ ${fmt(exp - 5, 1)}–${fmt(exp + 5, 1)} мм рт. ст."
                             }
-                            else -> "Согласованность Хендерсона–Хассельбаха: ${if (consistent) "ДА" else "НЕТ (перепроверьте анализ)"}"
+                            ph < 7.35 && paco2 > 45 -> {
+                                val dp = (paco2 - 40.0) / 10.0
+                                val exp = if (course == "chronic") 24.0 + 3.5 * dp else 24.0 + 1.0 * dp
+                                "Компенсация (${if (course == "chronic") "хрон." else "остр."}): ожидаемое HCO₃⁻ ≈ ${fmt(exp, 1)} ммоль/л"
+                            }
+                            ph > 7.45 && paco2 < 35 -> {
+                                val dp = (40.0 - paco2) / 10.0
+                                val exp = if (course == "chronic") 24.0 - 4.5 * dp else 24.0 - 2.0 * dp
+                                "Компенсация (${if (course == "chronic") "хрон." else "остр."}): ожидаемое HCO₃⁻ ≈ ${fmt(exp, 1)} ммоль/л"
+                            }
+                            else -> "Проверка Хендерсона–Хассельбаха: ${if (consistent) "бланк согласован" else "НЕСОГЛАСОВАН (перепроверьте анализ!)"}"
                         }
+                        val lines = mutableListOf(
+                            "1. [H⁺] = ${fmt(hPlus, 1)} нмоль/л • расч. pH = ${fmt(phCalc, 2)} (${if (consistent) "ок" else "проверьте бланк!"})",
+                            "2. $comp"
+                        )
                         val na = d("na"); val cl = d("cl"); val alb = d("albumin_g_l", 40.0) ?: 40.0
-                        val agText = if (na != null && cl != null) {
+                        if (na != null && cl != null) {
                             val ag = na - (cl + hco3)
                             val agCorr = ag + 0.25 * (40.0 - alb)
-                            "\nАП: ${fmt(ag, 1)} • АП скорр.: ${fmt(agCorr, 1)} ммоль/л"
-                        } else ""
+                            val agType = if (agCorr > 12) "повышенный АП (лактат/кетоны/уремия/токсины)" else "нормальный АП"
+                            lines.add("3. АП: ${fmt(ag, 1)} • скорр. на альбумин: ${fmt(agCorr, 1)} ммоль/л ($agType)")
+                        }
                         val pao2 = d("pao2_mmhg"); val fio2 = d("fio2_frac", 0.21) ?: 0.21
-                        val pfText = if (pao2 != null && fio2 > 0) "\nPaO₂/FiO₂: ${fmtInt(pao2 / fio2)} мм рт. ст." else ""
+                        if (pao2 != null && fio2 > 0) {
+                            val pf = pao2 / fio2
+                            val ards = when { pf < 100 -> "тяжёлая гипоксемия / ОРДС"; pf < 200 -> "умеренная"; pf < 300 -> "лёгкая"; else -> "норма" }
+                            lines.add("4. Оксигенация PaO₂/FiO₂: ${fmtInt(pf)} мм рт. ст. ($ards)")
+                        }
+                        val lac = d("lactate")
+                        if (lac != null) {
+                            val lacTxt = when { lac > 4 -> "ВЫСОКИЙ риск (шок/гипоперфузия!)"; lac >= 2 -> "серая зона (2–4)"; else -> "норма" }
+                            lines.add("Лактат: ${fmt(lac, 1)} ммоль/л ($lacTxt)")
+                        }
+                        val be = d("be_mmol"); val w = d("weight_kg", 75.0) ?: 75.0
+                        if (ph < 7.15 && hco3 < 22 && be != null && be < -5) {
+                            val mmol = 0.3 * w * abs(be)
+                            lines.add("Коррекция NaHCO₃ (при pH < 7,15): ${fmtInt(mmol)} ммоль (8,4%: ${fmtInt(mmol)} мл; 4%: ${fmtInt(mmol * 2.1)} мл). Ввести ½ дозы в/в медленно под контролем КЩС и K⁺!")
+                        } else if (ph < 7.35 && hco3 < 22) {
+                            lines.add("Коррекция NaHCO₃ рутинно НЕ показана (pH ≥ 7,15) — устраняйте причину ацидоза.")
+                        }
                         MedicalCalcOutput(
                             primaryValue = fmt(ph, 2),
                             unit = "pH (расч. ${fmt(phCalc, 2)})",
-                            details = "[H⁺] = ${fmt(hPlus, 1)} нмоль/л • $comp$agText$pfText",
+                            details = lines.joinToString("\n"),
                             interpretation = primary,
                             isWarning = ph < 7.25 || ph > 7.55 || !consistent
                         )
@@ -876,12 +951,19 @@ internal object MedicalCalculatorsV29Handlers {
                     val tot = i("four_eye", 4) + i("four_motor", 4) + i("four_brainstem", 4) + i("four_resp", 4)
                     MedicalCalcOutput("$tot", "баллов (FOUR, 0–16)", "Глаза + Движения + Ствол + Дыхание", if (tot <= 8) "Тяжёлое угнетение сознания / кома" else "Умеренное/лёгкое угнетение или ясное", tot <= 8)
                 } else {
-                    val intub = tab == "gcs_adult" && b("verbal_intubated")
+                    val isChild = s("patient_age_group", if (tab == "gcs_pediatric") "child" else "adult") == "child"
+                    val intub = !isChild && b("verbal_intubated")
                     val e = i("gcs_eye", 4); val m = i("gcs_motor", 6); val v = if (intub) 0 else i("gcs_verbal", 5)
                     val tot = e + v + m
                     val lbl = if (intub) "${tot}T" else "$tot"
-                    val interp = when { tot <= 8 -> "Кома (тяжёлая ЧМТ)"; tot <= 12 -> "Оглушение/сопор (умеренная)"; tot < 15 -> "Лёгкое оглушение"; else -> "Ясное сознание" }
-                    MedicalCalcOutput(lbl, "баллов (ШКГ)", "E$e + V${if (intub) "T" else "$v"} + M$m", interp, tot <= 8)
+                    val interp = when { tot <= 8 -> "Кома (тяжёлое поражение ЦНС)"; tot <= 12 -> "Оглушение / сопор (умеренное)"; tot < 15 -> "Лёгкое оглушение"; else -> "Ясное сознание" }
+                    val ageTag = if (isChild) "ребёнок" else "взрослый"
+                    val rec = when {
+                        tot <= 8 -> "Рассмотреть интубацию трахеи для защиты дыхательных путей, КТ головы, вызов ОРИТ."
+                        tot <= 12 -> "Частый неврологический контроль, КТ головы при травме/очаговой симптоматике."
+                        else -> "Динамическое наблюдение."
+                    }
+                    MedicalCalcOutput(lbl, "баллов (ШКГ, $ageTag)", "E$e + V${if (intub) "T" else "$v"} + M$m\n$rec", interp, tot <= 8)
                 }
             }
 
@@ -941,7 +1023,30 @@ internal object MedicalCalculatorsV29Handlers {
                 val def = max(0.0, kTgt - kAct) * 0.4 * w
                 val maint = if (b("include_daily_maint")) 0.85 * w else 0.0
                 val total = def + maint
-                MedicalCalcOutput(fmt(total, 1), "ммоль K⁺", "KCl 7,5%: ${fmt(total, 1)} мл • KCl 4%: ${fmt(total / 0.54, 1)} мл\nМакс. скорость: ${if (s("access_type") == "cvc") "20 ммоль/ч (ЦВК, ЭКГ-монитор)" else "10 ммоль/ч (периферия)"}", if (kAct < 3.0 || b("urgent_ecg_changes")) "Выраженная гипокалиемия — ЭКГ-контроль!" else "Ориентировочный дефицит K⁺", kAct < 3.0)
+                val ml75 = total
+                val ml4 = total / 0.54
+                val isCvc = s("access_type") == "cvc"
+                val maxMmolH = if (isCvc) 20.0 else 10.0
+                val minHours = if (total > 0) total / maxMmolH else 0.0
+                val minDilVolL = if (!isCvc && total > 0) total / 40.0 else 0.0
+                val rateInfo = if (isCvc) {
+                    "Макс. скорость (ЦВК, ЭКГ-монитор): 20 ммоль/ч (${fmt(20.0, 0)} мл/ч KCl 7,5% или ${fmt(20.0 / 0.54, 1)} мл/ч KCl 4%)."
+                } else {
+                    "Макс. скорость (периферия): 10 ммоль/ч (${fmt(10.0, 0)} мл/ч KCl 7,5% или ${fmt(10.0 / 0.54, 1)} мл/ч KCl 4%; развести до ≤ 40 ммоль/л — минимум ${fmt(minDilVolL, 1)} л)."
+                }
+                val interp = when {
+                    kAct < 2.5 -> "Тяжёлая гипокалиемия — риск ФЖ/ЖТ, немедленный ЭКГ-монитор!"
+                    kAct < 3.0 || b("urgent_ecg_changes") -> "Умеренная/выраженная гипокалиемия — ЭКГ-контроль!"
+                    kAct < 3.5 -> "Лёгкая гипокалиемия"
+                    else -> "Нормокалиемия (расчёт поддерживающей дозы)"
+                }
+                MedicalCalcOutput(
+                    primaryValue = fmt(total, 1),
+                    unit = "ммоль K⁺",
+                    details = "Ввести в/в: KCl 7,5% — ${fmt(ml75, 1)} мл ИЛИ KCl 4% — ${fmt(ml4, 1)} мл\n$rateInfo\nМинимальная длительность инфузии: ~${fmt(minHours, 1)} ч.",
+                    interpretation = interp,
+                    isWarning = kAct < 3.0 || b("urgent_ecg_changes")
+                )
             }
 
             "asa_physical_status" -> {
@@ -1217,20 +1322,29 @@ internal object MedicalCalculatorsV29Handlers {
             }
 
             "wells_dvt_and_pe" -> {
-                if (s("tab_mode", "wells_pe") == "wells_pe") {
+                val isPe = s("wells_mode", s("tab_mode", "dvt")) == "pe" || s("tab_mode") == "wells_pe"
+                if (isPe) {
                     val tot = (if (b("pe_dvt_signs")) 3.0 else 0.0) + (if (b("pe_most_likely")) 3.0 else 0.0) +
                         (if (b("pe_hr_gt_100")) 1.5 else 0.0) + (if (b("immobilization_or_surgery")) 1.5 else 0.0) +
                         (if (b("prior_vte")) 1.5 else 0.0) + (if (b("pe_hemoptysis")) 1.0 else 0.0) + (if (b("active_cancer")) 1.0 else 0.0)
-                    val interp = when { tot > 6 -> "Высокая вероятность ТЭЛА (> 6)"; tot >= 2 -> "Умеренная вероятность ТЭЛА (2–6)"; else -> "Низкая вероятность ТЭЛА (< 2)" }
-                    MedicalCalcOutput(fmt(tot, 1), "баллов (Wells PE)", "ТЭЛА вероятна при > 4,0 баллов", interp, tot > 4.0)
+                    val (interp, rec) = when {
+                        tot > 6 -> "Высокая вероятность ТЭЛА (> 6)" to "Сразу КТ-ангиография лёгочных артерий (КТ-АГ) и антикоагуляция при отсутствии противопоказаний."
+                        tot > 4 -> "ТЭЛА вероятна (> 4,0 б.)" to "Показана КТ-ангиография лёгочных артерий (D-димер не исключает ТЭЛА)."
+                        else -> "ТЭЛА маловероятна (≤ 4,0 б.)" to "Определить D-димер: при отрицательном — ТЭЛА исключена; при положительном — КТ-АГ."
+                    }
+                    MedicalCalcOutput(fmt(tot, 1), "баллов (Wells ТЭЛА)", rec, interp, tot > 4.0)
                 } else {
                     val tot = (if (b("active_cancer")) 1 else 0) + (if (b("dvt_paralysis_cast")) 1 else 0) +
                         (if (b("immobilization_or_surgery")) 1 else 0) + (if (b("dvt_tenderness")) 1 else 0) +
                         (if (b("dvt_entire_leg_swollen")) 1 else 0) + (if (b("dvt_calf_diff_3cm")) 1 else 0) +
                         (if (b("dvt_pitting_edema")) 1 else 0) + (if (b("dvt_collateral_veins")) 1 else 0) +
                         (if (b("prior_vte")) 1 else 0) - (if (b("dvt_alt_diagnosis")) 2 else 0)
-                    val interp = when { tot >= 3 -> "Высокая вероятность ТГВ (≥ 3)"; tot >= 1 -> "Умеренная вероятность ТГВ (1–2)"; else -> "Низкая вероятность ТГВ (≤ 0)" }
-                    MedicalCalcOutput("$tot", "баллов (Wells DVT)", "ТГВ вероятен при ≥ 2 баллов", interp, tot >= 2)
+                    val (interp, rec) = when {
+                        tot >= 3 -> "Высокая вероятность ТГВ (≥ 3)" to "Сразу компрессионное УЗДГ вен нижних конечностей (при отрицательном — повтор через 5–7 дней)."
+                        tot >= 2 -> "ТГВ вероятен (≥ 2 б.)" to "Выполнить УЗДГ вен нижних конечностей."
+                        else -> "ТГВ маловероятен (≤ 1 б.)" to "Определить D-димер: при отрицательном — ТГВ исключён; при положительном — УЗДГ."
+                    }
+                    MedicalCalcOutput("$tot", "баллов (Wells ТГВ)", rec, interp, tot >= 2)
                 }
             }
 
@@ -1274,12 +1388,58 @@ internal object MedicalCalculatorsV29Handlers {
                 if (s("tab_mode", "apache2") == "apache2") {
                     val ageP = when { age >= 75 -> 6; age >= 65 -> 5; age >= 55 -> 3; age >= 45 -> 2; else -> 0 }
                     val tot = (d("apache_aps_sum", 0.0)?.toInt() ?: 0) + ageP + (d("apache_chronic_pts", 0.0)?.toInt() ?: 0) + (15 - gcs)
-                    MedicalCalcOutput("$tot", "баллов (APACHE II)", "Возраст: +$ageP • ШКГ: +${15 - gcs}", "Тяжесть состояния ОРИТ (0–71)", tot >= 20)
+                    val mort = when {
+                        tot <= 4 -> "~4%"
+                        tot <= 9 -> "~8%"
+                        tot <= 14 -> "~15%"
+                        tot <= 19 -> "~25%"
+                        tot <= 24 -> "~40%"
+                        tot <= 29 -> "~55%"
+                        tot <= 34 -> "~73%"
+                        else -> "~85%"
+                    }
+                    MedicalCalcOutput(
+                        primaryValue = "$tot",
+                        unit = "баллов (APACHE II)",
+                        details = "Возраст: +$ageP • ШКГ: +${15 - gcs} • Хрон.: +${d("apache_chronic_pts", 0.0)?.toInt() ?: 0}\nОценка тяжести (0–71): ежедневный контроль динамики в ОРИТ.",
+                        interpretation = "Ожидаемая госпитальная летальность: $mort",
+                        isWarning = tot >= 20
+                    )
                 } else {
-                    val ageP = when { age >= 75 -> 18; age >= 70 -> 16; age >= 60 -> 12; age >= 40 -> 7; else -> 0 }
+                    // Full 17-parameter SAPS II (Le Gall 1993)
+                    val ageP = when { age >= 80 -> 18; age >= 75 -> 16; age >= 70 -> 15; age >= 60 -> 12; age >= 40 -> 7; else -> 0 }
+                    val hr = d("hr", 85.0) ?: 85.0
+                    val hrP = when { hr < 40 -> 11; hr < 70 -> 2; hr < 120 -> 0; hr < 160 -> 4; else -> 7 }
+                    val sbp = d("sbp", 120.0) ?: 120.0
+                    val sbpP = when { sbp < 70 -> 13; sbp < 100 -> 5; sbp < 200 -> 0; else -> 2 }
+                    val tempP = if ((d("temp_c", 36.8) ?: 36.8) >= 39.0) 3 else 0
+                    val pfP = when (s("pao2_fio2_vent", "none")) { "lt_100" -> 11; "100_199" -> 9; "ge_200" -> 6; else -> 0 }
+                    val uoP = when (s("urine_l_day", "ge_1")) { "lt_05" -> 11; "05_099" -> 4; else -> 0 }
+                    val urea = d("urea_mmol", 6.0) ?: 6.0
+                    val ureaP = when { urea >= 30.0 -> 10; urea >= 10.0 -> 6; else -> 0 }
+                    val wbc = d("wbc", 8.0) ?: 8.0
+                    val wbcP = when { wbc < 1.0 -> 12; wbc >= 20.0 -> 3; else -> 0 }
+                    val kVal = d("potassium", 4.0) ?: 4.0
+                    val kP = if (kVal < 3.0 || kVal >= 5.0) 3 else 0
+                    val naVal = d("sodium", 140.0) ?: 140.0
+                    val naP = when { naVal < 125.0 -> 5; naVal >= 145.0 -> 1; else -> 0 }
+                    val hco3 = d("hco3", 24.0) ?: 24.0
+                    val hco3P = when { hco3 < 15.0 -> 6; hco3 < 20.0 -> 3; else -> 0 }
+                    val bil = d("bilirubin_umol", 12.0) ?: 12.0
+                    val bilP = when { bil >= 102.6 -> 9; bil >= 68.4 -> 4; else -> 0 }
                     val gcsP = when { gcs < 6 -> 26; gcs <= 8 -> 13; gcs <= 10 -> 7; gcs <= 13 -> 5; else -> 0 }
-                    val tot = ageP + gcsP + (d("saps_other_pts", 0.0)?.toInt() ?: 0)
-                    MedicalCalcOutput("$tot", "баллов (SAPS II)", "Возраст: +$ageP • ШКГ: +$gcsP", "Тяжесть состояния ОРИТ", tot >= 40)
+                    val chrP = when (s("chronic_disease", "none")) { "aids" -> 17; "hem_malig" -> 10; "met_cancer" -> 9; else -> 0 }
+                    val admP = when (s("admission_type", "medical")) { "unscheduled_surg" -> 8; "medical" -> 6; else -> 0 }
+                    val tot = ageP + hrP + sbpP + tempP + pfP + uoP + ureaP + wbcP + kP + naP + hco3P + bilP + gcsP + chrP + admP
+                    val logit = -7.7631 + 0.0737 * tot + 0.9971 * ln(tot + 1.0)
+                    val mortPct = (exp(logit) / (1.0 + exp(logit))) * 100.0
+                    MedicalCalcOutput(
+                        primaryValue = "$tot",
+                        unit = "баллов (SAPS II)",
+                        details = "Ожидаемая госпитальная летальность: ${fmt(mortPct, 1)}%\nВозраст:+$ageP • ШКГ:+$gcsP • ЧСС:+$hrP • АД:+$sbpP • T°:+$tempP • ИВЛ:+$pfP\nДиурез:+$uoP • Мочев.:+$ureaP • Лейк.:+$wbcP • K⁺:+$kP • Na⁺:+$naP • HCO₃⁻:+$hco3P • Бил.:+$bilP • Хрон.:+$chrP • Пост.:+$admP",
+                        interpretation = "Ожидаемая летальность: ${fmt(mortPct, 1)}%",
+                        isWarning = tot >= 40
+                    )
                 }
             }
 

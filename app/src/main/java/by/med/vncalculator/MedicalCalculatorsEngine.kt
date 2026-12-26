@@ -167,10 +167,20 @@ object MedicalCalculatorsEngine {
                 val el = raw.opt(i)
                 when (el) {
                     is JSONObject -> {
-                        val range = el.optString("range", el.optString("threshold", "")).trim()
-                        val meaning = el.optString("meaning", el.optString("label", el.optString("interpretation", el.optString("note", "")))).trim()
-                        if (range.isNotBlank() && meaning.isNotBlank()) "$range — $meaning"
-                        else range.ifBlank { meaning }
+                        val head = el.optString("label", el.optString("range", el.optString("threshold", ""))).trim()
+                        val meaning = el.optString("meaning", el.optString("interpretation", el.optString("note", ""))).trim()
+                        val action = el.optString("clinical_action", "").trim()
+                        buildString {
+                            if (head.isNotBlank()) append(head)
+                            if (meaning.isNotBlank() && !meaning.equals(head, ignoreCase = true)) {
+                                if (isNotEmpty()) append(" — ")
+                                append(meaning)
+                            }
+                            if (action.isNotBlank()) {
+                                if (isNotEmpty()) append("\n   → ")
+                                append(action)
+                            }
+                        }
                     }
                     else -> el?.toString()?.trim().orEmpty()
                 }
@@ -499,12 +509,32 @@ object MedicalCalculatorsEngine {
                 MedicalCalcOutput(fmt(maint, 0), "мг каждые 12 ч", "Первая (нагрузочная) доза остаётся полной: ${fmt(load, 0)} мг", "Ориентировочная поддерживающая доза", ccr < 30)
             }
             "neurogenic_bladder_qol" -> {
-                val d1 = v.num("d1_sum") ?: return null
-                val d2 = v.num("d2_sum") ?: return null
-                val d3 = v.num("d3_sum") ?: return null
-                val d4 = v.num("d4_sum") ?: return null
-                val total = (d1 + d2 + d3 + d4) / 4.0
-                MedicalCalcOutput(fmt(total, 2), "балла", "Сумма доменов: ${fmt(d1 + d2 + d3 + d4, 1)}", if (total >= 3.0) "Выраженное снижение качества жизни" else "Умеренное/низкое влияние на КЖ", total >= 3.0)
+                val qs = (1..8).map { v.num("q$it") }
+                if (qs.all { it != null }) {
+                    val d1 = (qs[0]!! + qs[1]!!)
+                    val d2 = (qs[2]!! + qs[3]!!)
+                    val d3 = (qs[4]!! + qs[5]!!)
+                    val d4 = (qs[6]!! + qs[7]!!)
+                    val total = (d1 + d2 + d3 + d4) / 4.0
+                    MedicalCalcOutput(
+                        primaryValue = fmt(total, 2),
+                        unit = "балла (0–8)",
+                        details = "Ограничения: ${fmt(d1, 0)}/8 • Эмоции: ${fmt(d2, 0)}/8\nСоциум: ${fmt(d3, 0)}/8 • Дискомфорт и сон: ${fmt(d4, 0)}/8",
+                        interpretation = when {
+                            total <= 1.5 -> "Норма или минимальное снижение качества жизни"
+                            total < 3.0 -> "Умеренное влияние на качество жизни"
+                            else -> "Выраженное снижение качества жизни — пересмотр терапии!"
+                        },
+                        isWarning = total >= 3.0
+                    )
+                } else {
+                    val d1 = v.num("d1_sum") ?: return null
+                    val d2 = v.num("d2_sum") ?: return null
+                    val d3 = v.num("d3_sum") ?: return null
+                    val d4 = v.num("d4_sum") ?: return null
+                    val total = (d1 + d2 + d3 + d4) / 4.0
+                    MedicalCalcOutput(fmt(total, 2), "балла", "Сумма доменов: ${fmt(d1 + d2 + d3 + d4, 1)}", if (total >= 3.0) "Выраженное снижение качества жизни" else "Умеренное/низкое влияние на КЖ", total >= 3.0)
+                }
             }
             "water_deficit_randall_no_bleeding" -> {
                 val ht = v.num("ht") ?: return null
@@ -1069,9 +1099,39 @@ object MedicalCalculatorsEngine {
             }
             "fluid_bolus_shock_dehydration" -> {
                 val w = v.num("weight_kg") ?: return null
-                val isChild = v.str("is_child", "0") == "1"
-                val bolus = if (isChild) w * 20.0 else min(w * 30.0, 2000.0)
-                MedicalCalcOutput(fmt(bolus, 0), "мл кристаллоидов", if (isChild) "20 мл/кг за 10–20 мин (контроль перфузии)" else "До 30 мл/кг (ориентир при септическом шоке)", "Переоценка гемодинамики после каждого болюса", true)
+                val isChild = v.str("patient_group", if (v.str("is_child", "0") == "1") "child" else "adult") == "child"
+                val ctx = v.str("clinical_context", "septic_hypovolemic")
+                when {
+                    ctx == "cardiogenic_caution" -> MedicalCalcOutput(
+                        primaryValue = if (isChild) fmt(w * 5.0, 0) else "250",
+                        unit = "мл (пробный болюс)",
+                        details = "Вводить осторожно за 15–30 мин с аускультацией лёгких и оценкой АД/ЧСС/SpO₂.\nПри отсутствии ответа или появлении хрипов — остановить болюс, начать инотропы/вазопрессоры.",
+                        interpretation = "Кардиогенный шок / ХСН — риск отёка лёгких!",
+                        isWarning = true
+                    )
+                    ctx == "dka" -> MedicalCalcOutput(
+                        primaryValue = fmt(if (isChild) w * 10.0 else min(w * 15.0, 1000.0), 0),
+                        unit = "мл NaCl 0,9%",
+                        details = if (isChild) "Ввести медленно за 60 мин (не быстрее!). Далее физиологическая потребность + дефицит за 48 ч; инсулин не ранее 1 ч инфузии."
+                        else "За 1-й час в/в капельно; далее коррекция электролитов (K⁺!), инсулинотерапия и контроль гликемии каждый час.",
+                        interpretation = "Регидратация при ДКА (осторожно — риск отёка мозга у детей!)",
+                        isWarning = true
+                    )
+                    isChild -> MedicalCalcOutput(
+                        primaryValue = fmt(w * 10.0, 0) + "–" + fmt(w * 20.0, 0),
+                        unit = "мл кристаллоидов",
+                        details = "Ввести за 15–20 мин (10–20 мл/кг). Переоценить перфузию, ЧСС, АД, капиллярное наполнение, печень и лёгкие.\nПовторять до 40–60 мл/кг при сохранении шока.",
+                        interpretation = "Шок / тяжёлая дегидратация у ребёнка",
+                        isWarning = true
+                    )
+                    else -> MedicalCalcOutput(
+                        primaryValue = fmt(min(w * 30.0, 2000.0), 0),
+                        unit = "мл кристаллоидов",
+                        details = "Ориентир 20–30 мл/кг сбалансированных кристаллоидов в/в в первые 1–3 ч.\nПереоценивать гемодинамику после каждого болюса по 250–500 мл (лактат, диурез, САД ≥ 65 мм рт. ст.).",
+                        interpretation = "Септический / гиповолемический шок у взрослого",
+                        isWarning = true
+                    )
+                }
             }
             "physiological_fluid_requirement_and_fever" -> {
                 val w = v.num("weight_kg") ?: return null

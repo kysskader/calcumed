@@ -344,6 +344,7 @@ fun MedicalCalculatorsHubScreen(
             db = db,
             sharedState = sharedState,
             doseCalcState = doseCalcState,
+            vteState = vteState,
             inputMap = state.getInputMap(activeCalc),
             onReset = { state.resetCalculator(activeCalc) },
             onBack = {
@@ -956,12 +957,26 @@ private fun SharedIndicatorsBottomSheet(
     }
 }
 
+private val WEIGHT_LINK_CALCS = setOf(
+    "infusomat_calculator",
+    "ufh_dosing_and_titration",
+    "fluid_icu_balance",
+    "fluid_phys_requirement",
+    "fluid_bolus_shock_dehydration",
+    "burn_shock_prognosis",
+    "sodium_deficit_hyponatremia",
+    "potassium_deficit_kcl",
+    "vent_pbw_vt",
+    "pediatric_cpr_emergency_calc"
+)
+
 @Composable
 private fun MedicalCalculatorDetailScreen(
     calc: MedicalCalculatorDef,
     db: MedicalCalculatorsDb,
     sharedState: SharedIndicatorsState,
     doseCalcState: DoseCalculatorUiState,
+    vteState: VteUiState,
     inputMap: MutableMap<String, String>,
     onReset: () -> Unit,
     onBack: () -> Unit,
@@ -1097,6 +1112,11 @@ private fun MedicalCalculatorDetailScreen(
             }
         }
 
+        if (calc.id == "caprini_vte_score") {
+            CapriniFullScaleContent(vteState = vteState, cardScale = cardScale)
+            return@Column
+        }
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1147,6 +1167,39 @@ private fun MedicalCalculatorDetailScreen(
                                 text = purposeText,
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.6.sp * cardScale, lineHeight = 17.5.sp * cardScale),
                                 color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (calc.id in WEIGHT_LINK_CALCS) {
+                item(key = "weight_link") {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(0.6.dp, primaryColor.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenCalculator("body_weight_and_anthropometry") }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Рассчитать идеальный / скорректированный вес (ИМТ / IBW)",
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.8.sp * cardScale),
+                                fontWeight = FontWeight.SemiBold,
+                                color = primaryColor,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "→",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = primaryColor
                             )
                         }
                     }
@@ -1226,7 +1279,7 @@ private fun MedicalCalculatorDetailScreen(
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.Bottom
+                                    verticalAlignment = Alignment.Top
                                 ) {
                                     NumberInputBox(inp, db, inputMap, cardScale, { writeShared(inp, it) }, Modifier.weight(1f))
                                     NumberInputBox(next, db, inputMap, cardScale, { writeShared(next, it) }, Modifier.weight(1f))
@@ -1445,58 +1498,55 @@ private fun MedicalCalculatorDetailScreen(
                             )
                         }
                         if (result.interpretation.isNotBlank()) {
+                            Text(
+                                text = result.interpretation,
+                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp * cardScale, lineHeight = 19.sp * cardScale),
+                                fontWeight = FontWeight.Bold,
+                                color = resColor
+                            )
+                        }
+                        if (result.details.isNotBlank()) {
+                            val detailsTitle = if (calc.id == "body_weight_and_anthropometry") {
+                                "Антропометрические и респираторные параметры"
+                            } else {
+                                "Рекомендации"
+                            }
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = resColor.copy(alpha = 0.09f),
-                                border = BorderStroke(0.6.dp, resColor.copy(alpha = 0.25f)),
+                                color = resColor.copy(alpha = 0.08f),
+                                border = BorderStroke(0.8.dp, resColor.copy(alpha = 0.28f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     Text(
-                                        text = "Интерпретация",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.8.sp * cardScale),
+                                        text = detailsTitle,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.8.sp * cardScale),
                                         fontWeight = FontWeight.Bold,
                                         color = resColor
                                     )
                                     Text(
-                                        text = result.interpretation,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp * cardScale),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = resColor
+                                        text = formatClinicalText(result.details, primaryColor, mutedColor, errorColor, tertiaryColor),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.6.sp * cardScale, lineHeight = 18.sp * cardScale),
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
-                            }
-                        }
-                        if (result.details.isNotBlank()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "Детали расчёта",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.8.sp * cardScale),
-                                    fontWeight = FontWeight.Bold,
-                                    color = mutedColor
-                                )
-                                Text(
-                                    text = result.details,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp * cardScale, lineHeight = 17.5.sp * cardScale),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
                             }
                         }
                         if (calc.clinicalPearls.isNotBlank()) {
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = "Тактика и действия",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.8.sp * cardScale),
+                                    text = "Внимание / справка",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.6.sp * cardScale),
                                     fontWeight = FontWeight.Bold,
                                     color = primaryColor
                                 )
                                 Text(
                                     text = formatClinicalText(calc.clinicalPearls, primaryColor, mutedColor, errorColor, tertiaryColor),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp * cardScale, lineHeight = 17.8.sp * cardScale),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.3.sp * cardScale, lineHeight = 17.5.sp * cardScale),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
