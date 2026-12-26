@@ -657,7 +657,7 @@ private fun ExpandableDispensaryCard(
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                             ) {
                                 Text(
-                                    text = "Сроки ВН № 1657",
+                                    text = "Сроки ВН",
                                     style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp * cardScale),
                                     fontWeight = FontWeight.SemiBold
                                 )

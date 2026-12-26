@@ -109,7 +109,7 @@ fun Dispensary173Screen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Параметры пациента (Пост. МЗ РБ № 173)",
+                        text = "Параметры пациента",
                         style = titleStyle,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary

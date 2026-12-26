@@ -647,7 +647,7 @@ fun AntibioticBuilderScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Подбор схемы АБТ (№ 522)", fontWeight = FontWeight.Bold, fontSize = 16.sp * cardScale, color = primary)
+                    Text("Подбор схемы АБТ", fontWeight = FontWeight.Bold, fontSize = 16.sp * cardScale, color = primary)
                     Text(
                         "Быстрый выбор по области, профилю, рискам и СКФ",
                         fontSize = 11.8.sp * cardScale,
@@ -750,7 +750,7 @@ fun AntibioticBuilderScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
-                                "Схема с резервом (Прил. 4) — основная",
+                                "Схема с резервом — основная",
                                 fontSize = 12.5.sp * cardScale,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -776,7 +776,7 @@ fun AntibioticBuilderScreen(
                     ) {
                         val badge = if (selectedGenotypes.isNotEmpty()) " (${selectedGenotypes.size})" else ""
                         Text(
-                            "Есть результат ПЦР / посева (Прил. 7)$badge",
+                            "Есть результат ПЦР / посева$badge",
                             fontSize = 12.2.sp * cardScale,
                             fontWeight = FontWeight.Medium,
                             color = primary
@@ -931,7 +931,7 @@ fun AntibioticBuilderScreen(
                         border = BorderStroke(0.9.dp, primary.copy(alpha = 0.35f))
                     ) {
                         Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Коррекция по ПЦР / посеву (Прил. 7)", fontWeight = FontWeight.Bold, fontSize = 14.sp * cardScale, color = primary)
+                            Text("Коррекция по ПЦР / посеву", fontWeight = FontWeight.Bold, fontSize = 14.sp * cardScale, color = primary)
                             val lines = buildList {
                                 result.resistance.forEach { r ->
                                     add("${r.label}: возможны — ${r.possibleAbx.joinToString(", ")}")

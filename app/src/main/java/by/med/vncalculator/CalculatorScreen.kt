@@ -232,7 +232,7 @@ fun CombinedCalculatorAndVkkTab(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Сверка по № 1657 • ${order1657Ref.icd10}",
+                                text = "Сверка сроков ВН • ${order1657Ref.icd10}",
                                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp * cardScale),
                                 fontWeight = FontWeight.Bold,
                                 color = if (isExceeded) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary,

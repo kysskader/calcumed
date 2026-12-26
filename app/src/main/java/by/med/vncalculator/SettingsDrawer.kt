@@ -806,8 +806,8 @@ fun SettingsDrawerContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text("Сверка сроков из № 1657 в калькуляторе", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        Text("Переход из справочника № 1657 на калькулятор с карточкой сверки", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Сверка ориентировочных сроков в калькуляторе", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text("Переход из справочника сроков ВН на калькулятор с карточкой сверки", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = AppSettings.enable1657Comparison, onCheckedChange = { AppSettings.updateEnable1657Comparison(context, it) })
                 }

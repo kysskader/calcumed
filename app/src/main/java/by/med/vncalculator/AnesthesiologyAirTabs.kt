@@ -515,7 +515,7 @@ internal fun PreopUnifiedAssessmentTab(
                 border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("ASA и МНОАР (Пост. № 57)", fontWeight = FontWeight.Bold, fontSize = 14.sp * cardScale, color = primary)
+                    Text("ASA и МНОАР", fontWeight = FontWeight.Bold, fontSize = 14.sp * cardScale, color = primary)
                     AirLabeledIosSelect("Класс ASA", listOf("I" to "ASA I — здоров", "II" to "ASA II — лёгкое заболевание", "III" to "ASA III — тяжёлое", "IV" to "ASA IV — угроза жизни", "V" to "ASA V — критический"), asaClass, { asaClass = it }, cardScale)
                     AirLabeledIosSelect("Объём операции", listOf("0.5" to "0,5 — малая", "1.0" to "1,0 — средняя", "1.5" to "1,5 — обширная", "2.0" to "2,0 — сложная/кардио/нейро"), surgVolume, { surgVolume = it }, cardScale)
                     AirLabeledIosSelect("Характер анестезии", listOf("0.5" to "0,5 — местная", "1.0" to "1,0 — регионарная/СА/ЭА", "1.5" to "1,5 — общая в/в без релакс.", "2.0" to "2,0 — ЭТН / комбинированная", "2.5" to "2,5 — с ИК / однолёг. ИВЛ"), anesthType, { anesthType = it }, cardScale)
@@ -612,7 +612,7 @@ internal fun PreopUnifiedAssessmentTab(
                     }
                     Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                         TextButton(onClick = { onOpenProtocolById("mz_9ff40b6e75d5") }) {
-                            Text("Пост. № 57", fontSize = 12.5.sp * cardScale)
+                            Text("Протокол", fontSize = 12.5.sp * cardScale)
                         }
                     }
                 }
@@ -655,7 +655,7 @@ internal fun PreopUnifiedAssessmentTab(
         }
         item {
             AirSummaryAccordion(
-                title = "Риски, нейроаксиальный блок и отмена терапии (Пост. № 57 + ESAIC/ASRA)",
+                title = "Риски, нейроаксиальный блок и отмена терапии",
                 subtitle = "ASA/МНОАР • тромбоциты • базовая терапия",
                 expanded = expandedBlock == "risks",
                 onToggle = { expandedBlock = if (expandedBlock == "risks") null else "risks" },
@@ -950,7 +950,7 @@ internal fun IcuQuickInputTab(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                        TextButton(onClick = { onOpenProtocolById("mz_038a30b36971") }) { Text("Пост. № 100", fontSize = 12.sp * cardScale) }
+                        TextButton(onClick = { onOpenProtocolById("mz_038a30b36971") }) { Text("Протокол", fontSize = 12.sp * cardScale) }
                     }
                 }
             }
@@ -958,7 +958,7 @@ internal fun IcuQuickInputTab(
 
         item {
             AirSummaryAccordion(
-                title = "ИВЛ и оксигенация (Пост. № 99, гл. 4)",
+                title = "ИВЛ и оксигенация",
                 subtitle = "PBW ${fmtAir(pbw, 1)} кг • Vt 6 мл/кг = ${fmtAir(pbw * 6, 0)} мл • PEEP $peep",
                 expanded = expandedBlock == "ivl",
                 onToggle = { expandedBlock = if (expandedBlock == "ivl") null else "ivl" },
@@ -974,7 +974,7 @@ internal fun IcuQuickInputTab(
 
         item {
             AirSummaryAccordion(
-                title = "Гемодинамика и шок (Пост. № 100, гл. 3)",
+                title = "Гемодинамика и шок",
                 subtitle = (map?.let { "САД ${fmtAir(it, 0)}" } ?: "Целевое САД ≥ 65 мм рт. ст.") + (shockIdx?.let { " • ШИ ${fmtAir(it, 2)}" } ?: ""),
                 expanded = expandedBlock == "hemo",
                 onToggle = { expandedBlock = if (expandedBlock == "hemo") null else "hemo" },
@@ -990,7 +990,7 @@ internal fun IcuQuickInputTab(
 
         item {
             AirSummaryAccordion(
-                title = "Инфузия, электролиты и почки (Пост. № 100)",
+                title = "Инфузия, электролиты и почки",
                 subtitle = if (isChild) "4–2–1: ${fmtAir(hollidaySegar421(w), 0)} мл/ч" else "База: ${fmtAir(w * 25.0, 0)} мл/сут" + (diuMlKgH?.let { " • ${fmtAir(it, 2)} мл/кг/ч" } ?: ""),
                 expanded = expandedBlock == "renal",
                 onToggle = { expandedBlock = if (expandedBlock == "renal") null else "renal" },
@@ -1007,7 +1007,7 @@ internal fun IcuQuickInputTab(
 
         item {
             AirSummaryAccordion(
-                title = "Седация и неврология (Пост. № 99, гл. 5)",
+                title = "Седация и неврология",
                 subtitle = "ШКГ ${gcs ?: "—"} • RASS ${rass ?: "—"} • мониторинг каждые 4–6 ч",
                 expanded = expandedBlock == "sedation",
                 onToggle = { expandedBlock = if (expandedBlock == "sedation") null else "sedation" },

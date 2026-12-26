@@ -1046,9 +1046,9 @@ fun VnMainScreen() {
                                 )
                                 val subtitleText = when (currentSection) {
                                     AppSection.VN_CALC -> ""
-                                    AppSection.ORDER_1657 -> "Приказ МЗ РБ № 1657 • суммарно • $count1657"
-                                    AppSection.VN_MEMO -> "Постановления № 1/1 и № 104 • оформление ВН и ВКК"
-                                    AppSection.ORDER_1201 -> "Приказ МЗ РБ № 1201 от 12.09.2022 • $count1201"
+                                    AppSection.ORDER_1657 -> "Ориентировочные сроки ВН • $count1657"
+                                    AppSection.VN_MEMO -> "Правила оформления ВН и ВКК"
+                                    AppSection.ORDER_1201 -> "Динамическое наблюдение • $count1201"
                                     AppSection.FAVORITES -> "Сохранённые записи • ${AppSettings.favoriteKeys.size}"
                                     AppSection.ONCO_389 -> "Скрининг • Диагностический минимум"
                                     AppSection.ANTIBIOTICS -> {
@@ -1059,17 +1059,17 @@ fun VnMainScreen() {
                                             AbxSubMode.RULES -> "Справка: правила назначения и препараты резерва"
                                             else -> "Эмпирическая терапия по нозологиям"
                                         }
-                                        "$subTitle • № 522$verPart"
+                                        "$subTitle$verPart"
                                     }
                                     AppSection.DOSE_CALC -> "CKD-EPI 2021, ОПП и подбор доз препаратов"
                                     AppSection.VTE_SCALES -> "${VnCalculatorEngine.medicalCalculatorsDb?.formulas?.size ?: 89} расчётов и шкал"
                                     AppSection.VTE_ANTICOAG -> when (vteAnticoagMode) {
-                                        VteSubMode.PERIOP -> "Периоперационная отмена и мост-терапия • № 17, № 55, № 57"
-                                        else -> "Расчёт доз НМГ и ПОАК с учётом СКФ • Постановление № 17"
+                                        VteSubMode.PERIOP -> "Периоперационная отмена и мост-терапия"
+                                        else -> "Расчёт доз НМГ и ПОАК с учётом СКФ"
                                     }
                                     AppSection.CLINICAL_PROTOCOLS -> "МЗ РБ • по специальностям • ${clinicalProtocolsState.totalProtocolCount}"
-                                    AppSection.ANESTHESIOLOGY -> "Пост. МЗ РБ № 57 • предоперационный осмотр и чек-листы"
-                                    AppSection.ICU_RESUSCITATION -> "Пост. МЗ РБ № 99 и № 100 • интенсивная терапия"
+                                    AppSection.ANESTHESIOLOGY -> "Предоперационный осмотр и чек-листы"
+                                    AppSection.ICU_RESUSCITATION -> "Интенсивная терапия и критические состояния"
                                 }
                                 if (subtitleText.isNotBlank()) {
                                     Text(

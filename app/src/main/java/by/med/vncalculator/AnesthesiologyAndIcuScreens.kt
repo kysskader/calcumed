@@ -458,7 +458,7 @@ fun AnesthesiologyScreen(
                     items = ANESTHESIA_CHECKLISTS,
                     expandedId = expandedChecklistId,
                     onToggle = { id -> expandedChecklistId = if (expandedChecklistId == id) null else id },
-                    protocolButtons = listOf("mz_9ff40b6e75d5" to "Постановление МЗ РБ № 57 (Анестезия)"),
+                    protocolButtons = listOf("mz_9ff40b6e75d5" to "Клинический протокол (Анестезия)"),
                     cardScale = cardScale,
                     onOpenCalculator = onOpenCalculator,
                     onOpenProtocolById = onOpenProtocolById
@@ -525,8 +525,8 @@ fun IcuResuscitationScreen(
                     expandedId = expandedChecklistId,
                     onToggle = { id -> expandedChecklistId = if (expandedChecklistId == id) null else id },
                     protocolButtons = listOf(
-                        "mz_199cdf2d19a2" to "Пост. МЗ РБ № 99 (Критические состояния)",
-                        "mz_038a30b36971" to "Пост. МЗ РБ № 100 (Интенсивная терапия)"
+                        "mz_199cdf2d19a2" to "Протокол: Критические состояния",
+                        "mz_038a30b36971" to "Протокол: Интенсивная терапия"
                     ),
                     cardScale = cardScale,
                     onOpenCalculator = onOpenCalculator,
@@ -610,11 +610,6 @@ private fun AirChecklistsList(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            Text(
-                                text = item.badge,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
-                                color = primary
-                            )
                         }
                         Icon(
                             imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -697,6 +692,14 @@ private fun AirChecklistsList(
                                         )
                                     }
                                 }
+                            }
+                            if (item.badge.isNotBlank()) {
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                Text(
+                                    text = item.badge,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp * cardScale),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
