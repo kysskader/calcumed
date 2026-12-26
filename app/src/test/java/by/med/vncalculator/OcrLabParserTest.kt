@@ -224,4 +224,42 @@ class OcrLabParserTest {
         assertEquals("16.6", byId["hco3"]?.value)
         assertEquals("-8.9", byId["be"]?.value)
     }
+
+    @Test
+    fun parseRealDeviceEdanThermalOcrOutput() {
+        val sample = """
+            Газ крови
+            oi      73254
+            p02     68 4 mmHg
+            COZ     29.0 | mmHg
+            Оксиметрия
+            Het      2% 4%
+            tHbeat)r 89    wn
+            a02(est)r 92    *
+            Электролит
+            Nat     134 4 mmol/L
+            к      30 + mmol/L
+            Catt      0.82 § mmol/L ‚
+            ci-       106    mmol/L -
+            Са++(7.4),т 0.89    mmol/L -
+            Попр.на Teun.
+            pH(T),r    7.325
+            рсо2(), 290 mmilg
+            p02(T).r   68    mmHg
+            Соет.киел. осн
+            HCO3-stdr 16.2   mmol/L 1b
+        """.trimIndent()
+        val res = parseOcrLabText(sample)
+        assertTrue(res.isLabSlip)
+        val byId = res.fields.associateBy { it.id }
+        assertEquals("7.325", byId["ph"]?.value)
+        assertEquals("68", byId["po2"]?.value)
+        assertEquals("29", byId["pco2"]?.value)
+        assertEquals("89", byId["hb"]?.value)
+        assertEquals("92", byId["spo2"]?.value)
+        assertEquals("134", byId["na"]?.value)
+        assertEquals("0.82", byId["ca_ion"]?.value)
+        assertEquals("106", byId["cl"]?.value)
+        assertEquals("16.2", byId["hco3"]?.value)
+    }
 }

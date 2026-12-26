@@ -48,12 +48,12 @@ private val LAB_RULES: List<LabRule> = listOf(
     ),
     LabRule(
         id = "pco2", label = "pCO₂", unit = "мм рт. ст.",
-        pattern = Regex("""(?iu)\bpc[o0]2(?!\s*\()[^\d\-]{0,12}(\d{1,3}(?:[.,]\d+)?)"""),
+        pattern = Regex("""(?iu)\bp?c[o0][2z](?!\s*\()[^\d\-]{0,12}(\d{1,3}(?:[.,]\d+)?)"""),
         range = 10.0..150.0, sharedKeys = listOf("paco2_mmhg"), precision = 1
     ),
     LabRule(
         id = "hco3", label = "HCO₃⁻ (act)", unit = "ммоль/л",
-        pattern = Regex("""(?iu)\bc?hc[o0]3[\s\-]*(?:act(?:,\s*r)?|std(?:,\s*r)?|\(p\))?[^\d\-]{0,12}(\d{1,2}(?:[.,]\d+)?)"""),
+        pattern = Regex("""(?iu)\bc?hc[o0]3[\s\-]*(?:act(?:,\s*r)?|std(?:,?\s*r)?|\(p\))?[^\d\-]{0,12}(\d{1,2}(?:[.,]\d+)?)"""),
         range = 3.0..60.0, sharedKeys = listOf("hco3_mmol", "hco3"), precision = 1
     ),
     LabRule(
@@ -74,7 +74,7 @@ private val LAB_RULES: List<LabRule> = listOf(
     ),
     LabRule(
         id = "spo2", label = "sO₂ / SpO₂", unit = "%",
-        pattern = Regex("""(?iu)\b(?:s[o0]2|sp[o0]2)(?:\(est\),r)?[^\d\-]{0,12}(\d{2,3}(?:[.,]\d+)?)"""),
+        pattern = Regex("""(?iu)\b(?:[sa5][o0]2|sp[o0]2)(?:\(?est\)?,?\s*r)?[^\d\-]{0,12}(\d{2,3}(?:[.,]\d+)?)"""),
         range = 40.0..100.0, sharedKeys = listOf("spo2"), precision = 0
     ),
     LabRule(
@@ -86,7 +86,7 @@ private val LAB_RULES: List<LabRule> = listOf(
     // Electrolytes & Metabolites
     LabRule(
         id = "na", label = "Натрий (Na⁺)", unit = "ммоль/л",
-        pattern = Regex("""(?iu)(?:\bna\+?|натрий)[^\d\-]{0,12}(\d{3}(?:[.,]\d+)?)"""),
+        pattern = Regex("""(?iu)(?:\bna[+t*]?|натрий)[^\d\-]{0,12}(\d{3}(?:[.,]\d+)?)"""),
         range = 100.0..190.0, sharedKeys = listOf("na_mmol", "sodium"), precision = 1
     ),
     LabRule(
@@ -101,7 +101,7 @@ private val LAB_RULES: List<LabRule> = listOf(
     ),
     LabRule(
         id = "ca_ion", label = "Кальций (Ca²⁺)", unit = "ммоль/л",
-        pattern = Regex("""(?iu)(?:\bca(?:[+*2]+)(?!\s*\(7\.4\))|\bica\b|кальций)[^\d\-]{0,12}(\d[.,]\d{1,2})"""),
+        pattern = Regex("""(?iu)(?:\bca[+t*2]+(?!\s*\(7\.4\))|\bica\b|кальций)[^\d\-]{0,12}(\d[.,]\d{1,2})"""),
         range = 0.4..3.5, sharedKeys = listOf("calcium_total"), precision = 2
     ),
     LabRule(
@@ -113,7 +113,7 @@ private val LAB_RULES: List<LabRule> = listOf(
     // CBC (Sysmex & Russian)
     LabRule(
         id = "hb", label = "Гемоглобин (HGB)", unit = "г/л",
-        pattern = Regex("""(?iu)(?:\bhgb\b|\bthb(?:\(est\),r)?|гемоглобин)[^\d\-]{0,16}(\d{2,3}(?:[.,]\d+)?)"""),
+        pattern = Regex("""(?iu)(?:\bhgb\b|\bthb[a-z(),.\s]{0,12}|гемоглобин)[^\d\-]{0,16}(\d{2,3}(?:[.,]\d+)?)"""),
         range = 20.0..250.0, sharedKeys = listOf("hb_g_l", "hemoglobin"), precision = 0
     ),
     LabRule(
@@ -272,6 +272,24 @@ internal fun toLatinHomoglyphs(s: String): String = buildString(s.length) {
     for (ch in s) append(CYR_TO_LAT_HOMOGLYPHS[ch] ?: ch)
 }
 
+private val TEMP_FALLBACK_RULES: List<LabRule> = listOf(
+    LabRule(
+        id = "ph", label = "pH крови", unit = "",
+        pattern = Regex("""(?iu)\bph\s*\(t\)[,.\s]*r?[^\d\-]{0,10}(\d[.,]\d{2,3})"""),
+        range = 6.5..7.9, sharedKeys = listOf("abg_ph"), precision = 3
+    ),
+    LabRule(
+        id = "po2", label = "pO₂", unit = "мм рт. ст.",
+        pattern = Regex("""(?iu)\bp[o0]2\s*\(t\)[,.\s]*r?[^\d\-]{0,10}(\d{2,3}(?:[.,]\d+)?)"""),
+        range = 15.0..650.0, sharedKeys = listOf("pao2_mmhg", "pao2"), precision = 1
+    ),
+    LabRule(
+        id = "pco2", label = "pCO₂", unit = "мм рт. ст.",
+        pattern = Regex("""(?iu)\bp?c[o0][2z]\s*\(t\)[,.\s]*r?[^\d\-]{0,10}(\d{1,3}(?:[.,]\d+)?)"""),
+        range = 10.0..150.0, sharedKeys = listOf("paco2_mmhg"), precision = 1
+    )
+)
+
 fun parseOcrLabText(
     rawText: String,
     sharedIndicators: Map<String, SharedIndicatorDef> = emptyMap()
@@ -288,7 +306,7 @@ fun parseOcrLabText(
     }
 
     val found = linkedMapOf<String, OcrLabField>()
-    // Pass 1: high-precision hospital/analyzer rules (Edan ABG, Mindray, Sysmex, coagulogram)
+    // Pass 1a: primary non-(T) hospital/analyzer lines
     for (line in cleanedLines) {
         if (line.contains("(T)", ignoreCase = true) || line.contains("(Т)", ignoreCase = true)) continue
         val latinLine = toLatinHomoglyphs(line)
@@ -306,6 +324,26 @@ fun parseOcrLabText(
                 unit = rule.unit,
                 sharedKeys = rule.sharedKeys,
                 isCreatinineUmol = rule.isCreatinineUmol
+            )
+        }
+    }
+
+    // Pass 1b: fallback to (T) temperature-corrected gas lines if primary pH/pO2/pCO2 was garbled
+    for (line in cleanedLines) {
+        if (!line.contains("(T)", ignoreCase = true) && !line.contains("(Т)", ignoreCase = true)) continue
+        val latinLine = toLatinHomoglyphs(line)
+        for (rule in TEMP_FALLBACK_RULES) {
+            if (rule.id in found) continue
+            val m = rule.pattern.find(line) ?: rule.pattern.find(latinLine) ?: continue
+            val numStr = m.groupValues[1].replace(',', '.').replace(" ", "")
+            val rawVal = numStr.toDoubleOrNull() ?: continue
+            if (rawVal !in rule.range) continue
+            found[rule.id] = OcrLabField(
+                id = rule.id,
+                label = rule.label,
+                value = fmtOcrNum(rawVal, rule.precision),
+                unit = rule.unit,
+                sharedKeys = rule.sharedKeys
             )
         }
     }

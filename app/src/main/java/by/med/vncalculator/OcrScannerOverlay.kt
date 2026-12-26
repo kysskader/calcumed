@@ -86,8 +86,8 @@ internal fun normalizeGrayscaleIllumination(gray: IntArray, w: Int, h: Int): Int
                 integral[botOff + x0] + integral[topOff + x0]
             val localMean = (sum.toFloat() / count.coerceAtLeast(1)).coerceAtLeast(1f)
             val ratio = gray[rowOff + x].toFloat() / localMean
-            // Softly normalize shadowed/thermal paper to white while darkening faint thermal ink
-            out[rowOff + x] = (((ratio - 0.72f) / (0.95f - 0.72f)) * 255f).toInt().coerceIn(0, 255)
+            // Normalize shadowed/thermal paper to white while preserving tiny 1–2px decimal dots
+            out[rowOff + x] = (((ratio - 0.55f) / (0.98f - 0.55f)) * 255f).toInt().coerceIn(0, 255)
         }
     }
     return out
