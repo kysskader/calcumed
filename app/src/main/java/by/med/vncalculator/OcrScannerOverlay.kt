@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,7 +44,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -99,6 +103,9 @@ internal fun rotateBitmap90(src: Bitmap): Bitmap {
 @Composable
 fun OcrCropDialog(
     bitmap: Bitmap,
+    queuedPages: List<Bitmap> = emptyList(),
+    onAddPageCamera: (Bitmap) -> Unit = {},
+    onRemoveQueuedPage: (Int) -> Unit = {},
     onRotate: () -> Unit,
     onPickGallery: () -> Unit,
     onCancel: () -> Unit,
@@ -353,35 +360,116 @@ fun OcrCropDialog(
                 }
             }
 
+            fun cropCurrent(): Bitmap {
+                val x = (left * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
+                val y = (top * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
+                val w = ((right - left) * bitmap.width).toInt().coerceIn(1, bitmap.width - x)
+                val h = ((bottom - top) * bitmap.height).toInt().coerceIn(1, bitmap.height - y)
+                return Bitmap.createBitmap(bitmap, x, y, w, h)
+            }
+
+            if (queuedPages.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    itemsIndexed(queuedPages) { idx, page ->
+                        Box(modifier = Modifier.size(width = 44.dp, height = 52.dp)) {
+                            Image(
+                                bitmap = page.asImageBitmap(),
+                                contentDescription = "Страница ${idx + 1}",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(8.dp))
+                            )
+                            Surface(
+                                color = Color(0xCC0E1612),
+                                shape = RoundedCornerShape(4.dp),
+                                modifier = Modifier.align(Alignment.BottomStart).padding(2.dp)
+                            ) {
+                                Text(
+                                    "${idx + 1}",
+                                    color = Color(0xFFA5D6A7),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
+                            Surface(
+                                onClick = { onRemoveQueuedPage(idx) },
+                                color = Color(0xCC1B1F1C),
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.align(Alignment.TopEnd).size(18.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Убрать страницу",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFF1F3626),
+                            border = BorderStroke(1.dp, Color(0xFF66BB6A))
+                        ) {
+                            Text(
+                                "Текущая (#${queuedPages.size + 1})",
+                                color = Color(0xFFA5D6A7),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             Spacer(Modifier.height(10.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = onCancel,
-                    modifier = Modifier.weight(1f).height(48.dp),
+                    modifier = Modifier.weight(0.85f).height(48.dp),
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, Color(0xFF3E5A4B))
+                    border = BorderStroke(1.dp, Color(0xFF3E5A4B)),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
                 ) {
-                    Text("Отмена", color = Color(0xFFE0F2E5))
+                    Text("Отмена", color = Color(0xFFE0F2E5), maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = { onAddPageCamera(cropCurrent()) },
+                    modifier = Modifier.weight(0.95f).height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, Color(0xFF66BB6A)),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) {
+                    Text("+ Стр.", color = Color(0xFFA5D6A7), fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
                 Button(
-                    onClick = {
-                        val x = (left * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
-                        val y = (top * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
-                        val w = ((right - left) * bitmap.width).toInt().coerceIn(1, bitmap.width - x)
-                        val h = ((bottom - top) * bitmap.height).toInt().coerceIn(1, bitmap.height - y)
-                        val cropped = Bitmap.createBitmap(bitmap, x, y, w, h)
-                        onRecognize(cropped)
-                    },
-                    modifier = Modifier.weight(1.4f).height(48.dp),
+                    onClick = { onRecognize(cropCurrent()) },
+                    modifier = Modifier.weight(1.35f).height(48.dp),
                     shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFF2E7D32),
                         contentColor = Color.White
                     )
                 ) {
                     Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Распознать", fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        if (queuedPages.isEmpty()) "Распознать" else "Распознать (${queuedPages.size + 1})",
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -404,8 +492,25 @@ fun OcrResultDialog(
     val editableFields = remember(parseResult) {
         mutableStateListOf<OcrLabField>().apply { addAll(parseResult.fields) }
     }
-    var editableRawText by remember(parseResult) { mutableStateOf(parseResult.rawText) }
-    var selectedTab by remember(parseResult) { mutableIntStateOf(if (parseResult.isLabSlip) 0 else 1) }
+    var anonymizeEnabled by remember(parseResult) { mutableStateOf(true) }
+    val displayedRaw = remember(parseResult.rawText, anonymizeEnabled) {
+        if (anonymizeEnabled) anonymizeOcrText(parseResult.rawText) else parseResult.rawText
+    }
+    var rawTextField by remember(displayedRaw) { mutableStateOf(TextFieldValue(displayedRaw)) }
+    val computedSummary = remember(displayedRaw) { summarizeDischargeForAnamnesis(displayedRaw) }
+    var summaryTextField by remember(computedSummary) { mutableStateOf(TextFieldValue(computedSummary)) }
+    var selectedTab by remember(parseResult) { mutableIntStateOf(if (parseResult.isLabSlip) 0 else 2) }
+
+    fun activeFragment(tfv: TextFieldValue): Pair<String, Boolean> {
+        val sel = tfv.selection
+        if (!sel.collapsed) {
+            val start = sel.min.coerceIn(0, tfv.text.length)
+            val end = sel.max.coerceIn(start, tfv.text.length)
+            val part = tfv.text.substring(start, end).trim()
+            if (part.isNotEmpty()) return part to true
+        }
+        return tfv.text to false
+    }
 
     fun sendToPcOrCopy(label: String, text: String) {
         if (AppSettings.pcBridgeCode.length >= 4) {
@@ -506,11 +611,48 @@ fun OcrResultDialog(
                 }
 
                 ClinicalSegmentedTrack(
-                    options = listOf("Анализы (${editableFields.size})", "Весь текст"),
+                    options = listOf("Анализы (${editableFields.size})", "Выжимка", "Текст"),
                     selectedIndex = selectedTab,
                     onSelect = { selectedTab = it },
                     cardScale = cardScale
                 )
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (anonymizeEnabled) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Lock,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = if (anonymizeEnabled) primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            "Авто-обезличивание (ФИО, ДР, тел., №)",
+                            modifier = Modifier.weight(1f),
+                            fontSize = 11.5.sp * cardScale,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Switch(
+                            checked = anonymizeEnabled,
+                            onCheckedChange = { anonymizeEnabled = it }
+                        )
+                    }
+                }
 
                 if (selectedTab == 0) {
                     if (editableFields.isEmpty()) {
@@ -625,10 +767,71 @@ fun OcrResultDialog(
                             }
                         }
                     }
+                } else if (selectedTab == 1) {
+                    if (summaryTextField.text.isBlank()) {
+                        Surface(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxSize().padding(20.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "В скане не найдены разделы выписки (даты госпитализации, диагноз, вмешательства, терапия).",
+                                    fontSize = 12.5.sp * cardScale,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        val (summaryFrag, isSummarySel) = activeFragment(summaryTextField)
+                        OutlinedTextField(
+                            value = summaryTextField,
+                            onValueChange = { summaryTextField = it },
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = primary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f),
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f)
+                            ),
+                            label = { Text("Выжимка для анамнеза (без анализов)") }
+                        )
+                        Text(
+                            "Выделите часть текста пальцем, чтобы отправить на ПК только фрагмент",
+                            fontSize = 10.5.sp * cardScale,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { copyToClipboardAndMaybeBridge(context, "Выжимка OCR", summaryFrag, "Выжимка скопирована") },
+                                modifier = Modifier.weight(1f).height(44.dp),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (isSummarySel) "Копир. выдел." else "Копировать", fontSize = 12.sp * cardScale, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = { sendToPcOrCopy("Выжимка OCR", summaryFrag) },
+                                modifier = Modifier.weight(1f).height(44.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, primary.copy(alpha = 0.4f))
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (isSummarySel) "На ПК (выдел.)" else "На ПК", fontSize = 12.sp * cardScale, maxLines = 1)
+                            }
+                        }
+                    }
                 } else {
+                    val (rawFrag, isRawSel) = activeFragment(rawTextField)
                     OutlinedTextField(
-                        value = editableRawText,
-                        onValueChange = { editableRawText = it },
+                        value = rawTextField,
+                        onValueChange = { rawTextField = it },
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -639,25 +842,30 @@ fun OcrResultDialog(
                         ),
                         label = { Text("Распознанный текст") }
                     )
+                    Text(
+                        "Выделите часть текста пальцем, чтобы отправить на ПК только фрагмент",
+                        fontSize = 10.5.sp * cardScale,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = { copyToClipboardAndMaybeBridge(context, "Текст OCR", editableRawText, "Текст скопирован") },
+                            onClick = { copyToClipboardAndMaybeBridge(context, "Текст OCR", rawFrag, "Текст скопирован") },
                             modifier = Modifier.weight(1f).height(44.dp),
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Копировать", fontSize = 12.sp * cardScale)
+                            Text(if (isRawSel) "Копир. выдел." else "Копировать", fontSize = 12.sp * cardScale, maxLines = 1)
                         }
                         OutlinedButton(
-                            onClick = { sendToPcOrCopy("Текст OCR", editableRawText) },
+                            onClick = { sendToPcOrCopy("Текст OCR", rawFrag) },
                             modifier = Modifier.weight(1f).height(44.dp),
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, primary.copy(alpha = 0.4f))
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("На ПК", fontSize = 12.sp * cardScale)
+                            Text(if (isRawSel) "На ПК (выдел.)" else "На ПК", fontSize = 12.sp * cardScale, maxLines = 1)
                         }
                     }
                 }

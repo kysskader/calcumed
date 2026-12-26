@@ -884,7 +884,9 @@ fun VnMainScreen() {
 
             var ocrTempFile by remember { mutableStateOf<File?>(null) }
             var ocrCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
+            val ocrQueuedPages = remember { mutableStateListOf<Bitmap>() }
             var ocrProcessing by remember { mutableStateOf(false) }
+            var ocrProgressNote by remember { mutableStateOf("Локально · PaddleOCR v5") }
             var ocrParseResult by remember { mutableStateOf<OcrParseResult?>(null) }
 
             val ocrGalleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
@@ -896,8 +898,15 @@ fun VnMainScreen() {
                             }.getOrNull()
                         }
                         if (bmp != null) ocrCropBitmap = bmp
-                        else Toast.makeText(context, "Не удалось открыть фото", Toast.LENGTH_SHORT).show()
+                        else {
+                            if (ocrCropBitmap == null && ocrQueuedPages.isNotEmpty()) {
+                                ocrCropBitmap = ocrQueuedPages.removeAt(ocrQueuedPages.lastIndex)
+                            }
+                            Toast.makeText(context, "Не удалось открыть фото", Toast.LENGTH_SHORT).show()
+                        }
                     }
+                } else if (ocrCropBitmap == null && ocrQueuedPages.isNotEmpty()) {
+                    ocrCropBitmap = ocrQueuedPages.removeAt(ocrQueuedPages.lastIndex)
                 }
             }
 
@@ -926,11 +935,19 @@ fun VnMainScreen() {
                         runCatching { f.delete() }
                         ocrTempFile = null
                         if (bmp != null) ocrCropBitmap = bmp
-                        else Toast.makeText(context, "Не удалось прочитать снимок", Toast.LENGTH_SHORT).show()
+                        else {
+                            if (ocrCropBitmap == null && ocrQueuedPages.isNotEmpty()) {
+                                ocrCropBitmap = ocrQueuedPages.removeAt(ocrQueuedPages.lastIndex)
+                            }
+                            Toast.makeText(context, "Не удалось прочитать снимок", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 } else {
                     runCatching { f?.delete() }
                     ocrTempFile = null
+                    if (ocrCropBitmap == null && ocrQueuedPages.isNotEmpty()) {
+                        ocrCropBitmap = ocrQueuedPages.removeAt(ocrQueuedPages.lastIndex)
+                    }
                 }
             }
 
@@ -1408,24 +1425,58 @@ fun VnMainScreen() {
             ocrCropBitmap?.let { bmp ->
                 OcrCropDialog(
                     bitmap = bmp,
+                    queuedPages = ocrQueuedPages,
+                    onAddPageCamera = { cropped ->
+                        ocrQueuedPages.add(cropped)
+                        ocrCropBitmap = null
+                        startOcrCapture()
+                    },
+                    onRemoveQueuedPage = { idx ->
+                        if (idx in ocrQueuedPages.indices) {
+                            ocrQueuedPages.removeAt(idx).recycle()
+                        }
+                    },
                     onRotate = { ocrCropBitmap = rotateBitmap90(bmp) },
                     onPickGallery = {
                         ocrCropBitmap = null
                         ocrGalleryLauncher.launch("image/*")
                     },
-                    onCancel = { ocrCropBitmap = null },
+                    onCancel = {
+                        ocrCropBitmap = null
+                        ocrQueuedPages.forEach { it.recycle() }
+                        ocrQueuedPages.clear()
+                    },
                     onRecognize = { cropped ->
+                        val allPages = ocrQueuedPages.toList() + cropped
+                        ocrQueuedPages.clear()
                         ocrCropBitmap = null
                         ocrProcessing = true
                         scope.launch {
-                            val (text, note) = runCatching { PaddleOcrEngine.recognizeBitmap(context, cropped) }
-                                .getOrElse { "" to "PaddleOCR ошибка: ${it.localizedMessage ?: it.javaClass.simpleName}" }
-                            cropped.recycle()
+                            val pageTexts = mutableListOf<String>()
+                            var lastNote = ""
+                            allPages.forEachIndexed { idx, page ->
+                                ocrProgressNote = if (allPages.size > 1) {
+                                    "Страница ${idx + 1} из ${allPages.size} · PaddleOCR v5"
+                                } else {
+                                    "Локально · PaddleOCR v5"
+                                }
+                                val (t, note) = runCatching { PaddleOcrEngine.recognizeBitmap(context, page) }
+                                    .getOrElse { "" to "PaddleOCR ошибка: ${it.localizedMessage ?: it.javaClass.simpleName}" }
+                                page.recycle()
+                                if (t.isNotBlank()) pageTexts.add(t.trim())
+                                lastNote = note
+                            }
+                            val combinedText = if (allPages.size == 1) {
+                                pageTexts.firstOrNull().orEmpty()
+                            } else {
+                                pageTexts.mapIndexed { i, t -> "--- Страница ${i + 1} ---\n\n$t" }.joinToString("\n\n")
+                            }
+                            val finalNote = if (allPages.size > 1) "PaddleOCR v5 • ${allPages.size} стр." else lastNote
                             ocrProcessing = false
                             ocrParseResult = parseOcrLabText(
-                                text,
+                                combinedText,
                                 VnCalculatorEngine.medicalCalculatorsDb?.sharedIndicators ?: emptyMap()
-                            ).copy(engineNote = note)
+                            ).copy(engineNote = finalNote)
                         }
                     }
                 )
@@ -1455,7 +1506,7 @@ fun VnMainScreen() {
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    "Локально · PaddleOCR v5",
+                                    ocrProgressNote,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

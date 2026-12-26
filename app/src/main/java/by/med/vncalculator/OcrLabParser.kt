@@ -497,3 +497,112 @@ fun formatOcrLabSummary(fields: List<OcrLabField>): String =
         val u = if (f.unit.isNotBlank()) " ${f.unit}" else ""
         "${f.label}: ${f.value}$u"
     }
+
+private val PII_HEADER_SKIP = Regex("""(?iu)(?:проба\s+пациента|сведения\s+о\s+пациенте|тип\s+пробы|под\s+редакцией)""")
+private val PII_LABEL_NAME = Regex("""(?iu)^(\s*(?:ф\.?\s*и\.?\s*о\.?|пациент(?:ка)?|больно(?:й|я)|пац-та|фамилия|имя|отчество)\s*[:\-–]?\s*)(.+)$""")
+private val PII_FULL_NAME = Regex("""(?<![А-Яа-яЁёA-Za-z])([А-ЯЁ][а-яё]{2,24})\s+([А-ЯЁ][а-яё]{2,20})\s+([А-ЯЁ][а-яё]{4,24}(?:ович|евич|ич|овна|евна|ична|инична))(?![А-Яа-яЁёA-Za-z])""")
+private val PII_SURNAME_INITIALS = Regex("""(?<![А-Яа-яЁёA-Za-z])([А-ЯЁ][а-яё]{2,24})\s+([А-ЯЁ]\.\s*[А-ЯЁ]\.)""")
+private val PII_BIRTH_DATE = Regex("""(?iu)((?:дата\s*рожд(?:ения)?|д\.?\s*р\.?|г\.?\s*р\.?)\s*[:\-–]?\s*)(\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}\s*г\.?)""")
+private val PII_BY_ID = Regex("""\b\d{7}[A-Za-zА-Яа-я]\d{3}[A-Za-zА-Яа-я]{2}\d\b""")
+private val PII_LABEL_ID = Regex("""(?iu)((?:ид\s*пациента|№\s*(?:истории|карты|иб|мед\.?\s*карты)|история\s*болезни\s*№?|паспорт|идент\.?\s*номер)\s*[:\-–]?\s*)([A-Za-zА-Яа-я0-9\-/]{3,24})""")
+private val PII_PHONE = Regex("""(?iu)(?:\+?\s*375|8\s*\(?0\d{2}\)?|\+7)[\s\-()]*(?:\d[\s\-()]*){7,10}""")
+private val PII_ADDRESS = Regex("""(?iu)((?:адрес(?:\s+проживания)?|проживает|место\s+жительства)\s*[:\-–]?\s*)(.+)$""")
+
+fun anonymizeOcrText(raw: String): String {
+    if (raw.isBlank()) return raw
+    return raw.lines().joinToString("\n") { line ->
+        var s = line
+        if (!PII_HEADER_SKIP.containsMatchIn(s)) {
+            val nm = PII_LABEL_NAME.find(s)
+            if (nm != null && nm.groupValues[2].count { it.isLetter() } >= 2 && !nm.groupValues[2].contains("[ФИО скрыто]")) {
+                s = nm.groupValues[1] + "[ФИО скрыто]"
+            }
+            s = PII_FULL_NAME.replace(s, "[ФИО скрыто]")
+            s = PII_SURNAME_INITIALS.replace(s, "[ФИО скрыто]")
+        }
+        s = PII_BIRTH_DATE.replace(s) { "${it.groupValues[1]}[ДР скрыта]" }
+        s = PII_BY_ID.replace(s, "[№ скрыт]")
+        s = PII_LABEL_ID.replace(s) { "${it.groupValues[1]}[№ скрыт]" }
+        s = PII_PHONE.replace(s, "[Тел. скрыт]")
+        s = PII_ADDRESS.replace(s) { "${it.groupValues[1]}[Адрес скрыт]" }
+        s
+    }
+}
+
+private val LAB_NOISE_REGEX = Regex(
+    """(?iu)(?:\b(?:wbc|rbc|hgb|hct|mcv|mch|mchc|plt|rdw|mpv|pdw|pct|neut|lymph|mono|eo|baso|ph|po2|pco2|hco3|be\(|lac|glu|na\+|k\+|ca\+\+|cl-|crea|urea|alt|ast|bili|inr|aptt|crp)\b|ммоль/л|мкмоль/л|mmol/l|nmol/l|mmhg|10\^9|10\^12|×10|г/л\b|g/l\b|референт)"""
+)
+private val SUMMARY_PERIOD = Regex(
+    """(?iu)(?:поступил|выписан|находился\s+на\s+лечении|стационарн|госпитализ|отделени[еия]\s+[а-яё]|с\s+\d{1,2}[./]\d{1,2}[./]\d{2,4}\s+по\s+\d{1,2}[./]\d{1,2}[./]\d{2,4})"""
+)
+private val SUMMARY_DIAG = Regex(
+    """(?iu)(?:диагноз|основн(?:ой|ое)|осложнени[ея]|сопутствующ|\b[A-Z]\d{2}(?:\.\d)?\b)"""
+)
+private val SUMMARY_OPS = Regex(
+    """(?iu)(?:операци[яи]|выполнено|вмешательств|хирургическ|лапароскоп|эндоскоп|стентирован|дренирован|резекци|удалени|биопси|ангиограф|анестези)"""
+)
+private val SUMMARY_THERAPY = Regex(
+    """(?iu)(?:рекомендован|назначен|продолжить\s+при[её]м|терапи[яи]|лечени[ея]:|при\s+выписке)"""
+)
+private val SUMMARY_MED_LINE = Regex(
+    """(?iu)\b\d+(?:[.,]\d+)?\s*(?:мг|г|мкг|ед|мл)\b.*(?:таб|капс|р/д|раз|сут|утром|вечером|в/в|в/м|п/к|ежедневно)"""
+)
+private val PURE_DIAG_HEADER = Regex("""(?iu)^диагноз\s*[:\-–]?\s*$""")
+private val PURE_THERAPY_HEADER = Regex("""(?iu)^(?:рекомендации|лечение|терапия|назначения)\s*[:\-–]?\s*$""")
+
+fun summarizeDischargeForAnamnesis(rawText: String): String {
+    if (rawText.isBlank()) return ""
+    val lines = rawText.lines()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("--- Страница") && !LAB_NOISE_REGEX.containsMatchIn(it) }
+
+    val period = linkedSetOf<String>()
+    val diagnosis = linkedSetOf<String>()
+    val operations = linkedSetOf<String>()
+    val therapy = linkedSetOf<String>()
+
+    var captureDiag = 0
+    var captureTherapy = 0
+
+    for (line in lines) {
+        if (PURE_DIAG_HEADER.matches(line)) {
+            captureDiag = 2
+            continue
+        }
+        if (PURE_THERAPY_HEADER.matches(line)) {
+            captureTherapy = 3
+            continue
+        }
+
+        if (captureDiag > 0 && diagnosis.size < 4) {
+            diagnosis.add(line)
+            captureDiag--
+            continue
+        }
+        if (captureTherapy > 0 && therapy.size < 5) {
+            therapy.add(line)
+            captureTherapy--
+            continue
+        }
+
+        if (SUMMARY_PERIOD.containsMatchIn(line) && period.size < 3) {
+            period.add(line)
+        }
+        if (SUMMARY_DIAG.containsMatchIn(line) && diagnosis.size < 4) {
+            diagnosis.add(line)
+        }
+        if (SUMMARY_OPS.containsMatchIn(line) && operations.size < 4) {
+            operations.add(line)
+        }
+        if ((SUMMARY_THERAPY.containsMatchIn(line) || SUMMARY_MED_LINE.containsMatchIn(line)) && therapy.size < 5) {
+            therapy.add(line)
+        }
+    }
+
+    val parts = mutableListOf<String>()
+    if (period.isNotEmpty()) parts.add("Госпитализация: " + period.joinToString("; "))
+    if (diagnosis.isNotEmpty()) parts.add("Диагноз: " + diagnosis.joinToString("; "))
+    if (operations.isNotEmpty()) parts.add("Вмешательства: " + operations.joinToString("; "))
+    if (therapy.isNotEmpty()) parts.add("Терапия / рекомендации:\n" + therapy.joinToString("\n") { "• $it" })
+    return parts.joinToString("\n\n")
+}
