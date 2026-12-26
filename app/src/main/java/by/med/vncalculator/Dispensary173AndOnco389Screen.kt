@@ -335,7 +335,8 @@ fun Dispensary173Screen(
 
 enum class OncoSubMode(val title: String) {
     DIAGNOSTIC_MIN("Диаг. минимум"),
-    SCREENING("Скрининг")
+    SCREENING("Скрининг"),
+    CALCULATORS("Калькуляторы")
 }
 
 @Composable
@@ -369,7 +370,8 @@ private fun OncoCleanAccordionCard(
 @Composable
 fun Onco389Screen(
     searchQuery: String,
-    onSearchQueryChange: (String) -> Unit
+    onSearchQueryChange: (String) -> Unit,
+    onOpenCalculator: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val db = VnCalculatorEngine.dispensary173OncoDb?.onco389
@@ -408,7 +410,7 @@ fun Onco389Screen(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // 2 вкладки: Скрининг | Диаг. минимум
-        val oncoModes = listOf(OncoSubMode.DIAGNOSTIC_MIN, OncoSubMode.SCREENING)
+        val oncoModes = listOf(OncoSubMode.DIAGNOSTIC_MIN, OncoSubMode.SCREENING, OncoSubMode.CALCULATORS)
         ClinicalSegmentedTrack(
             options = oncoModes.map { it.title },
             selectedIndex = oncoModes.indexOf(subMode).coerceAtLeast(0),
@@ -424,6 +426,7 @@ fun Onco389Screen(
                 placeholder = when (subMode) {
                     OncoSubMode.SCREENING -> "Поиск: BI-RADS, ПСА, ВПЧ, 572, Форма 1-А..."
                     OncoSubMode.DIAGNOSTIC_MIN -> "Код МКБ-10 (C50, С34), орган, анализ..."
+                    OncoSubMode.CALCULATORS -> "Поиск: АЧН, Карновский, ECOG, MASCC, ППТ..."
                 }
             )
         }
@@ -780,6 +783,23 @@ fun Onco389Screen(
                         }
                     }
                 }
+            }
+            OncoSubMode.CALCULATORS -> {
+                ProfileCalculatorsGrid(
+                    calculatorIds = listOf(
+                        "anc_absolute_neutrophils",
+                        "karnofsky_kps",
+                        "ecog_performance_status",
+                        "mascc_febrile_neutropenia",
+                        "bsa_mosteller_and_dubois",
+                        "khorana_vte_score",
+                        "albi_score_hcc",
+                        "cama_sarcopenia_arm"
+                    ),
+                    onOpenCalculator = onOpenCalculator,
+                    cardScale = cardScale,
+                    searchQuery = searchQuery
+                )
             }
         }
     }

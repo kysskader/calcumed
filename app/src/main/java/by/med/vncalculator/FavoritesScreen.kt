@@ -1,9 +1,12 @@
 package by.med.vncalculator
 
+import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
@@ -38,6 +41,8 @@ fun FavoritesScreen(
     val animMode = AppSettings.animationMode
     val compact = AppSettings.compactCards
     var searchQuery by remember { mutableStateOf("") }
+    val favPrefs = remember(context) { context.getSharedPreferences("favorites_ui_prefs", Context.MODE_PRIVATE) }
+    var isCardsMode by remember { mutableStateOf(favPrefs.getBoolean("cards_mode", false)) }
     val favSnapshot = AppSettings.favoriteKeys.toList()
 
     val repo = remember(context) { ClinicalProtocolsRepository(context) }
@@ -138,6 +143,22 @@ fun FavoritesScreen(
                 placeholder = "Поиск по всему избранному..."
             )
         }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.End
+        ) {
+            ClinicalSegmentedTrack(
+                options = listOf("Список", "Карточки"),
+                selectedIndex = if (isCardsMode) 1 else 0,
+                onSelect = { idx ->
+                    val next = idx == 1
+                    isCardsMode = next
+                    favPrefs.edit().putBoolean("cards_mode", next).apply()
+                },
+                cardScale = cardScale,
+                modifier = Modifier.width(176.dp)
+            )
+        }
 
         if (filteredGroups.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -167,48 +188,111 @@ fun FavoritesScreen(
                         compact = compact,
                         groupPosition = ClinicalGroupPosition.of(index, filteredGroups.size)
                     ) {
-                        Column {
-                            items.forEachIndexed { idx, item ->
-                                if (idx > 0) {
-                                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { item.onOpen() }
-                                        .padding(vertical = 8.dp, horizontal = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = item.title,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (item.subtitle.isNotBlank()) {
-                                            Text(
-                                                text = item.subtitle,
-                                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp * cardScale),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                        if (isCardsMode) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items.chunked(2).forEach { rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        rowItems.forEach { item ->
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clickable { item.onOpen() }
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.Top
+                                                    ) {
+                                                        Text(
+                                                            text = item.title,
+                                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.6.sp * cardScale, lineHeight = 16.5.sp * cardScale),
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.weight(1f).padding(end = 4.dp)
+                                                        )
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Star,
+                                                            contentDescription = "Убрать из избранного",
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier
+                                                                .size(18.dp)
+                                                                .clickable { AppSettings.toggleFavorite(context, item.key) }
+                                                        )
+                                                    }
+                                                    if (item.subtitle.isNotBlank()) {
+                                                        Text(
+                                                            text = item.subtitle,
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.6.sp * cardScale),
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (rowItems.size == 1) {
+                                            Spacer(modifier = Modifier.weight(1f))
                                         }
                                     }
-                                    IconButton(
-                                        onClick = { AppSettings.toggleFavorite(context, item.key) },
-                                        modifier = Modifier.size(30.dp)
+                                }
+                            }
+                        } else {
+                            Column {
+                                items.forEachIndexed { idx, item ->
+                                    if (idx > 0) {
+                                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { item.onOpen() }
+                                            .padding(vertical = 8.dp, horizontal = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Star,
-                                            contentDescription = "Убрать из избранного",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = item.title,
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp * cardScale),
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (item.subtitle.isNotBlank()) {
+                                                Text(
+                                                    text = item.subtitle,
+                                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp * cardScale),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = { AppSettings.toggleFavorite(context, item.key) },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Star,
+                                                contentDescription = "Убрать из избранного",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }

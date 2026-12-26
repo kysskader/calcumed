@@ -272,7 +272,7 @@ fun VnMainScreen() {
     val scope = rememberCoroutineScope()
     val pinnedSections = AppSettings.pinnedSections.toList()
     var currentSection by rememberSaveable { mutableStateOf(AppSettings.startSection) }
-    var returnToFavorites by remember { mutableStateOf(false) }
+    var returnToSection by remember { mutableStateOf<AppSection?>(null) }
     val panelProgress = remember { Animatable(0f) }
     val isPanelExpanded = panelProgress.value > 0.1f
     val animDuration = if (AppSettings.animationMode == AnimationMode.OFF) 0 else 240
@@ -365,31 +365,34 @@ fun VnMainScreen() {
             showAboutPage -> showAboutPage = false
             isPanelExpanded -> animatePanelTo(0f)
             drawerState.isOpen -> scope.launch { drawerState.close() }
-            returnToFavorites && currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.isProtocolFullscreen -> {
+            returnToSection != null && currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.isProtocolFullscreen -> {
                 clinicalProtocolsState.isProtocolFullscreen = false
             }
-            returnToFavorites && currentSection == AppSection.CLINICAL_PROTOCOLS -> {
+            returnToSection != null && currentSection == AppSection.CLINICAL_PROTOCOLS -> {
+                val backTo = returnToSection!!
                 clinicalProtocolsState.openedProtocol = null
-                returnToFavorites = false
-                currentSection = AppSection.FAVORITES
+                returnToSection = null
+                currentSection = backTo
             }
-            returnToFavorites && currentSection == AppSection.VTE_SCALES && medCalcState.backStack.isNotEmpty() -> {
+            returnToSection != null && currentSection == AppSection.VTE_SCALES && medCalcState.backStack.isNotEmpty() -> {
                 medCalcState.closeSubScreen()
             }
-            returnToFavorites && currentSection == AppSection.VTE_SCALES -> {
+            returnToSection != null && currentSection == AppSection.VTE_SCALES -> {
+                val backTo = returnToSection!!
                 medCalcState.closeSubScreen()
-                returnToFavorites = false
-                currentSection = AppSection.FAVORITES
+                returnToSection = null
+                currentSection = backTo
             }
-            returnToFavorites && currentSection in setOf(AppSection.ORDER_1657, AppSection.ORDER_1201, AppSection.ANTIBIOTICS) -> {
+            returnToSection != null && currentSection in setOf(AppSection.ORDER_1657, AppSection.ORDER_1201, AppSection.ANTIBIOTICS) -> {
+                val backTo = returnToSection!!
                 when (currentSection) {
                     AppSection.ORDER_1657 -> search1657Query = ""
                     AppSection.ORDER_1201 -> search1201Query = ""
                     AppSection.ANTIBIOTICS -> searchAbxQuery = ""
                     else -> {}
                 }
-                returnToFavorites = false
-                currentSection = AppSection.FAVORITES
+                returnToSection = null
+                currentSection = backTo
             }
             currentSection == AppSection.ORDER_1201 && expanded1201Key != null -> expanded1201Key = null
             currentSection == AppSection.ORDER_1657 && search1657Query.isNotBlank() -> search1657Query = ""
@@ -423,7 +426,7 @@ fun VnMainScreen() {
             (currentSection == AppSection.CLINICAL_PROTOCOLS && (clinicalProtocolsState.openedProtocol != null || clinicalProtocolsState.searchQuery.isNotBlank() || clinicalProtocolsState.showFavoritesOnly || clinicalProtocolsState.selectedSpecialty != null))
     )
 
-    BackHandler(enabled = showAboutPage || isPanelExpanded || drawerState.isOpen || returnToFavorites || hasSmartBackAction) {
+    BackHandler(enabled = showAboutPage || isPanelExpanded || drawerState.isOpen || returnToSection != null || hasSmartBackAction) {
         handleSmartBack()
     }
 
@@ -1054,7 +1057,7 @@ fun VnMainScreen() {
                                     }
                                     if (summary != null) {
                                         clinicalProtocolsState.openedProtocol = summary
-                                        returnToFavorites = true
+                                        returnToSection = AppSection.FAVORITES
                                         currentSection = AppSection.CLINICAL_PROTOCOLS
                                     }
                                 }
@@ -1062,31 +1065,31 @@ fun VnMainScreen() {
                             onOpenCalculatorById = { calcId ->
                                 medCalcState.closeSubScreen()
                                 medCalcState.activeCalculatorId = calcId
-                                returnToFavorites = true
+                                returnToSection = currentSection
                                 currentSection = AppSection.VTE_SCALES
                             },
                             onOpen1201 = { q ->
                                 search1201Query = q
-                                returnToFavorites = true
+                                returnToSection = AppSection.FAVORITES
                                 currentSection = AppSection.ORDER_1201
                             },
                             onOpenAntibiotic = { q ->
                                 searchAbxQuery = q
                                 abxSubMode = AbxSubMode.NOSOLOGIES
-                                returnToFavorites = true
+                                returnToSection = AppSection.FAVORITES
                                 currentSection = AppSection.ANTIBIOTICS
                             },
                             onOpen1657FromFavorites = { q ->
                                 search1657Query = q
-                                returnToFavorites = true
+                                returnToSection = AppSection.FAVORITES
                                 currentSection = AppSection.ORDER_1657
                             },
-                            onReturnToFavorites = if (returnToFavorites) {
+                            onReturnToFavorites = returnToSection?.let { backSec ->
                                 {
-                                    returnToFavorites = false
-                                    currentSection = AppSection.FAVORITES
+                                    returnToSection = null
+                                    currentSection = backSec
                                 }
-                            } else null
+                            }
                         )
                     }
                     if (animMode == AnimationMode.SMOOTH) {
@@ -1154,7 +1157,7 @@ fun VnMainScreen() {
                         animatePanelTo(target)
                     },
                     onSelectSection = { sec ->
-                        returnToFavorites = false
+                        returnToSection = null
                         currentSection = sec
                         showSwipeHint = false
                         if (panelProgress.value > 0f) animatePanelTo(0f)
@@ -2115,7 +2118,8 @@ private fun SectionContent(
         )
         AppSection.ONCO_389 -> Onco389Screen(
             searchQuery = searchOncoQuery,
-            onSearchQueryChange = onSearchOncoQueryChange
+            onSearchQueryChange = onSearchOncoQueryChange,
+            onOpenCalculator = onOpenCalculatorById
         )
         AppSection.ANTIBIOTICS -> {
             val activeMode = if (abxSubMode == AbxSubMode.DOSES) AbxSubMode.NOSOLOGIES else abxSubMode
@@ -2153,22 +2157,41 @@ private fun SectionContent(
             onReturnToFavorites = onReturnToFavorites
         )
         AppSection.VTE_ANTICOAG -> {
-            val activeMode = if (vteAnticoagMode == VteSubMode.SCALES) VteSubMode.DOSES else vteAnticoagMode
-            val vteModes = listOf(VteSubMode.DOSES, VteSubMode.PERIOP)
+            val vteModes = listOf(VteSubMode.DOSES, VteSubMode.PERIOP, VteSubMode.SCALES)
             Column(modifier = Modifier.fillMaxSize()) {
                 ClinicalSegmentedTrack(
-                    options = listOf("Дозы НМГ / ПОАК", "Отмена и мост"),
-                    selectedIndex = vteModes.indexOf(activeMode).coerceAtLeast(0),
+                    options = listOf("Дозы НМГ / ПОАК", "Отмена и мост", "Калькуляторы"),
+                    selectedIndex = vteModes.indexOf(vteAnticoagMode).coerceAtLeast(0),
                     onSelect = { onVteAnticoagModeChange(vteModes[it]) },
                     cardScale = cardScale,
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp)
                 )
-                VteAnticoagulantsTab(
-                    subMode = activeMode,
-                    vteState = vteUiState,
-                    doseCalcState = doseCalcState,
-                    onOpenHasBled = onOpenHasBled
-                )
+                if (vteAnticoagMode == VteSubMode.SCALES) {
+                    ProfileCalculatorsGrid(
+                        calculatorIds = listOf(
+                            "wells_dvt",
+                            "caprini_vte_score",
+                            "padua_vte_score",
+                            "improve_bleeding_score",
+                            "has_bled_score",
+                            "cha2ds2_vasc",
+                            "ufh_dosing_and_titration",
+                            "anticoagulant_reversal_antidotes",
+                            "four_ts_hit",
+                            "revised_geneva_pe",
+                            "pesi_spesi_pe"
+                        ),
+                        onOpenCalculator = onOpenCalculatorById,
+                        cardScale = cardScale
+                    )
+                } else {
+                    VteAnticoagulantsTab(
+                        subMode = vteAnticoagMode,
+                        vteState = vteUiState,
+                        doseCalcState = doseCalcState,
+                        onOpenHasBled = onOpenHasBled
+                    )
+                }
             }
         }
         AppSection.CLINICAL_PROTOCOLS -> ClinicalProtocolsScreen(

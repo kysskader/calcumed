@@ -723,6 +723,60 @@ fun MedicalCalculatorsHubScreen(
 }
 
 @Composable
+internal fun ProfileCalculatorsGrid(
+    calculatorIds: List<String>,
+    onOpenCalculator: (String) -> Unit,
+    cardScale: Float,
+    searchQuery: String = ""
+) {
+    val context = LocalContext.current
+    val db = VnCalculatorEngine.medicalCalculatorsDb
+    if (db == null) {
+        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Text("База калькуляторов не загружена.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+    val favSnapshot = AppSettings.favoriteKeys.toSet()
+    val q = searchQuery.trim().lowercase()
+    val items = remember(calculatorIds, db.formulas, q) {
+        val ordered = calculatorIds.mapNotNull { id -> db.formulas.firstOrNull { it.id == id } }
+        if (q.isBlank()) ordered
+        else ordered.filter {
+            it.name.lowercase().contains(q) ||
+                it.displayShortName.lowercase().contains(q) ||
+                it.cardSubtitle.lowercase().contains(q)
+        }
+    }
+    if (items.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Text(
+                text = "Калькуляторы не найдены.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        return
+    }
+    val rows = remember(items) { items.chunked(2) }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp)
+    ) {
+        itemsIndexed(rows, key = { idx, row -> "prof_row_${idx}_${row.first().id}" }) { _, rowItems ->
+            CalculatorCardsRow(
+                items = rowItems,
+                favSnapshot = favSnapshot,
+                cardScale = cardScale,
+                onOpen = { onOpenCalculator(it.id) },
+                onToggleFav = { AppSettings.toggleFavorite(context, "med_calc_${it.id}") }
+            )
+        }
+    }
+}
+
+@Composable
 private fun CalculatorCardsRow(
     items: List<MedicalCalculatorDef>,
     favSnapshot: Set<String>,

@@ -247,10 +247,18 @@ internal object MedicalCalculatorsV29Handlers {
                         val thirdSpace = when (s("third_space_level", "none")) {
                             "ileus_1_2" -> 1000.0; "ileus_3_peritonitis" -> 2000.0; else -> 0.0
                         }
-                        val insensible = base * 0.35 + feverAdd + ivlAdd + rrAdd + sweatAdd
+                        val perspiration = 10.0 * w
+                        val insensible = perspiration + feverAdd + ivlAdd + rrAdd + sweatAdd
                         val totalOut = diuresis + path + thirdSpace + insensible
                         val endo = d("endogenous_water_ml", 300.0) ?: 300.0
                         val needIntake = max(0.0, totalOut - endo)
+                        val diuStatus = when {
+                            diuresis < 100.0 -> "Анурия (${fmtInt(diuresis)} мл/сут — ограничить жидкость, риск отёка лёгких!)"
+                            diuresis < 500.0 -> "Олигурия (${fmtInt(diuresis)} мл/сут — оценить ОПП/гиповолемию)"
+                            diuresis > 3000.0 -> "Полиурия (${fmtInt(diuresis)} мл/сут — восполнять потери, контроль Na⁺/K⁺ и глюкозы)"
+                            else -> "Диурез: ${fmtInt(diuresis)} мл/сут (норма)"
+                        }
+                        val diuWarn = diuresis < 500.0 || diuresis > 3000.0
                         val actual = d("actual_intake_ml")
                         val (interpTxt, warnFlag, balSection) = if (actual != null) {
                             val bal = actual + endo - totalOut
@@ -268,19 +276,26 @@ internal object MedicalCalculatorsV29Handlers {
                                 )
                                 else -> Triple(
                                     "Сбалансированный гидробаланс ($sign${fmtInt(bal)} мл/сут)",
-                                    false,
+                                    diuWarn,
                                     "\nФактический баланс: $sign${fmtInt(bal)} мл/сут — продолжить текущую тактику."
                                 )
                             }
                         } else Triple(
-                            "Расчётная потребность во введении (за вычетом эндогенной воды ${fmtInt(endo)} мл)",
-                            false,
+                            when {
+                                diuresis < 100.0 -> "Анурия — строго ограничить инфузию (восполнять только потери + перспирацию)!"
+                                diuresis < 500.0 -> "Олигурия — оценить причину ОПП и не допускать перегрузки"
+                                diuresis > 3000.0 -> "Полиурия — расчётная потребность повышена"
+                                else -> "Расчётная потребность во введении (за вычетом эндогенной воды ${fmtInt(endo)} мл)"
+                            },
+                            diuWarn,
                             ""
                         )
+                        val corrAdd = feverAdd + ivlAdd + rrAdd + sweatAdd
+                        val corrLine = if (corrAdd > 0) " + поправки (T°/ЧД/пот/ИВЛ): +${fmtInt(corrAdd)} мл" else ""
                         MedicalCalcOutput(
                             primaryValue = fmtInt(needIntake),
                             unit = "мл/сут",
-                            details = "Базовая потребность: ${fmtInt(base)} мл\nПотери (дыхание, кожа, лихорадка): ${fmtInt(insensible)} мл\nДиурез: ${fmtInt(diuresis)} мл • Пат. потери и 3-е простр.: ${fmtInt(path + thirdSpace)} мл\nЭндогенная вода (вычитается): −${fmtInt(endo)} мл$elderlyNote$balSection",
+                            details = "$diuStatus\nПерспирация (10 мл/кг): ${fmtInt(perspiration)} мл$corrLine\nПат. потери и 3-е простр.: ${fmtInt(path + thirdSpace)} мл\nВсего выведено: ${fmtInt(totalOut)} мл • Эндогенная вода: −${fmtInt(endo)} мл$elderlyNote$balSection",
                             interpretation = interpTxt,
                             isWarning = warnFlag
                         )
@@ -1328,39 +1343,42 @@ internal object MedicalCalculatorsV29Handlers {
                 })
                 if (anc < 1.5) blockChemo = true
 
-                val plt = d("platelets")
-                if (plt != null) {
-                    val pTxt = when {
-                        plt >= 100 -> "норма (≥ 100)"
-                        plt >= 75 -> "погранично (75–99; допустимо лишь в ряде схем)"
-                        else -> { blockChemo = true; "снижены (< 75 — перенос курса!)" }
+                val checkChemo = b("show_chemo_clearance")
+                if (checkChemo) {
+                    val plt = d("platelets")
+                    if (plt != null) {
+                        val pTxt = when {
+                            plt >= 100 -> "норма (≥ 100)"
+                            plt >= 75 -> "погранично (75–99; допустимо лишь в ряде схем)"
+                            else -> { blockChemo = true; "снижены (< 75 — перенос курса!)" }
+                        }
+                        lines.add("Тромбоциты: ${fmt(plt, 0)}×10⁹/л — $pTxt")
                     }
-                    lines.add("Тромбоциты: ${fmt(plt, 0)}×10⁹/л — $pTxt")
-                }
-                val hb = d("hb_g_l")
-                if (hb != null) {
-                    val hTxt = when {
-                        hb >= 90 -> "норма (≥ 90 г/л)"
-                        hb >= 80 -> "снижен (80–89 — осторожно, контроль)"
-                        else -> { blockChemo = true; "анемия < 80 г/л — вопрос о гемотрансфузии / ЭПО" }
+                    val hb = d("hb_g_l")
+                    if (hb != null) {
+                        val hTxt = when {
+                            hb >= 90 -> "норма (≥ 90 г/л)"
+                            hb >= 80 -> "снижен (80–89 — осторожно, контроль)"
+                            else -> { blockChemo = true; "анемия < 80 г/л — вопрос о гемотрансфузии / ЭПО" }
+                        }
+                        lines.add("Гемоглобин: ${fmt(hb, 0)} г/л — $hTxt")
                     }
-                    lines.add("Гемоглобин: ${fmt(hb, 0)} г/л — $hTxt")
-                }
-                val cr = d("creatinine_umol"); val wt = d("weight_kg"); val age = d("age_years")
-                if (cr != null && wt != null && age != null && cr > 0) {
-                    val isF = s("sex", "male") == "female"
-                    val crcl = ((140.0 - age) * wt * (if (isF) 1.04 else 1.23)) / cr
-                    lines.add("КК (Кокрофт–Голт): ${fmt(crcl, 0)} мл/мин" + if (crcl < 50) " — коррекция нефротоксичных препаратов (цисплатин/карбоплатин)!" else " — норма")
-                }
-                val bil = d("bilirubin_umol"); val alt = d("alt_ul"); val ast = d("ast_ul")
-                if (bil != null || alt != null || ast != null) {
-                    val parts = listOfNotNull(
-                        bil?.let { "билирубин ${fmt(it, 1)}" },
-                        alt?.let { "АЛТ ${fmt(it, 0)}" },
-                        ast?.let { "АСТ ${fmt(it, 0)}" }
-                    ).joinToString(", ")
-                    val hepWarn = (bil != null && bil > 21) || (alt != null && alt > 80) || (ast != null && ast > 80)
-                    lines.add("Печень: $parts" + if (hepWarn) " — проверить коррекцию для таксанов/антрациклинов/иринотекана!" else " — в норме")
+                    val cr = d("creatinine_umol"); val wt = d("weight_kg"); val age = d("age_years")
+                    if (cr != null && wt != null && age != null && cr > 0) {
+                        val isF = s("sex", "male") == "female"
+                        val crcl = ((140.0 - age) * wt * (if (isF) 1.04 else 1.23)) / cr
+                        lines.add("КК (Кокрофт–Голт): ${fmt(crcl, 0)} мл/мин" + if (crcl < 50) " — коррекция нефротоксичных препаратов (цисплатин/карбоплатин)!" else " — норма")
+                    }
+                    val bil = d("bilirubin_umol"); val alt = d("alt_ul"); val ast = d("ast_ul")
+                    if (bil != null || alt != null || ast != null) {
+                        val parts = listOfNotNull(
+                            bil?.let { "билирубин ${fmt(it, 1)}" },
+                            alt?.let { "АЛТ ${fmt(it, 0)}" },
+                            ast?.let { "АСТ ${fmt(it, 0)}" }
+                        ).joinToString(", ")
+                        val hepWarn = (bil != null && bil > 21) || (alt != null && alt > 80) || (ast != null && ast > 80)
+                        lines.add("Печень: $parts" + if (hepWarn) " — проверить коррекцию для таксанов/антрациклинов/иринотекана!" else " — в норме")
+                    }
                 }
                 if (anc < 1.5) {
                     lines.add("Тактика: перенос ХМТ, повторный ОАК через 3–7 дн, консультация онколога/гематолога; рассмотреть Г-КСФ (филграстим 5 мкг/кг/сут п/к).")

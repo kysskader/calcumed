@@ -893,5 +893,19 @@ class CalcumedCoreLogicTest {
         assertTrue("Expected Гипергидратация, got ${fbOver.interpretation}", fbOver.interpretation.contains("Гипергидратация"))
         val fbUnder = MedicalCalculatorsEngine.evaluateMedicalCalculator("fluid_icu_balance", mapOf("weight_kg" to "70", "diuresis_ml" to "2500", "has_actual_intake" to "true", "actual_intake_ml" to "1000"))!!
         assertTrue("Expected Гипогидратация, got ${fbUnder.interpretation}", fbUnder.interpretation.contains("Гипогидратация"))
+
+        // Diuresis: anuria (0 ml) and polyuria (4000 ml)
+        val fbAnuria = MedicalCalculatorsEngine.evaluateMedicalCalculator("fluid_icu_balance", mapOf("weight_kg" to "75", "diuresis_ml" to "0"))!!
+        assertEquals("450", fbAnuria.primaryValue) // 750 perspiration - 300 endogenous
+        assertTrue(fbAnuria.details.contains("Анурия"))
+        val fbPoly = MedicalCalculatorsEngine.evaluateMedicalCalculator("fluid_icu_balance", mapOf("weight_kg" to "75", "diuresis_ml" to "4000"))!!
+        assertEquals("4450", fbPoly.primaryValue) // 4000 + 750 - 300
+        assertTrue(fbPoly.details.contains("Полиурия"))
+
+        // ANC toggle hides extra chemo clearance lines when false
+        val ancOff = MedicalCalculatorsEngine.evaluateMedicalCalculator("anc_absolute_neutrophils", mapOf("wbc" to "4.5", "segs_pct" to "50", "bands_pct" to "4", "show_chemo_clearance" to "false", "platelets" to "50"))!!
+        assertFalse(ancOff.details.contains("Тромбоциты:"))
+        val ancOn = MedicalCalculatorsEngine.evaluateMedicalCalculator("anc_absolute_neutrophils", mapOf("wbc" to "4.5", "segs_pct" to "50", "bands_pct" to "4", "show_chemo_clearance" to "true", "platelets" to "50"))!!
+        assertTrue(ancOn.details.contains("Тромбоциты:"))
     }
 }
