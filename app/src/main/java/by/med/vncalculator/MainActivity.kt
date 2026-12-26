@@ -309,6 +309,7 @@ fun VnMainScreen() {
     var searchAbxQuery by remember { mutableStateOf("") }
     var expanded1201Key by remember { mutableStateOf<String?>(null) }
     var airResetToken by remember { mutableIntStateOf(0) }
+    var showAbxBuilder by remember { mutableStateOf(false) }
     var count1657 by remember { mutableIntStateOf(VnCalculatorEngine.order1657Directory.size) }
     var count1201 by remember { mutableIntStateOf(VnCalculatorEngine.order1201Directory.size) }
     var showAboutPage by remember { mutableStateOf(false) }
@@ -412,6 +413,7 @@ fun VnMainScreen() {
             currentSection == AppSection.VN_MEMO && searchVnMemoQuery.isNotBlank() -> searchVnMemoQuery = ""
             currentSection == AppSection.ORDER_1201 && search1201Query.isNotBlank() -> search1201Query = ""
             currentSection == AppSection.ONCO_389 && searchOncoQuery.isNotBlank() -> searchOncoQuery = ""
+            currentSection == AppSection.ANTIBIOTICS && showAbxBuilder -> showAbxBuilder = false
             currentSection == AppSection.ANTIBIOTICS && searchAbxQuery.isNotBlank() -> searchAbxQuery = ""
             currentSection == AppSection.VTE_SCALES && medCalcState.hasSubScreenOpen() -> medCalcState.closeSubScreen()
             currentSection == AppSection.VTE_SCALES && medCalcState.searchQuery.isNotBlank() -> medCalcState.searchQuery = ""
@@ -437,7 +439,7 @@ fun VnMainScreen() {
             (currentSection == AppSection.VN_MEMO && searchVnMemoQuery.isNotBlank()) ||
             (currentSection == AppSection.ORDER_1201 && search1201Query.isNotBlank()) ||
             (currentSection == AppSection.ONCO_389 && searchOncoQuery.isNotBlank()) ||
-            (currentSection == AppSection.ANTIBIOTICS && searchAbxQuery.isNotBlank()) ||
+            (currentSection == AppSection.ANTIBIOTICS && (showAbxBuilder || searchAbxQuery.isNotBlank())) ||
             (currentSection == AppSection.VTE_SCALES && (medCalcState.hasSubScreenOpen() || medCalcState.searchQuery.isNotBlank())) ||
             (currentSection == AppSection.VTE_ANTICOAG && vteAnticoagMode == VteSubMode.PERIOP && vteUiState.periopSearch.isNotBlank()) ||
             (currentSection == AppSection.CLINICAL_PROTOCOLS && (clinicalProtocolsState.openedProtocol != null || clinicalProtocolsState.searchQuery.isNotBlank() || clinicalProtocolsState.showFavoritesOnly || clinicalProtocolsState.selectedSpecialty != null))
@@ -922,6 +924,24 @@ fun VnMainScreen() {
                             }
                         },
                         actions = {
+                            if (currentSection == AppSection.ANTIBIOTICS) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (showAbxBuilder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                                    modifier = Modifier
+                                        .padding(end = 8.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { showAbxBuilder = !showAbxBuilder }
+                                ) {
+                                    Text(
+                                        text = if (showAbxBuilder) "Закрыть" else "Подбор",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (showAbxBuilder) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
                             if (currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.openedProtocol == null) {
                                 val protoFavCount = remember(AppSettings.favoriteKeys.toList()) {
                                     AppSettings.favoriteKeys.count { it.startsWith("clinical_proto_") }
@@ -1090,6 +1110,12 @@ fun VnMainScreen() {
                                 navigateToSection(AppSection.VTE_SCALES)
                             },
                             airResetToken = airResetToken,
+                            showAbxBuilder = showAbxBuilder,
+                            onShowAbxBuilderChange = { showAbxBuilder = it },
+                            onOpenDoseCalc = {
+                                showAbxBuilder = false
+                                navigateToSection(AppSection.DOSE_CALC)
+                            },
                             onOpen1201 = { q ->
                                 search1201Query = q
                                 returnToSection = currentSection
@@ -1191,6 +1217,7 @@ fun VnMainScreen() {
                                     clinicalProtocolsState.showFavoritesOnly = false
                                 }
                                 AppSection.ANTIBIOTICS -> {
+                                    showAbxBuilder = false
                                     searchAbxQuery = ""
                                     abxSubMode = AbxSubMode.NOSOLOGIES
                                 }
@@ -2137,6 +2164,9 @@ private fun SectionContent(
     onOpenAntibiotic: (String) -> Unit = {},
     onOpen1657FromFavorites: (String) -> Unit = {},
     airResetToken: Int = 0,
+    showAbxBuilder: Boolean = false,
+    onShowAbxBuilderChange: (Boolean) -> Unit = {},
+    onOpenDoseCalc: () -> Unit = {},
     onReturnToFavorites: (() -> Unit)? = null
 ) {
     val cardScale = AppSettings.cardFontSize.cardTextScaleFactor
@@ -2179,6 +2209,14 @@ private fun SectionContent(
             onOpenCalculator = onOpenCalculatorById
         )
         AppSection.ANTIBIOTICS -> {
+            if (showAbxBuilder) {
+                AntibioticBuilderScreen(
+                    doseCalcState = doseCalcState,
+                    cardScale = cardScale,
+                    onClose = { onShowAbxBuilderChange(false) },
+                    onOpenDoseCalc = onOpenDoseCalc
+                )
+            } else {
             val activeMode = if (abxSubMode == AbxSubMode.DOSES) AbxSubMode.NOSOLOGIES else abxSubMode
             val abxModes = listOf(AbxSubMode.NOSOLOGIES, AbxSubMode.PAP, AbxSubMode.RULES)
             val abxPagerState = rememberPagerState(
@@ -2225,6 +2263,7 @@ private fun SectionContent(
                         doseCalcState = doseCalcState
                     )
                 }
+            }
             }
         }
         AppSection.DOSE_CALC -> AntibioticsTab(

@@ -958,5 +958,18 @@ class CalcumedCoreLogicTest {
         val file = java.io.File("src/main/assets/medical_calculators.json")
         val jsonText = if (file.exists()) file.readText() else java.io.File("app/src/main/assets/medical_calculators.json").readText()
         assertFalse("Found AirAssistant reference in medical_calculators.json", jsonText.lowercase().contains("airassistant"))
+
+        // Stage 2: Local anesthetics max dose (LAST), caudal block Armitage, updated Pediatric CPR (Post. No 118)
+        val laMax = MedicalCalculatorsEngine.evaluateMedicalCalculator("local_anesthetics_max_dose", mapOf("weight_kg" to "70", "drug_1" to "ropivacaine", "has_risk_reduction" to "false"))!!
+        assertEquals("210 мг", laMax.primaryValue)
+        val laTox = MedicalCalculatorsEngine.evaluateMedicalCalculator("local_anesthetics_max_dose", mapOf("weight_kg" to "70", "drug_1" to "ropivacaine", "dose_1_mg" to "250"))!!
+        assertTrue(laTox.isWarning)
+        val caudal = MedicalCalculatorsEngine.evaluateMedicalCalculator("caudal_block_armitage", mapOf("weight_kg" to "15", "block_level" to "lumbar", "drug" to "ropivacaine_02"))!!
+        assertEquals("15,0", caudal.primaryValue)
+        val pedCpr = MedicalCalculatorsEngine.evaluateMedicalCalculator("pediatric_cpr_emergency_calc", mapOf("weight_kg" to "20"))!!
+        assertEquals("80 Дж", pedCpr.primaryValue) // 4 J/kg per Post. No 118
+        assertTrue(pedCpr.details.contains("1:10 000"))
+        assertTrue(pedCpr.details.contains("50 мкг/кг"))
+        assertTrue(pedCpr.interpretation.contains("118"))
     }
 }

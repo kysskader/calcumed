@@ -975,7 +975,7 @@
       "В metadata.shared_table_integration добавлена политика конфликтов и свежести на уровне сессии: manual_override_policy='ask_confirmation' (при ручной правке врачом спрашивать, заменить ли значение из сканера), stale_data_policy='warn_badge', auto_fill_empty_only_without_prompt=true.",
       "Описан формат записи сессии (value, unit, source, updated_at) и действия диалога подтверждения (keep_manual, replace_with_scanner, apply_to_all_conflicts)."
     ],
-    "formula_count": 108
+    "formula_count": 110
   },
   "specialties": [
     {
@@ -18647,6 +18647,223 @@
         "transfusion_rbc_hb_gain",
         "blood_volume_and_abl",
         "dic_isth_stage2"
+      ]
+    },
+    {
+      "id": "local_anesthetics_max_dose",
+      "name": "Токсичность местных анестетиков (макс. дозы и LAST)",
+      "short_name": "Макс. дозы МА (LAST)",
+      "card_subtitle": "Расчёт предельной дозы лидокаина, ропивакаина, бупивакаина и индекса аддитивной токсичности",
+      "specialty": "Анестезиология и периоперационная медицина",
+      "category_id": "anesthesiology_perioperative",
+      "icon_key": "shield",
+      "population": "all",
+      "source_protocol": "Клинические протоколы МЗ РБ (№ 57, № 99); рекомендации ESAIC / ASRA по LAST",
+      "description": "Расчёт максимально безопасной дозы местного анестетика (с адреналином и без) с учётом факторов риска (коэффициент 0,75) и проверкой суммарной токсичности при комбинации двух препаратов.",
+      "when_to_use": "Перед регионарной, инфильтрационной, эпидуральной или спинальной анестезией, особенно у пожилых, детей < 6 мес, беременных.",
+      "inputs": [
+        {
+          "key": "weight_kg",
+          "label": "Масса тела",
+          "unit": "кг",
+          "type": "number",
+          "min": 2,
+          "max": 200,
+          "default": 70,
+          "shared_key": "weight_kg"
+        },
+        {
+          "key": "drug_1",
+          "label": "Местный анестетик 1",
+          "unit": "",
+          "type": "enum",
+          "default": "ropivacaine",
+          "values": [
+            "lidocaine_plain",
+            "lidocaine_epi",
+            "ropivacaine",
+            "bupivacaine_plain",
+            "bupivacaine_epi"
+          ],
+          "value_labels": {
+            "lidocaine_plain": "Лидокаин без адреналина (4,5 мг/кг, макс. 300 мг)",
+            "lidocaine_epi": "Лидокаин с адреналином (7,0 мг/кг, макс. 500 мг)",
+            "ropivacaine": "Ропивакаин (3,0 мг/кг, макс. 300 мг)",
+            "bupivacaine_plain": "Бупивакаин без адреналина (2,0 мг/кг, макс. 150 мг)",
+            "bupivacaine_epi": "Бупивакаин с адреналином (2,5 мг/кг, макс. 175 мг)"
+          }
+        },
+        {
+          "key": "dose_1_mg",
+          "label": "Вводимая доза 1 (опц.)",
+          "unit": "мг",
+          "type": "number",
+          "min": 0,
+          "max": 1000,
+          "optional": true,
+          "help": "Если указана — рассчитается % от максимально безопасной дозы."
+        },
+        {
+          "key": "drug_2",
+          "label": "Второй МА (опц.)",
+          "unit": "",
+          "type": "enum",
+          "default": "none",
+          "values": [
+            "none",
+            "lidocaine_plain",
+            "lidocaine_epi",
+            "ropivacaine",
+            "bupivacaine_plain",
+            "bupivacaine_epi"
+          ],
+          "value_labels": {
+            "none": "Нет",
+            "lidocaine_plain": "Лидокаин без адреналина",
+            "lidocaine_epi": "Лидокаин с адреналином",
+            "ropivacaine": "Ропивакаин",
+            "bupivacaine_plain": "Бупивакаин без адреналина",
+            "bupivacaine_epi": "Бупивакаин с адреналином"
+          }
+        },
+        {
+          "key": "dose_2_mg",
+          "label": "Вводимая доза 2 (опц.)",
+          "unit": "мг",
+          "type": "number",
+          "min": 0,
+          "max": 1000,
+          "optional": true,
+          "visible_if": "drug_2 != 'none'"
+        },
+        {
+          "key": "has_risk_reduction",
+          "label": "Факторы снижения дозы (−25%: >70 лет, <6 мес, беременность, ХСН, печёночная/почечная нед.)",
+          "unit": "",
+          "type": "boolean",
+          "default": "false"
+        }
+      ],
+      "clinical_pearls": "• Аддитивный индекс токсичности = (доза₁/макс₁ + доза₂/макс₂) × 100%.\n• < 80% — безопасно; 80–99% — жёлтое предупреждение; ≥ 100% — риск LAST (необходима липидная эмульсия 20% в доступности!).",
+      "limitations": "• Ориентир для здорового взрослого; при введении в васкуляризированные зоны (межрёберный, каудальный блок) системная абсорбция выше.",
+      "formula_text": "Макс. доза = min(вес × k, абс. макс) × (0,75 при факторах риска).\nИндекс токсичности (%) = (D₁/Max₁ + D₂/Max₂) × 100.",
+      "result_unit": "мг",
+      "interpretation": [
+        {
+          "label": "< 80% от максимума",
+          "meaning": "Безопасная зона.",
+          "clinical_action": "Соблюдайте аспирационную пробу и дробное введение.",
+          "severity": "normal"
+        },
+        {
+          "label": "80–99% от максимума",
+          "meaning": "Пограничная зона.",
+          "clinical_action": "Снизьте дозу, усильте мониторинг ЭКГ/ЧСС и речи пациента.",
+          "severity": "warning"
+        },
+        {
+          "label": "≥ 100% от максимума",
+          "meaning": "Высокий риск LAST!",
+          "clinical_action": "Остановите введение / уменьшите дозу; держите 20% липидную эмульсию (Интралипид) рядом.",
+          "severity": "critical"
+        }
+      ],
+      "reference_guide": "При LAST: 20% липидная эмульсия — < 70 кг: 1,5 мл/кг болюс + 0,25 мл/кг/мин; ≥ 70 кг: 100 мл болюс + 200–250 мл за 15–20 мин. Адреналин при СЛР ≤ 1 мкг/кг!",
+      "related_calculators": [
+        "lipid_rescue_last",
+        "caudal_block_armitage"
+      ]
+    },
+    {
+      "id": "caudal_block_armitage",
+      "name": "Каудальный блок у детей (схема Armitage)",
+      "short_name": "Каудальный блок (Armitage)",
+      "card_subtitle": "Объём ропивакаина/бупивакаина по уровню операции с проверкой токсичности LAST",
+      "specialty": "Анестезиология и периоперационная медицина",
+      "category_id": "anesthesiology_perioperative",
+      "icon_key": "child_care",
+      "population": "pediatrics",
+      "source_protocol": "Схема Armitage; рекомендации ESAIC/ESPA и клинические протоколы МЗ РБ",
+      "description": "Расчёт объёма и суммарной дозы местного анестетика для каудальной блокады у детей с автоматической проверкой максимальной безопасной дозы (в т.ч. −25% для младенцев < 6 мес).",
+      "when_to_use": "Плановая детская хирургия/урология (операции на промежности, паховая грыжа, орхипексия, операции на почках).",
+      "inputs": [
+        {
+          "key": "weight_kg",
+          "label": "Масса тела ребёнка",
+          "unit": "кг",
+          "type": "number",
+          "min": 2,
+          "max": 45,
+          "default": 15,
+          "shared_key": "weight_kg"
+        },
+        {
+          "key": "age_months",
+          "label": "Возраст (опц., для < 6 мес)",
+          "unit": "мес",
+          "type": "number",
+          "min": 0,
+          "max": 216,
+          "optional": true,
+          "help": "При возрасте < 6 мес максимальная доза автоматически снижается на 25% (коэффициент 0,75)."
+        },
+        {
+          "key": "block_level",
+          "label": "Уровень блока",
+          "unit": "",
+          "type": "enum",
+          "default": "lumbar",
+          "values": [
+            "sacral",
+            "lumbar",
+            "low_thoracic"
+          ],
+          "value_labels": {
+            "sacral": "Сакральный (0,5 мл/кг — промежность/обрезание)",
+            "lumbar": "Люмбальный (1,0 мл/кг — паховая грыжа/орхипексия)",
+            "low_thoracic": "Нижнегрудной (1,25 мл/кг, макс. 20 мл — высокий крипторхизм/почки)"
+          }
+        },
+        {
+          "key": "drug",
+          "label": "Препарат и концентрация",
+          "unit": "",
+          "type": "enum",
+          "default": "ropivacaine_02",
+          "values": [
+            "ropivacaine_02",
+            "bupivacaine_025",
+            "bupivacaine_0125"
+          ],
+          "value_labels": {
+            "ropivacaine_02": "Ропивакаин 0,2% (2 мг/мл, макс. 3 мг/кг)",
+            "bupivacaine_025": "Бупивакаин 0,25% (2,5 мг/мл, макс. 2 мг/кг)",
+            "bupivacaine_0125": "Бупивакаин 0,125% (1,25 мг/мл, макс. 2 мг/кг)"
+          }
+        }
+      ],
+      "clinical_pearls": "• Максимальный общий объём каудального блока обычно не превышает 20 мл.\n• Для детей < 6 мес отдавайте предпочтение более низким концентрациям (0,125% бупивакаин или 0,15–0,2% ропивакаин).",
+      "limitations": "• Обязательна аспирационная проба перед введением (риск интратекальной или внутрисосудистой инъекции).",
+      "formula_text": "Объём = min(20, вес × k_уровня).\nДоза (мг) = объём × конц (мг/мл).\nПроверка: доза ≤ макс_мг/кг × вес × (0,75 если < 6 мес).",
+      "result_unit": "мл",
+      "interpretation": [
+        {
+          "label": "Доза в безопасных пределах",
+          "meaning": "Ниже порога токсичности LAST.",
+          "clinical_action": "Медленное дробное введение с повторной аспирацией.",
+          "severity": "normal"
+        },
+        {
+          "label": "Превышение порога (≥ 80–100%)",
+          "meaning": "Риск токсичности МА!",
+          "clinical_action": "Снизьте концентрацию (напр. 0,125% вместо 0,25%) или уменьшите объём.",
+          "severity": "critical"
+        }
+      ],
+      "reference_guide": "Схема Armitage: сакральный 0,5 мл/кг • люмбальный 1,0 мл/кг • нижнегрудной 1,25 мл/кг (макс. 20 мл).",
+      "related_calculators": [
+        "local_anesthetics_max_dose",
+        "lipid_rescue_last"
       ]
     }
   ],

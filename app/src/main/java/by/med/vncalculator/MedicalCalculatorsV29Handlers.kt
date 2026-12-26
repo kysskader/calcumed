@@ -1854,6 +1854,87 @@ internal object MedicalCalculatorsV29Handlers {
                 }
             }
 
+            "local_anesthetics_max_dose" -> {
+                val w = req("weight_kg") ?: return null
+                val reduce = b("has_risk_reduction")
+                val mult = if (reduce) 0.75 else 1.0
+                fun maxFor(key: String): Triple<String, Double, Double> = when (key) {
+                    "lidocaine_plain" -> Triple("Лидокаин (без адр.)", min(w * 4.5, 300.0) * mult, 20.0)
+                    "lidocaine_epi" -> Triple("Лидокаин (с адр.)", min(w * 7.0, 500.0) * mult, 20.0)
+                    "bupivacaine_plain" -> Triple("Бупивакаин (без адр.)", min(w * 2.0, 150.0) * mult, 5.0)
+                    "bupivacaine_epi" -> Triple("Бупивакаин (с адр.)", min(w * 2.5, 175.0) * mult, 5.0)
+                    else -> Triple("Ропивакаин", min(w * 3.0, 300.0) * mult, 7.5)
+                }
+                val (name1, max1, conc1) = maxFor(s("drug_1", "ropivacaine"))
+                val d1 = d("dose_1_mg")
+                val d2Key = s("drug_2", "none")
+                val d2 = d("dose_2_mg")
+                val lines = mutableListOf<String>()
+                lines.add("$name1: макс. безопасная доза ${fmt(max1, 0)} мг (≈ ${fmt(max1 / conc1, 1)} мл ${fmt(conc1 / 10.0, 2)}% р-ра)${if (reduce) " [−25%]" else ""}")
+                var toxPct: Double? = null
+                if (d1 != null && max1 > 0) {
+                    var sum = d1 / max1
+                    if (d2Key != "none" && d2 != null && d2 > 0) {
+                        val (name2, max2, _) = maxFor(d2Key)
+                        sum += d2 / max2
+                        lines.add("$name2: введено ${fmt(d2, 0)} мг из макс. ${fmt(max2, 0)} мг")
+                    }
+                    toxPct = sum * 100.0
+                    lines.add("Суммарный индекс токсичности: ${fmt(toxPct, 0)}%")
+                }
+                val (interp, warn, tactic) = when {
+                    toxPct == null -> Triple("Предельная безопасная доза $name1", false, "Соблюдайте аспирационную пробу и дробное введение. Укажите вводимую дозу для оценки % токсичности.")
+                    toxPct >= 100.0 -> Triple("КРИТИЧНО: превышен порог токсичности (${fmt(toxPct, 0)}%)!", true, "Уменьшите дозу! Высокий риск LAST — держите 20% липидную эмульсию (Интралипид) в немедленной доступности.")
+                    toxPct >= 80.0 -> Triple("Пограничная доза (${fmt(toxPct, 0)}% от макс.)", true, "Снизьте дозу или усильте мониторинг ЭКГ/ЧСС и контакта с пациентом.")
+                    else -> Triple("Безопасная зона (${fmt(toxPct, 0)}% от макс.)", false, "Соблюдайте аспирационную пробу и дробное введение.")
+                }
+                lines.add("Тактика: $tactic")
+                MedicalCalcOutput(
+                    primaryValue = if (toxPct != null) "${fmt(toxPct, 0)}%" else "${fmt(max1, 0)} мг",
+                    unit = if (toxPct != null) "Индекс LAST (макс. ${fmt(max1, 0)} мг)" else "макс. доза",
+                    details = lines.joinToString("\n"),
+                    interpretation = interp,
+                    isWarning = warn
+                )
+            }
+
+            "caudal_block_armitage" -> {
+                val w = req("weight_kg") ?: return null
+                val ageM = d("age_months")
+                val under6m = ageM != null && ageM < 6.0
+                val level = s("block_level", "lumbar")
+                val (mlPerKg, levelName) = when (level) {
+                    "sacral" -> 0.5 to "Сакральный (промежность)"
+                    "low_thoracic" -> 1.25 to "Нижнегрудной (почки/выс. крипторхизм)"
+                    else -> 1.0 to "Люмбальный (паховая грыжа/орхипексия)"
+                }
+                val vol = min(20.0, w * mlPerKg)
+                val (drugName, concMgMl, maxPerKg) = when (s("drug", "ropivacaine_02")) {
+                    "bupivacaine_025" -> Triple("Бупивакаин 0,25%", 2.5, 2.0)
+                    "bupivacaine_0125" -> Triple("Бупивакаин 0,125%", 1.25, 2.0)
+                    else -> Triple("Ропивакаин 0,2%", 2.0, 3.0)
+                }
+                val doseMg = vol * concMgMl
+                val maxSafeMg = w * maxPerKg * (if (under6m) 0.75 else 1.0)
+                val toxPct = if (maxSafeMg > 0) (doseMg / maxSafeMg) * 100.0 else 0.0
+                val warn = toxPct >= 80.0
+                val tactic = when {
+                    toxPct >= 100.0 -> "ПРЕВЫШЕН ПОРОГ ТОКСИЧНОСТИ! Перейдите на более низкую концентрацию (напр. бупивакаин 0,125%) или уменьшите объём. Риск LAST!"
+                    toxPct >= 80.0 -> "Близко к предельной дозе — вводите медленно, дробно, с повторной аспирацией и ЭКГ-мониторингом."
+                    else -> "Безопасно в пределах Armitage. Обязательна аспирационная проба перед введением."
+                }
+                MedicalCalcOutput(
+                    primaryValue = fmt(vol, 1),
+                    unit = "мл ($drugName)",
+                    details = "Уровень: $levelName (${fmt(mlPerKg, 2)} мл/кг, макс. 20 мл)\n" +
+                        "Доза: ${fmt(doseMg, 1)} мг (${fmt(doseMg / w, 2)} мг/кг) • Предел: ${fmt(maxSafeMg, 1)} мг${if (under6m) " [−25%, < 6 мес]" else ""}\n" +
+                        "Индекс LAST: ${fmt(toxPct, 0)}%\n" +
+                        "Тактика: $tactic",
+                    interpretation = if (toxPct >= 100.0) "Опасно: превышение макс. дозы!" else if (warn) "Погранично: ${fmt(toxPct, 0)}% от макс." else "В безопасных пределах (${fmt(toxPct, 0)}% от макс.)",
+                    isWarning = warn
+                )
+            }
+
             "apache2_and_saps2" -> {
                 val age = (d("age_years", 50.0) ?: 50.0).toInt()
                 val gcs = (d("gcs", 15.0) ?: 15.0).toInt().coerceIn(3, 15)

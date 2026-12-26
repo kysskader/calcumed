@@ -1149,10 +1149,35 @@ object MedicalCalculatorsEngine {
             }
             "pediatric_cpr_emergency_calc" -> {
                 val w = v.num("weight_kg") ?: return null
-                val defib = min(w * 4.0, 200.0)
-                val epi = min(w * 0.01, 1.0)
-                val amio = min(w * 5.0, 300.0)
-                MedicalCalcOutput(fmt(defib, 0), "Дж (дефибрилляция)", "Адреналин: ${fmt(epi, 2)} мг (1:10 000 = ${fmt(epi * 10, 1)} мл) • Амиодарон: ${fmt(amio, 0)} мг", "Экстренные реанимационные дозы детям", true)
+                fun fmtSyringe(ml: Double): String = when {
+                    ml < 1.0 -> fmt(ml, 2)
+                    ml <= 5.0 -> fmt(ml, 1)
+                    else -> fmt(kotlin.math.round(ml * 2.0) / 2.0, 1)
+                }
+                val defib4 = min(w * 4.0, 200.0)
+                val defib8 = min(w * 8.0, 200.0)
+                val epiMg = min(w * 0.01, 1.0)
+                val epiMl10k = epiMg / 0.1 // разведение 1:10 000 (0,1 мг/мл)
+                val amioMg = min(w * 5.0, 300.0)
+                val amioMl = amioMg / 50.0 // 50 мг/мл
+                val atroMg = min(w * 0.02, 0.5)
+                val atroMl = atroMg / 1.0 // 0,1% (1 мг/мл)
+                val adenStartMg = min(w * 0.05, 6.0)
+                val adenStartMl = adenStartMg / 3.0 // 3 мг/мл
+                val adenStepMg = min(w * 0.05, 6.0)
+                MedicalCalcOutput(
+                    primaryValue = "${fmt(defib4, 0)} Дж",
+                    unit = "ЭИТ (4 Дж/кг; макс. до ${fmt(defib8, 0)} Дж)",
+                    details = "Дефибрилляция (Пост. № 118, гл. 3): 4 Дж/кг (${fmt(defib4, 0)} Дж); при отсутствии эффекта после 5 разрядов допускается до 8 Дж/кг (${fmt(defib8, 0)} Дж, макс. 200 Дж)\n" +
+                        "Эпинефрин (гидротартрат 1,8/1,82 мг/мл или гидрохлорид 1 мг/мл) → развести до 1:10 000 (0,1 мг/мл): ${fmt(epiMg, 2)} мг (${fmtSyringe(epiMl10k)} мл в/в, в/к)\n" +
+                        "Амиодарон (50 мг/мл): ${fmt(amioMg, 0)} мг (${fmtSyringe(amioMl)} мл)\n" +
+                        "Атропин 0,1% (1 мг/мл — только при ваготонической брадикардии / холинергич. токсичности / ФОС): ${fmt(atroMg, 2)} мг (${fmtSyringe(atroMl)} мл, повтор через 5 мин)\n" +
+                        "Аденозин (3 мг/мл, СВТ, Пост. № 118 гл. 4): старт 50 мкг/кг = ${fmt(adenStartMg, 2)} мг (${fmtSyringe(adenStartMl)} мл), +${fmt(adenStepMg, 2)} мг каждые 2 мин\n" +
+                        "Кальция хлорид 10% (строго ЦВК!): ${fmt(min(w * 20.0, 1000.0), 0)} мг • MgSO₄ 25%: ${fmt(min(w * 25.0, 2000.0), 0)} мг\n" +
+                        "Болюс кристаллоида: ${fmt(w * 10.0, 0)}–${fmt(w * 20.0, 0)} мл",
+                    interpretation = "Экстренные дозы детям (Пост. МЗ РБ № 118, вес ${fmt(w, 1)} кг)",
+                    isWarning = true
+                )
             }
             "ufh_bolus_and_infusion_start" -> {
                 val w = v.num("weight_kg") ?: return null
