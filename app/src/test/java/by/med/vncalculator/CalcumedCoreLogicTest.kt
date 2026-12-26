@@ -974,11 +974,11 @@ class CalcumedCoreLogicTest {
     }
 
     @Test
-    fun antibioticBuilder_matchesResistanceReserveRenalAndAllergy() {
+    fun antibioticBuilder_simplifiedCoversProfileAllergyResistanceAndRenal() {
         val sampleDb = AntibioticsKnowledgeBase(
             version = "test",
             reserveRule = "Согласование по п. 2 Приказа МЗ РБ № 522.",
-            reserveAntibiotics = listOf("Меропенем", "Цефтазидим/авибактам", "Колистиметат натрия (колистин)"),
+            reserveAntibiotics = listOf("Меропенем", "Цефтазидим/авибактам", "Линезолид"),
             organizationalRules = emptyList(),
             stepDownCriteria = emptyList(),
             respDurationRules = "",
@@ -989,27 +989,7 @@ class CalcumedCoreLogicTest {
             eucastI = "",
             eucastR = "",
             microbiologyRules = MicrobiologyRulesData("", "", "", "", "", ""),
-            nosologies = listOf(
-                AntibioticNosologyEntry(
-                    id = "test-iai",
-                    category = "Абдоминальная хирургия",
-                    name = "Перитонит",
-                    icd10Codes = listOf("K65.0"),
-                    population = "adults",
-                    setting = "Стационар",
-                    sourceProtocol = "Постановление № 182",
-                    probablePathogens = listOf("E. coli"),
-                    variants = listOf(
-                        NosologyVariant(
-                            severityOrProfile = "Тяжёлый",
-                            empiricalFirstLine = "Цефтриаксон 2 г + Меропенем 1 г",
-                            betaLactamAllergyOrAlternative = "Азтреонам + Метронидазол",
-                            stepDownOral = "Ципрофлоксацин",
-                            diaryTemplate = ""
-                        )
-                    )
-                )
-            ),
+            nosologies = emptyList(),
             antifungals = emptyList(),
             pap = PapReferenceData("", "", "", "", "", emptyList(), emptyList(), emptyList(), emptyList(), null),
             drugs = listOf(
@@ -1055,50 +1035,83 @@ class CalcumedCoreLogicTest {
             )
         )
 
-        // Allergy mode 2 + KPC + GFR 20.0
-        val resLowGfr = buildAntibioticRegimen(
+        // Pediatric hospital IAI prioritizes cefotaxime (Order 251)
+        val pedIai = buildSimplifiedAbxRegimen(
             db = sampleDb,
-            selectedNosologyIds = listOf("test-iai"),
-            selectedGenotypes = listOf("KPC"),
-            allergyMode = 2,
-            isIcuOrSepsis = true,
+            selectedAreas = listOf("iai"),
+            isPediatric = true,
+            isHospital = true,
+            riskIcu = false,
+            riskPriorAbx = false,
+            riskMrsa = false,
+            riskEsbl = false,
+            riskPseudo = false,
             needSourceControl = true,
-            gfr = 20.0
-        )
-        assertEquals(1, resLowGfr.nosologies.size)
-        assertEquals(1, resLowGfr.resistance.size)
-        assertTrue(resLowGfr.resistance[0].possibleAbx.contains("Цефтазидим/авибактам"))
-        assertTrue(resLowGfr.resistance[0].resistantTo.contains("Карбапенемы"))
-        assertTrue(resLowGfr.reserveDrugs.contains("Цефтазидим/авибактам"))
-        assertTrue(resLowGfr.incompatibilities.any { it.contains("Правило 1") })
-        assertTrue(resLowGfr.incompatibilities.any { it.contains("KPC") && it.contains("Карбапенемы") })
-        // In allergyMode == 2, primaryLine (Цефтриаксон + Меропенем) is excluded from combinedTextLower,
-        // so renalHints for Меропенем won't trigger and Ca warning triggers only when Цефтриаксон is active.
-        val resNoAllergy = buildAntibioticRegimen(
-            db = sampleDb,
-            selectedNosologyIds = listOf("test-iai"),
-            selectedGenotypes = listOf("KPC"),
-            allergyMode = 0,
-            isIcuOrSepsis = false,
-            needSourceControl = false,
-            gfr = 20.0
-        )
-        assertTrue(resNoAllergy.incompatibilities.any { it.contains("Цефтриаксон") })
-        assertTrue(resNoAllergy.reserveDrugs.contains("Меропенем"))
-        assertEquals(1, resNoAllergy.renalHints.size)
-        assertEquals("Меропенем", resNoAllergy.renalHints[0].first)
-        assertTrue(resNoAllergy.renalHints[0].second.contains("0.5 г"))
-
-        // High GFR produces empty renalHints
-        val resHighGfr = buildAntibioticRegimen(
-            db = sampleDb,
-            selectedNosologyIds = listOf("test-iai"),
             selectedGenotypes = emptyList(),
             allergyMode = 0,
-            isIcuOrSepsis = false,
+            gfr = 20.0
+        )
+        assertTrue(pedIai.recommendations.any { it.contains("цефотаксим", ignoreCase = true) })
+        assertTrue(pedIai.recommendations.any { it.contains("251") })
+        assertTrue(pedIai.renalHints.isEmpty()) // pediatric skips adult CKD-EPI hints
+
+        // Ambulatory sepsis triggers hospitalization warning
+        val ambSepsis = buildSimplifiedAbxRegimen(
+            db = sampleDb,
+            selectedAreas = listOf("sepsis"),
+            isPediatric = false,
+            isHospital = false,
+            riskIcu = false,
+            riskPriorAbx = false,
+            riskMrsa = false,
+            riskEsbl = false,
+            riskPseudo = false,
             needSourceControl = false,
+            selectedGenotypes = emptyList(),
+            allergyMode = 0,
             gfr = 85.0
         )
-        assertTrue(resHighGfr.renalHints.isEmpty())
+        assertTrue(ambSepsis.hospitalizationWarning)
+
+        // Adult ESBL + KPC + GFR 20 triggers reserve drugs, renal hint, App 7 resistance
+        val adultEsbl = buildSimplifiedAbxRegimen(
+            db = sampleDb,
+            selectedAreas = listOf("iai"),
+            isPediatric = false,
+            isHospital = true,
+            riskIcu = true,
+            riskPriorAbx = false,
+            riskMrsa = false,
+            riskEsbl = true,
+            riskPseudo = false,
+            needSourceControl = true,
+            selectedGenotypes = listOf("KPC"),
+            allergyMode = 0,
+            gfr = 20.0
+        )
+        assertTrue(adultEsbl.reserveDrugs.contains("Меропенем"))
+        assertTrue(adultEsbl.reserveDrugs.contains("Цефтазидим/авибактам"))
+        assertEquals(1, adultEsbl.renalHints.size)
+        assertTrue(adultEsbl.renalHints[0].second.contains("0.5 г"))
+        assertTrue(adultEsbl.incompatibilities.any { it.contains("KPC") && it.contains("Карбапенемы") })
+
+        // Severe allergy excludes standard beta-lactams and adds cross-allergy rules
+        val allergy = buildSimplifiedAbxRegimen(
+            db = sampleDb,
+            selectedAreas = listOf("cap"),
+            isPediatric = false,
+            isHospital = true,
+            riskIcu = false,
+            riskPriorAbx = false,
+            riskMrsa = false,
+            riskEsbl = false,
+            riskPseudo = false,
+            needSourceControl = false,
+            selectedGenotypes = emptyList(),
+            allergyMode = 2,
+            gfr = 85.0
+        )
+        assertTrue(allergy.incompatibilities.any { it.contains("Правило 1") })
+        assertTrue(allergy.renalHints.isEmpty())
     }
 }
