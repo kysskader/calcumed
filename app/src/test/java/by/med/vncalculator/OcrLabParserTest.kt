@@ -262,4 +262,37 @@ class OcrLabParserTest {
         assertEquals("106", byId["cl"]?.value)
         assertEquals("16.2", byId["hco3"]?.value)
     }
+
+    @Test
+    fun parseHybridOcrText_mergesMlKitAbgAndTesseractRussian() {
+        val mlKit = """
+            pH 7.360
+            pO2 71 mmHg
+            pCO2 30.0 mmHg
+            K+ 3.1 mmol/L
+            Glu 12.5 mmol/L
+            Lac 6.15 mmol/L
+        """.trimIndent()
+        val tesseractRus = """
+            Креатинин(Креатинин) 262,4 мкмоль/л
+            СРБ(СРБ) 41,0 мг/л
+        """.trimIndent()
+
+        val merged = parseHybridOcrText(mlKit, tesseractRus)
+        assertTrue(merged.isLabSlip)
+        val byId = merged.fields.associateBy { it.id }
+        assertEquals("7.36", byId["ph"]?.value)
+        assertEquals("3.1", byId["k"]?.value)
+        assertEquals("12.5", byId["glucose"]?.value)
+        assertEquals("6.15", byId["lactate"]?.value)
+        assertEquals("262.4", byId["creatinine"]?.value)
+        assertEquals("41", byId["crp"]?.value)
+
+        val prose = parseHybridOcrText(
+            latinText = "Pycckas litepatypa",
+            cyrillicText = "Учебное пособие для 5 класса учреждений образования"
+        )
+        assertFalse(prose.isLabSlip)
+        assertTrue(prose.rawText.contains("Учебное пособие"))
+    }
 }

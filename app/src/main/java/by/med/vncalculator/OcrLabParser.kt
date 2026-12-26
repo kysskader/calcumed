@@ -402,6 +402,46 @@ fun parseOcrLabText(
     )
 }
 
+/**
+ * Merges two offline OCR passes:
+ * - [latinText]: Google ML Kit (high-accuracy digits, decimal dots, ABG/Sysmex thermal receipts)
+ * - [cyrillicText]: Tesseract `rus` (Cyrillic biochemistry, coagulogram, Russian prose)
+ */
+fun parseHybridOcrText(
+    latinText: String,
+    cyrillicText: String,
+    sharedIndicators: Map<String, SharedIndicatorDef> = emptyMap()
+): OcrParseResult {
+    val latinRes = parseOcrLabText(latinText, sharedIndicators)
+    val cyrRes = parseOcrLabText(cyrillicText, sharedIndicators)
+
+    val merged = linkedMapOf<String, OcrLabField>()
+    // ML Kit Latin/digit pass takes priority for ABG/Sysmex/numeric accuracy
+    for (f in latinRes.fields) merged[f.id] = f
+    for (f in cyrRes.fields) {
+        if (f.id !in merged) merged[f.id] = f
+    }
+
+    val fields = merged.values.toList()
+    val isLab = fields.size >= 2
+
+    val cyrCount = cyrillicText.count { it in 'А'..'я' || it == 'Ё' || it == 'ё' }
+    val latCount = latinText.count { it in 'A'..'Z' || it in 'a'..'z' }
+    val rawText = if (isLab) {
+        if (cyrCount > latCount * 2) cyrRes.rawText.ifBlank { latinRes.rawText }
+        else latinRes.rawText.ifBlank { cyrRes.rawText }
+    } else {
+        if (cyrCount >= 10) cleanOcrPlainText(cyrillicText).ifBlank { cleanOcrPlainText(latinText) }
+        else cleanOcrPlainText(latinText).ifBlank { cleanOcrPlainText(cyrillicText) }
+    }
+
+    return OcrParseResult(
+        isLabSlip = isLab,
+        fields = fields,
+        rawText = rawText
+    )
+}
+
 fun cleanOcrPlainText(raw: String): String {
     if (raw.isBlank()) return ""
     // Rejoin hyphenated word breaks across newlines

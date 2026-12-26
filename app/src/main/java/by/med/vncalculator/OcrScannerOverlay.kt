@@ -47,13 +47,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.googlecode.tesseract.android.TessBaseAPI
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+
+data class HybridOcrOutput(
+    val latinText: String,
+    val cyrillicText: String
+)
 
 internal fun normalizeGrayscaleIllumination(gray: IntArray, w: Int, h: Int): IntArray {
     if (w <= 0 || h <= 0 || gray.size != w * h) return gray
@@ -94,22 +106,22 @@ internal fun normalizeGrayscaleIllumination(gray: IntArray, w: Int, h: Int): Int
 }
 
 object OfflineOcrEngine {
-    private val LANGUAGES = listOf("rus", "eng")
-    private const val TESSDATA_VERSION = "tessdata_best_v1"
+    private const val TESSDATA_VERSION = "tessdata_best_rus_v2"
 
     private fun ensureTessdata(context: Context): File {
         val dir = File(context.filesDir, "tessdata")
         if (!dir.exists()) dir.mkdirs()
         val marker = File(dir, ".version")
         val needsRefresh = !marker.exists() || marker.readText().trim() != TESSDATA_VERSION
-        for (lang in LANGUAGES) {
-            val out = File(dir, "$lang.traineddata")
-            if (needsRefresh || !out.exists() || out.length() < 1_000_000L) {
-                context.assets.open("tessdata/$lang.traineddata").use { input ->
-                    out.outputStream().use { output -> input.copyTo(output) }
-                }
+        val out = File(dir, "rus.traineddata")
+        if (needsRefresh || !out.exists() || out.length() < 1_000_000L) {
+            context.assets.open("tessdata/rus.traineddata").use { input ->
+                out.outputStream().use { output -> input.copyTo(output) }
             }
         }
+        // Remove obsolete eng.traineddata from previous builds
+        val oldEng = File(dir, "eng.traineddata")
+        if (oldEng.exists()) runCatching { oldEng.delete() }
         if (needsRefresh) {
             runCatching { marker.writeText(TESSDATA_VERSION) }
         }
@@ -149,25 +161,84 @@ object OfflineOcrEngine {
         return Bitmap.createBitmap(argb, targetW, targetH, Bitmap.Config.ARGB_8888)
     }
 
-    suspend fun recognizeBitmap(
+    /**
+     * Runs bundled offline Google ML Kit Text Recognition (v2) directly on the original bitmap,
+     * then groups detected lines by vertical centerY into horizontal rows so multi-column
+     * lab/ABG tables stay intact (`pH   7.360`, `Na+   135   mmol/L`).
+     */
+    private suspend fun recognizeLatinWithMlKit(bitmap: Bitmap): String =
+        suspendCancellableCoroutine { cont ->
+            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            val image = InputImage.fromBitmap(bitmap, 0)
+            recognizer.process(image)
+                .addOnSuccessListener { visionText ->
+                    val lineItems = visionText.textBlocks.flatMap { block ->
+                        block.lines.mapNotNull { line ->
+                            val box = line.boundingBox ?: return@mapNotNull null
+                            Triple(box.centerY(), box.left, box.height() to line.text.trim())
+                        }
+                    }.filter { it.third.second.isNotEmpty() }
+                        .sortedBy { it.first }
+
+                    val rows = mutableListOf<MutableList<Pair<Int, String>>>()
+                    val rowCenters = mutableListOf<Float>()
+                    for ((cy, left, heightAndText) in lineItems) {
+                        val (lh, text) = heightAndText
+                        val tol = max(12f, lh * 0.6f)
+                        val matchIdx = rowCenters.indexOfFirst { abs(it - cy) <= tol }
+                        if (matchIdx >= 0) {
+                            rows[matchIdx].add(left to text)
+                            rowCenters[matchIdx] = (rowCenters[matchIdx] + cy) / 2f
+                        } else {
+                            rows.add(mutableListOf(left to text))
+                            rowCenters.add(cy.toFloat())
+                        }
+                    }
+                    val joined = rows.joinToString("\n") { row ->
+                        row.sortedBy { it.first }.joinToString("   ") { it.second }
+                    }
+                    recognizer.close()
+                    if (cont.isActive) cont.resume(joined)
+                }
+                .addOnFailureListener {
+                    recognizer.close()
+                    if (cont.isActive) cont.resume("")
+                }
+        }
+
+    private suspend fun recognizeCyrillicWithTesseract(context: Context, bitmap: Bitmap): String =
+        withContext(Dispatchers.IO) {
+            ensureTessdata(context)
+            val prepared = preprocessForOcr(bitmap)
+            val api = TessBaseAPI()
+            try {
+                val ok = api.init(context.filesDir.absolutePath, "rus")
+                if (!ok) return@withContext ""
+                api.setVariable("user_defined_dpi", "300")
+                api.setVariable("preserve_interword_spaces", "1")
+                api.pageSegMode = TessBaseAPI.PageSegMode.PSM_AUTO
+                api.setImage(prepared)
+                api.utF8Text ?: ""
+            } finally {
+                api.recycle()
+                if (prepared !== bitmap) prepared.recycle()
+            }
+        }
+
+    suspend fun recognizeHybrid(
         context: Context,
         bitmap: Bitmap
-    ): String = withContext(Dispatchers.IO) {
-        ensureTessdata(context)
-        val prepared = preprocessForOcr(bitmap)
-        val api = TessBaseAPI()
-        try {
-            val ok = api.init(context.filesDir.absolutePath, "rus+eng")
-            if (!ok) return@withContext ""
-            api.setVariable("user_defined_dpi", "300")
-            api.setVariable("preserve_interword_spaces", "1")
-            api.pageSegMode = TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK
-            api.setImage(prepared)
-            api.utF8Text ?: ""
-        } finally {
-            api.recycle()
-            if (prepared !== bitmap) prepared.recycle()
+    ): HybridOcrOutput = coroutineScope {
+        val mlKitDeferred = async(Dispatchers.IO) {
+            runCatching { recognizeLatinWithMlKit(bitmap) }.getOrElse { "" }
         }
+        val tesseractDeferred = async(Dispatchers.IO) {
+            runCatching { recognizeCyrillicWithTesseract(context, bitmap) }.getOrElse { "" }
+        }
+        HybridOcrOutput(
+            latinText = mlKitDeferred.await(),
+            cyrillicText = tesseractDeferred.await()
+        )
     }
 }
 

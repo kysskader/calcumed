@@ -1417,12 +1417,13 @@ fun VnMainScreen() {
                         ocrCropBitmap = null
                         ocrProcessing = true
                         scope.launch {
-                            val text = runCatching { OfflineOcrEngine.recognizeBitmap(context, cropped) }
-                                .getOrElse { "" }
+                            val hybrid = runCatching { OfflineOcrEngine.recognizeHybrid(context, cropped) }
+                                .getOrElse { HybridOcrOutput("", "") }
                             cropped.recycle()
                             ocrProcessing = false
-                            ocrParseResult = parseOcrLabText(
-                                text,
+                            ocrParseResult = parseHybridOcrText(
+                                hybrid.latinText,
+                                hybrid.cyrillicText,
                                 VnCalculatorEngine.medicalCalculatorsDb?.sharedIndicators ?: emptyMap()
                             )
                         }
@@ -1441,7 +1442,7 @@ fun VnMainScreen() {
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
-                            Text("Обработка снимка (tessdata_best)", style = MaterialTheme.typography.bodyMedium)
+                            Text("Обработка снимка (ML Kit + Tesseract)", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 )

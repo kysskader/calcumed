@@ -11,3 +11,4 @@
 -keep class com.googlecode.leptonica.android.** { *; }
 -dontwarn com.googlecode.tesseract.android.**
 -dontwarn com.googlecode.leptonica.android.**
+-dontwarn com.google.mlkit.**

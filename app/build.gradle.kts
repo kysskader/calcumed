@@ -104,4 +104,5 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("io.appmetrica.analytics:analytics:7.8.0")
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }
