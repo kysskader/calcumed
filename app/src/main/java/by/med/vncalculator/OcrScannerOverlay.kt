@@ -18,11 +18,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.RotateRight
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.RotateRight
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,9 +34,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,7 +46,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.googlecode.tesseract.android.TessBaseAPI
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.abs
@@ -70,42 +72,38 @@ object OfflineOcrEngine {
     private fun preprocessForOcr(src: Bitmap): Bitmap {
         val maxSide = max(src.width, src.height)
         val scale = when {
-            maxSide > 1600 -> 1600f / maxSide
-            maxSide < 600 -> 1.5f
+            maxSide > 2800 -> 2800f / maxSide
+            maxSide < 900 -> min(1.5f, 2200f / maxSide.coerceAtLeast(1))
             else -> 1f
         }
         val targetW = max(1, (src.width * scale).toInt())
         val targetH = max(1, (src.height * scale).toInt())
         val scaled = if (scale != 1f) Bitmap.createScaledBitmap(src, targetW, targetH, true) else src
 
+        // Neutral grayscale without aggressive contrast clipping so Tesseract LSTM keeps decimal dots & thin fonts
         val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        val contrast = 1.45f
-        val translate = (-.5f * contrast + .5f) * 255f
-        val sat = ColorMatrix().apply { setSaturation(0f) }
-        val con = ColorMatrix(
-            floatArrayOf(
-                contrast, 0f, 0f, 0f, translate,
-                0f, contrast, 0f, 0f, translate,
-                0f, 0f, contrast, 0f, translate,
-                0f, 0f, 0f, 1f, 0f
-            )
-        )
-        sat.postConcat(con)
-        val paint = Paint().apply { colorFilter = ColorMatrixColorFilter(sat) }
+        val gray = ColorMatrix().apply { setSaturation(0f) }
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(gray)
+        }
         canvas.drawBitmap(scaled, 0f, 0f, paint)
         if (scaled !== src) scaled.recycle()
         return out
     }
 
-    suspend fun recognizeBitmap(context: Context, bitmap: Bitmap): String = withContext(Dispatchers.IO) {
+    suspend fun recognizeBitmap(
+        context: Context,
+        bitmap: Bitmap,
+        langMode: String = "rus+eng"
+    ): String = withContext(Dispatchers.IO) {
         ensureTessdata(context)
         val prepared = preprocessForOcr(bitmap)
         val api = TessBaseAPI()
         try {
-            val ok = api.init(context.filesDir.absolutePath, "rus+eng")
+            val ok = api.init(context.filesDir.absolutePath, langMode)
             if (!ok) return@withContext ""
-            api.pageSegMode = TessBaseAPI.PageSegMode.PSM_AUTO
+            api.pageSegMode = TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK
             api.setImage(prepared)
             api.utF8Text ?: ""
         } finally {
@@ -126,25 +124,40 @@ fun OcrCropDialog(
     onRotate: () -> Unit,
     onPickGallery: () -> Unit,
     onCancel: () -> Unit,
-    onRecognize: (Bitmap) -> Unit
+    onRecognize: (Bitmap, String) -> Unit
 ) {
-    // Normalized crop rect [0..1]
-    var left by remember(bitmap) { mutableFloatStateOf(0.05f) }
-    var top by remember(bitmap) { mutableFloatStateOf(0.05f) }
-    var right by remember(bitmap) { mutableFloatStateOf(0.95f) }
-    var bottom by remember(bitmap) { mutableFloatStateOf(0.95f) }
+    // Normalized crop rect [0..1] in ACTUAL IMAGE coordinates (independent of letterbox padding)
+    var left by remember(bitmap) { mutableFloatStateOf(0.03f) }
+    var top by remember(bitmap) { mutableFloatStateOf(0.03f) }
+    var right by remember(bitmap) { mutableFloatStateOf(0.97f) }
+    var bottom by remember(bitmap) { mutableFloatStateOf(0.97f) }
+    var langIndex by remember { mutableIntStateOf(0) } // 0 = rus+eng (analyses), 1 = rus (plain text)
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
     var activeHandle by remember { mutableIntStateOf(0) } // 1=LT, 2=RT, 3=LB, 4=RB, 5=move
 
+    fun fittedImageRect(container: IntSize): FloatArray {
+        val bmpW = bitmap.width.toFloat().coerceAtLeast(1f)
+        val bmpH = bitmap.height.toFloat().coerceAtLeast(1f)
+        val boxW = container.width.toFloat().coerceAtLeast(1f)
+        val boxH = container.height.toFloat().coerceAtLeast(1f)
+        val fitScale = min(boxW / bmpW, boxH / bmpH)
+        val imgW = bmpW * fitScale
+        val imgH = bmpH * fitScale
+        val imgLeft = (boxW - imgW) / 2f
+        val imgTop = (boxH - imgH) / 2f
+        return floatArrayOf(imgLeft, imgTop, imgW, imgH)
+    }
+
     Dialog(
         onDismissRequest = onCancel,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color(0xFF0E1116))
-                .padding(12.dp)
+                .systemBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -155,11 +168,14 @@ fun OcrCropDialog(
                     "Обрежьте рамкой (уберите ФИО)",
                     color = Color.White,
                     fontSize = 14.5.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
                 Row {
                     IconButton(onClick = onRotate) {
-                        Icon(Icons.Default.RotateRight, contentDescription = "Повернуть на 90°", tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = "Повернуть на 90°", tint = Color.White)
                     }
                     IconButton(onClick = onPickGallery) {
                         Icon(Icons.Default.PhotoLibrary, contentDescription = "Из галереи", tint = Color.White)
@@ -172,12 +188,13 @@ fun OcrCropDialog(
                     .weight(1f)
                     .fillMaxWidth()
                     .onSizeChanged { boxSize = it }
-                    .pointerInput(boxSize) {
+                    .pointerInput(boxSize, bitmap) {
                         detectDragGestures(
                             onDragStart = { pos ->
                                 if (boxSize.width == 0 || boxSize.height == 0) return@detectDragGestures
-                                val nx = pos.x / boxSize.width
-                                val ny = pos.y / boxSize.height
+                                val (imgLeft, imgTop, imgW, imgH) = fittedImageRect(boxSize)
+                                val nx = (pos.x - imgLeft) / imgW
+                                val ny = (pos.y - imgTop) / imgH
                                 val tol = 0.09f
                                 activeHandle = when {
                                     abs(nx - left) < tol && abs(ny - top) < tol -> 1
@@ -192,8 +209,9 @@ fun OcrCropDialog(
                             onDrag = { change, drag ->
                                 if (boxSize.width == 0 || boxSize.height == 0) return@detectDragGestures
                                 change.consume()
-                                val dx = drag.x / boxSize.width
-                                val dy = drag.y / boxSize.height
+                                val (_, _, imgW, imgH) = fittedImageRect(boxSize)
+                                val dx = drag.x / imgW
+                                val dy = drag.y / imgH
                                 val minSpan = 0.12f
                                 when (activeHandle) {
                                     1 -> {
@@ -228,27 +246,36 @@ fun OcrCropDialog(
                 Image(
                     bitmap = bitmap.asImageBitmap(),
                     contentDescription = "Снимок для обрезки",
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize()
                 )
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val l = left * size.width
-                    val t = top * size.height
-                    val r = right * size.width
-                    val b = bottom * size.height
+                    val (imgLeft, imgTop, imgW, imgH) = fittedImageRect(IntSize(size.width.toInt(), size.height.toInt()))
+                    val l = imgLeft + left * imgW
+                    val t = imgTop + top * imgH
+                    val r = imgLeft + right * imgW
+                    val b = imgTop + bottom * imgH
                     val shade = Color(0x88000000)
-                    drawRect(shade, Offset.Zero, Size(size.width, t))
-                    drawRect(shade, Offset(0f, b), Size(size.width, size.height - b))
-                    drawRect(shade, Offset(0f, t), Size(l, b - t))
-                    drawRect(shade, Offset(r, t), Size(size.width - r, b - t))
-                    drawRect(Color(0xFF4FC3F7), Offset(l, t), Size(r - l, b - t), style = Stroke(width = 3f))
-                    val hr = 12f
+                    drawRect(shade, Offset(imgLeft, imgTop), Size(imgW, (t - imgTop).coerceAtLeast(0f)))
+                    drawRect(shade, Offset(imgLeft, b), Size(imgW, (imgTop + imgH - b).coerceAtLeast(0f)))
+                    drawRect(shade, Offset(imgLeft, t), Size((l - imgLeft).coerceAtLeast(0f), (b - t).coerceAtLeast(0f)))
+                    drawRect(shade, Offset(r, t), Size((imgLeft + imgW - r).coerceAtLeast(0f), (b - t).coerceAtLeast(0f)))
+                    drawRect(Color(0xFF4FC3F7), Offset(l, t), Size((r - l).coerceAtLeast(1f), (b - t).coerceAtLeast(1f)), style = Stroke(width = 3f))
+                    val hr = 14f
                     listOf(Offset(l, t), Offset(r, t), Offset(l, b), Offset(r, b)).forEach { pt ->
                         drawCircle(Color(0xFF4FC3F7), radius = hr, center = pt)
                     }
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
+            ClinicalSegmentedTrack(
+                options = listOf("Анализы (rus+eng)", "Текст (rus)"),
+                selectedIndex = langIndex,
+                onSelect = { langIndex = it },
+                cardScale = 0.95f
+            )
+            Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
                     onClick = onCancel,
@@ -264,7 +291,8 @@ fun OcrCropDialog(
                         val w = ((right - left) * bitmap.width).toInt().coerceIn(1, bitmap.width - x)
                         val h = ((bottom - top) * bitmap.height).toInt().coerceIn(1, bitmap.height - y)
                         val cropped = Bitmap.createBitmap(bitmap, x, y, w, h)
-                        onRecognize(cropped)
+                        val lang = if (langIndex == 0) "rus+eng" else "rus"
+                        onRecognize(cropped, lang)
                     },
                     modifier = Modifier.weight(1.4f)
                 ) {
@@ -286,7 +314,6 @@ fun OcrResultDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val primary = MaterialTheme.colorScheme.primary
 
     val editableFields = remember(parseResult) {
@@ -311,13 +338,14 @@ fun OcrResultDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.9f)
-                .padding(horizontal = 10.dp),
+                .fillMaxHeight(0.92f)
+                .systemBarsPadding()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
@@ -331,17 +359,20 @@ fun OcrResultDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        "Результат распознавания",
+                        "Результат",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.5.sp * cardScale,
-                        color = primary
+                        fontSize = 16.sp * cardScale,
+                        color = primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     Row {
-                        TextButton(onClick = onPickGallery, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                            Text("Галерея", fontSize = 12.sp * cardScale)
+                        IconButton(onClick = onPickGallery) {
+                            Icon(Icons.Default.PhotoLibrary, contentDescription = "Выбрать из галереи")
                         }
-                        TextButton(onClick = onRescanCamera, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                            Text("Камера", fontSize = 12.sp * cardScale)
+                        IconButton(onClick = onRescanCamera) {
+                            Icon(Icons.Default.CameraAlt, contentDescription = "Сделать новый снимок")
                         }
                         IconButton(onClick = onDismiss) {
                             Icon(Icons.Default.Close, contentDescription = "Закрыть")
@@ -438,7 +469,7 @@ fun OcrResultDialog(
                                 onClick = { sendToPcOrCopy("Анализы OCR", formatOcrLabSummary(editableFields)) },
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("На ПК", fontSize = 12.sp * cardScale)
                             }
@@ -464,7 +495,7 @@ fun OcrResultDialog(
                             onClick = { sendToPcOrCopy("Текст OCR", editableRawText) },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("На ПК", fontSize = 12.sp * cardScale)
                         }

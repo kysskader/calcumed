@@ -5,6 +5,8 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -1084,7 +1086,22 @@ fun VnMainScreen() {
                     if (ok && f != null && f.exists()) {
                         scope.launch {
                             val bmp = withContext(Dispatchers.IO) {
-                                runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull()
+                                runCatching {
+                                    val raw = BitmapFactory.decodeFile(f.absolutePath) ?: return@runCatching null
+                                    val exif = runCatching { ExifInterface(f.absolutePath) }.getOrNull()
+                                    val rot = when (exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                                        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                                        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                                        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                                        else -> 0f
+                                    }
+                                    if (rot != 0f) {
+                                        val m = Matrix().apply { postRotate(rot) }
+                                        val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+                                        if (rotated !== raw) raw.recycle()
+                                        rotated
+                                    } else raw
+                                }.getOrNull()
                             }
                             runCatching { f.delete() }
                             ocrTempFile = null
@@ -1292,11 +1309,11 @@ fun VnMainScreen() {
                                 ocrGalleryLauncher.launch("image/*")
                             },
                             onCancel = { ocrCropBitmap = null },
-                            onRecognize = { cropped ->
+                            onRecognize = { cropped, lang ->
                                 ocrCropBitmap = null
                                 ocrProcessing = true
                                 scope.launch {
-                                    val text = runCatching { OfflineOcrEngine.recognizeBitmap(context, cropped) }
+                                    val text = runCatching { OfflineOcrEngine.recognizeBitmap(context, cropped, lang) }
                                         .getOrElse { "" }
                                     cropped.recycle()
                                     ocrProcessing = false
