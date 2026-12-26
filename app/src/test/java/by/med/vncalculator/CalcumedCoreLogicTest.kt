@@ -1138,5 +1138,45 @@ class CalcumedCoreLogicTest {
         assertTrue(allergy.incompatibilities.any { it.contains("Правило 1") })
         assertTrue(allergy.alternatives.isNotEmpty())
         assertTrue(allergy.renalHints.isEmpty())
+
+        // Manual reserve switch puts reserve regimen in firstLine even without sepsis/ICU
+        val manualReserve = buildSimplifiedAbxRegimen(
+            db = sampleDb,
+            selectedAreas = listOf("iai"),
+            isPediatric = false,
+            isHospital = true,
+            riskIcu = false,
+            riskPriorAbx = false,
+            riskMrsa = false,
+            riskEsbl = false,
+            riskPseudo = false,
+            needSourceControl = false,
+            selectedGenotypes = emptyList(),
+            allergyMode = 0,
+            gfr = 85.0,
+            useReservePrimary = true
+        )
+        assertTrue(manualReserve.reserveIsPrimary)
+        assertTrue(manualReserve.firstLine.any { it.contains("меропенем", ignoreCase = true) })
+
+        // Combined pathology (2+ areas) + resistance automatically promotes reserve to primary
+        val comboAutoReserve = buildSimplifiedAbxRegimen(
+            db = sampleDb,
+            selectedAreas = listOf("cap", "uti"),
+            isPediatric = false,
+            isHospital = true,
+            riskIcu = false,
+            riskPriorAbx = true,
+            riskMrsa = false,
+            riskEsbl = false,
+            riskPseudo = false,
+            needSourceControl = false,
+            selectedGenotypes = emptyList(),
+            allergyMode = 0,
+            gfr = 85.0,
+            useReservePrimary = false
+        )
+        assertTrue(comboAutoReserve.reserveIsPrimary)
+        assertTrue(comboAutoReserve.firstLine.any { it.contains("меропенем", ignoreCase = true) })
     }
 }

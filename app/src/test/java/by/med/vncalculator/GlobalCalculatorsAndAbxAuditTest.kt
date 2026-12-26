@@ -337,6 +337,10 @@ class GlobalCalculatorsAndAbxAuditTest {
                         )
                         assertTrue("Empty firstLine for $area ped=$ped hosp=$hosp allergy=$allergy", res.firstLine.isNotEmpty())
                         assertTrue("Empty alternatives for $area ped=$ped hosp=$hosp allergy=$allergy", res.alternatives.isNotEmpty())
+                        val firstText = res.firstLine.joinToString(" ")
+                        val altText = res.alternatives.joinToString(" ")
+                        assertTrue("Missing dose unit in firstLine for $area ped=$ped hosp=$hosp allergy=$allergy: $firstText", firstText.contains("мг") || firstText.contains(" г"))
+                        assertTrue("Missing dose unit in alternatives for $area ped=$ped hosp=$hosp allergy=$allergy: $altText", altText.contains("мг") || altText.contains(" г"))
                         combos++
                     }
                 }
