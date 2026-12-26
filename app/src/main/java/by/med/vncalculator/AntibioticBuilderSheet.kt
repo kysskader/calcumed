@@ -44,20 +44,14 @@ internal data class AbxResistanceSummary(
 )
 
 internal data class AbxSimplifiedResult(
-    val recommendations: List<String>,
+    val firstLine: List<String>,
+    val alternatives: List<String>,
     val resistance: List<AbxResistanceSummary>,
     val renalHints: List<Pair<String, String>>,
     val reserveDrugs: List<String>,
     val incompatibilities: List<String>,
     val actions: List<String>,
     val hospitalizationWarning: Boolean
-)
-
-private val BETA_LACTAM_STEMS = listOf(
-    "пенициллин", "амоксициллин", "ампициллин", "пиперациллин",
-    "цефазолин", "цефуроксим", "цефотаксим", "цефтриаксон", "цефтазидим",
-    "цефепим", "цефоперазон", "цефтаролин", "цефтобипрол", "цефидерокол",
-    "меропенем", "имипенем", "дорипенем", "эртапенем", "карбапенем"
 )
 
 private fun drugBaseStem(rawName: String): String =
@@ -76,23 +70,6 @@ private fun friendlyGenotypeLabel(genotype: String): String = when {
     else -> genotype
 }
 
-private fun matchesForbiddenCombo(combo: String, combinedLower: String, hasMultipleAreas: Boolean): Boolean {
-    val c = combo.lowercase()
-    return when {
-        c.contains("карбапенем") -> listOf("меропенем", "имипенем", "дорипенем", "эртапенем").any { it in combinedLower }
-        c.contains("амоксициллин/клавуланат") || c.contains("пиперациллин/тазобактам") ->
-            "амоксициллин/клавуланат" in combinedLower || "амоксиклав" in combinedLower || "пиперациллин/тазобактам" in combinedLower
-        c.contains("два бета-лактама") ->
-            hasMultipleAreas && BETA_LACTAM_STEMS.any { it in combinedLower }
-        c.contains("линезолид") -> "линезолид" in combinedLower
-        c.contains("ванкомицин") -> "ванкомицин" in combinedLower
-        c.contains("флуконазол") -> "флуконазол" in combinedLower
-        c.contains("вориконазол") -> "вориконазол" in combinedLower
-        c.contains("цефтриаксон") -> "цефтриаксон" in combinedLower
-        else -> false
-    }
-}
-
 internal fun buildSimplifiedAbxRegimen(
     db: AntibioticsKnowledgeBase,
     selectedAreas: List<String>,
@@ -108,7 +85,8 @@ internal fun buildSimplifiedAbxRegimen(
     allergyMode: Int,
     gfr: Double?
 ): AbxSimplifiedResult {
-    val recommendations = mutableListOf<String>()
+    val firstLine = mutableListOf<String>()
+    val alternatives = mutableListOf<String>()
     val incompatibilities = mutableListOf<String>()
     val actions = mutableListOf<String>()
 
@@ -126,6 +104,7 @@ internal fun buildSimplifiedAbxRegimen(
 
     val needAnaerobe = hasIai || hasGyn || hasSsti
     val needPseudo = riskPseudo || hasHap || hasFn || (hasSepsis && riskPriorAbx)
+    val needBroadEscalation = hasSepsis || needPseudo || riskEsbl || hasFn || (hasHap && riskPriorAbx)
     val severeAllergy = allergyMode == 2
     val hospitalizationWarning = !isHospital && (hasSepsis || hasCns || hasFn || hasHap || hasIai || riskIcu)
 
@@ -137,128 +116,246 @@ internal fun buildSimplifiedAbxRegimen(
     }
 
     if (hospitalizationWarning) {
-        recommendations.add("⚠ Требуется госпитализация! Выбранное состояние (сепсис / ЦНС / ФН / ВАП / живот / ОРИТ) не ведётся амбулаторно.")
+        firstLine.add("⚠ Требуется госпитализация! Выбранное состояние (сепсис / ЦНС / ФН / ВАП / живот / ОРИТ) не ведётся амбулаторно — ниже приведены стационарные схемы.")
     }
 
     if (selectedAreas.isNotEmpty()) {
         if (severeAllergy) {
             when {
-                hasCns -> recommendations.add(
-                    if (isPediatric) "ЦНС (тяж. аллергия, ребёнок): ванкомицин + азтреонам (или хлорамфеникол по чувствительности); обязательна консультация клин. фармаколога / инфекциониста."
-                    else "ЦНС (тяж. аллергия): ванкомицин + азтреонам (или хлорамфеникол / фторхинолон по чувствительности); обязательна консультация клин. фармаколога."
-                )
-                !isHospital && !hospitalizationWarning -> {
-                    if (hasUti) recommendations.add("ИМП / цистит (тяж. аллергия, п/о): фосфомицин 3 г однократно или нитрофурантоин (у детей — по возрасту и весу, СКФ > 45).")
-                    else if (hasGi) recommendations.add("Кишечная инфекция (п/о): при C. difficile — ванкомицин п/о или фидаксомицин; при бактериальной — по посеву / макролид (у детей).")
-                    else recommendations.add(
-                        if (isPediatric) "База (тяж. аллергия, ребёнок, п/о): макролид (азитромицин/кларитромицин) или клиндамицин по массе тела."
-                        else "База (тяж. аллергия, п/о): азитромицин/кларитромицин, клиндамицин или респираторный фторхинолон (левофлоксацин/моксифлоксацин)."
+                hasCns -> {
+                    firstLine.add(
+                        if (isPediatric) "ЦНС (тяж. аллергия, ребёнок): ванкомицин + азтреонам в/в (по массе тела); обязательна консультация клин. фармаколога / инфекциониста."
+                        else "ЦНС (тяж. аллергия): ванкомицин + азтреонам в/в; обязательна консультация клин. фармаколога."
+                    )
+                    alternatives.add(
+                        if (isPediatric) "Альтернатива (ЦНС): линезолид + азтреонам (или хлорамфеникол по чувствительности)."
+                        else "Альтернатива (ЦНС): линезолид + азтреонам или моксифлоксацин / хлорамфеникол (по чувствительности)."
                     )
                 }
-                else -> recommendations.add(
-                    if (isPediatric) "База (тяж. аллергия, ребёнок, в/в): азтреонам ± аминогликозид (или клиндамицин/ванкомицин по очагу); фторхинолоны — только при отсутствии альтернатив по консилиуму."
-                    else "База (тяж. аллергия на β-лактамы, в/в): левофлоксацин/моксифлоксацин или азтреонам ± аминогликозид."
-                )
+                !isHospital && !hospitalizationWarning -> {
+                    when {
+                        hasUti -> {
+                            firstLine.add(
+                                if (isPediatric) "ИМП (тяж. аллергия, ребёнок, п/о): нитрофурантоин (по возрасту/весу, СКФ > 45) или фосфомицин."
+                                else "ИМП / цистит (тяж. аллергия, п/о): фосфомицин 3 г однократно или нитрофурантоин (СКФ > 45)."
+                            )
+                            alternatives.add(
+                                if (isPediatric) "Альтернатива: ко-тримоксазол (по посеву и возрасту) или аминогликозид под контролем врача."
+                                else "Альтернатива: ципрофлоксацин / левофлоксацин (при пиелонефрите) или ко-тримоксазол (по посеву)."
+                            )
+                        }
+                        hasGi -> {
+                            firstLine.add(
+                                if (isPediatric) "Кишечная инфекция (тяж. аллергия, ребёнок, п/о): при C. difficile — ванкомицин п/о (по весу); при бактериальной ОКИ — азитромицин."
+                                else "Кишечная инфекция (тяж. аллергия, п/о): при C. difficile — ванкомицин п/о 125 мг 4 р/сут; при инвазивной ОКИ — азитромицин."
+                            )
+                            alternatives.add(
+                                if (isPediatric) "Альтернатива: метронидазол (при C. difficile лёгкой степени) или ко-тримоксазол по посеву."
+                                else "Альтернатива: фидаксомицин (при C. difficile) или ципрофлоксацин (при инвазивной ОКИ)."
+                            )
+                        }
+                        else -> {
+                            firstLine.add(
+                                if (isPediatric) "База (тяж. аллергия, ребёнок, п/о): азитромицин / кларитромицин или клиндамицин (по массе тела)."
+                                else "База (тяж. аллергия, п/о): левофлоксацин / моксифлоксацин (при респираторных/ЛОР/МВП) или клиндамицин (при коже/ЧЛХ)."
+                            )
+                            alternatives.add(
+                                if (isPediatric) "Альтернатива: ко-тримоксазол (по возрасту) или доксициклин (только старше 8 лет)."
+                                else "Альтернатива: азитромицин / кларитромицин, доксициклин 100 мг 2 р/сут или ко-тримоксазол."
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    firstLine.add(
+                        if (isPediatric) "База (тяж. аллергия, ребёнок, в/в): азтреонам ± аминогликозид (или клиндамицин / ванкомицин по очагу)."
+                        else "База (тяж. аллергия на β-лактамы, в/в): левофлоксацин / моксифлоксацин или азтреонам ± аминогликозид."
+                    )
+                    alternatives.add(
+                        if (isPediatric) "Альтернатива: тигециклин / фторхинолон (только по консилиуму при отсутствии вариантов) или клиндамицин + амикацин."
+                        else "Альтернатива: тигециклин (при брюшной полости / коже, НЕ при бактериемии и ВАП) или клиндамицин + амикацин."
+                    )
+                }
             }
-            if (needAnaerobe && isHospital) {
-                recommendations.add("Анаэробное перекрытие: метронидазол в/в (или клиндамицин).")
+            if (needAnaerobe && (isHospital || hospitalizationWarning)) {
+                firstLine.add("Анаэробное перекрытие: метронидазол в/в (или клиндамицин).")
             }
             incompatibilities.add("Тяжёлая аллергия на β-лактамы (анафилаксия / SCAR): все пенициллины, цефалоспорины и карбапенемы исключены до аллергообследования.")
             incompatibilities.addAll(db.crossAllergyRules)
         } else {
             if (!isHospital && !hospitalizationWarning) {
-                // Ambulatory oral regimens
+                // Ambulatory oral regimens — always 1st line + alternative
                 when {
-                    hasGi -> recommendations.add("Кишечная инфекция (амб.): регидратация; при C. difficile — ванкомицин п/о 125 мг 4 р/сут 10 дней (дети — мг/кг). Рутинные АБ при лёгкой ОКИ не показаны.")
-                    hasUti -> recommendations.add(
-                        if (isPediatric) "ИМП (ребёнок, п/о): амоксициллин/клавуланат или цефиксим / цефуроксим аксетил в суспензии (доза по весу)."
-                        else "Неосложнённый цистит (п/о): фосфомицин 3 г однократно или нитрофурантоин (СКФ > 45); пиелонефрит лёгкий — цефиксим / цефуроксим аксетил п/о (или ципрофлоксацин по показаниям)."
-                    )
-                    hasEnt -> recommendations.add(
-                        if (isPediatric) "ЛОР / ЧЛХ (ребёнок, п/о): амоксициллин или амоксициллин/клавуланат (доза по весу); при ангине курс 10 дней."
-                        else "ЛОР / ЧЛХ (взрослый, п/о): амоксициллин/клавуланат 875/125 мг 2 р/сут или амоксициллин (при ангине курс 10 дней)."
-                    )
-                    hasCap -> recommendations.add(
-                        if (isPediatric) "ВП нетяжёлая (ребёнок, п/о): амоксициллин или амоксициллин/клавуланат (по массе тела); при атипичной флоре — макролид."
-                        else "ВП нетяжёлая (взрослый, п/о): амоксициллин 500–1000 мг 3 р/сут или амоксициллин/клавуланат 875/125 мг 2 р/сут ± макролид."
-                    )
-                    hasGyn -> recommendations.add(
-                        if (isPediatric) "Гинекология / ВЗОМТ (подросток): амоксициллин/клавуланат п/о + наблюдение гинеколога."
-                        else "ВЗОМТ лёгкое (п/о): $ceph3 однократно + доксициклин 100 мг 2 р/сут ± метронидазол 500 мг 2 р/сут."
-                    )
-                    hasSsti -> recommendations.add(
-                        if (isPediatric) "Кожа / мягкие ткани (ребёнок, п/о): цефуроксим аксетил или амоксициллин/клавуланат (по весу); при абсцессе — вскрытие."
-                        else "Кожа / мягкие ткани (п/о): амоксициллин/клавуланат 875/125 мг 2 р/сут или цефалексин/цефуроксим аксетил; при абсцессе — вскрытие."
-                    )
-                    else -> recommendations.add("База (п/о): амоксициллин/клавуланат или цефуроксим аксетил в зависимости от локализации.")
+                    hasGi -> {
+                        firstLine.add("Кишечная инфекция (амб.): регидратация; при C. difficile — ванкомицин п/о 125 мг 4 р/сут 10 дней (дети — мг/кг). Рутинные АБ при лёгкой ОКИ не показаны.")
+                        alternatives.add("Альтернатива: фидаксомицин (при C. difficile) или азитромицин (при инвазивной диарее с лихорадкой/кровью).")
+                    }
+                    hasUti -> {
+                        firstLine.add(
+                            if (isPediatric) "ИМП (ребёнок, п/о): амоксициллин/клавуланат или цефиксим в суспензии (доза по весу)."
+                            else "Неосложнённый цистит (п/о): фосфомицин 3 г однократно или нитрофурантоин (СКФ > 45)."
+                        )
+                        alternatives.add(
+                            if (isPediatric) "Альтернатива: цефуроксим аксетил или ко-тримоксазол (по чувствительности)."
+                            else "Альтернатива / пиелонефрит лёгкий: цефиксим 400 мг 1 р/сут, цефуроксим аксетил или ципрофлоксацин."
+                        )
+                    }
+                    hasEnt -> {
+                        firstLine.add(
+                            if (isPediatric) "ЛОР / ЧЛХ (ребёнок, п/о): амоксициллин или амоксициллин/клавуланат (по весу); при ангине курс 10 дней."
+                            else "ЛОР / ЧЛХ (взрослый, п/о): амоксициллин/клавуланат 875/125 мг 2 р/сут или амоксициллин (при ангине курс 10 дней)."
+                        )
+                        alternatives.add(
+                            if (isPediatric) "Альтернатива: цефуроксим аксетил, цефиксим или кларитромицин / азитромицин."
+                            else "Альтернатива: цефуроксим аксетил 500 мг 2 р/сут, кларитромицин / азитромицин или левофлоксацин (при синусите)."
+                        )
+                    }
+                    hasCap -> {
+                        firstLine.add(
+                            if (isPediatric) "ВП нетяжёлая (ребёнок, п/о): амоксициллин или амоксициллин/клавуланат (по весу)."
+                            else "ВП нетяжёлая (взрослый, п/о): амоксициллин 500–1000 мг 3 р/сут или амоксициллин/клавуланат 875/125 мг 2 р/сут."
+                        )
+                        alternatives.add(
+                            if (isPediatric) "Альтернатива / атипичная флора: кларитромицин / азитромицин или цефуроксим аксетил."
+                            else "Альтернатива / атипичная флора: кларитромицин / азитромицин, доксициклин 100 мг 2 р/сут или левофлоксацин."
+                        )
+                    }
+                    hasGyn -> {
+                        firstLine.add(
+                            if (isPediatric) "Гинекология / ВЗОМТ (подросток): амоксициллин/клавуланат п/о + наблюдение гинеколога."
+                            else "ВЗОМТ лёгкое (п/о): $ceph3 однократно + доксициклин 100 мг 2 р/сут ± метронидазол 500 мг 2 р/сут."
+                        )
+                        alternatives.add(
+                            if (isPediatric) "Альтернатива: цефуроксим аксетил + макролид / метронидазол (по назначению гинеколога)."
+                            else "Альтернатива: офлоксацин / левофлоксацин + метронидазол п/о или амоксициллин/клавуланат + доксициклин."
+                        )
+                    }
+                    hasSsti -> {
+                        firstLine.add(
+                            if (isPediatric) "Кожа / мягкие ткани (ребёнок, п/о): амоксициллин/клавуланат или цефуроксим аксетил (по весу); при абсцессе — вскрытие."
+                            else "Кожа / мягкие ткани (п/о): амоксициллин/клавуланат 875/125 мг 2 р/сут или цефалексин / цефуроксим аксетил; при абсцессе — вскрытие."
+                        )
+                        alternatives.add(
+                            if (isPediatric) "Альтернатива: клиндамицин (по весу) или азитромицин (при лёгкой роже)."
+                            else "Альтернатива: клиндамицин 300 мг 3 р/сут, доксициклин 100 мг 2 р/сут или ко-тримоксазол."
+                        )
+                    }
+                    else -> {
+                        firstLine.add("База (п/о): амоксициллин/клавуланат или цефуроксим аксетил в зависимости от локализации.")
+                        alternatives.add("Альтернатива: азитромицин / кларитромицин или клиндамицин (по очагу).")
+                    }
                 }
             } else {
                 // Hospital / IV regimens
                 when {
                     hasCns -> {
-                        if (needPseudo || riskEsbl) {
-                            recommendations.add("ЦНС + риск резистентности: меропенем в/в (взрослые: 2 г каждые 8 ч, продлённая инфузия 3–4 ч).")
+                        if (needBroadEscalation) {
+                            firstLine.add("ЦНС + ОРИТ / риск резистентности: меропенем в/в (взрослые: 2 г каждые 8 ч, продлённая инфузия 3–4 ч) + ванкомицин.")
+                            alternatives.add("Альтернатива (ЦНС): цефепим в/в (или цефтазидим при P. aeruginosa) + ванкомицин; при тяж. аллергии — азтреонам + ванкомицин.")
                         } else {
-                            recommendations.add("ЦНС: $ceph3DoseCns + ванкомицин (при риске резистентного пневмококка/MRSA).")
+                            firstLine.add("ЦНС: $ceph3DoseCns + ванкомицин (при риске резистентного пневмококка/MRSA).")
+                            alternatives.add("Альтернатива (ЦНС): меропенем в/в; при возрасте > 50 лет, беременности или иммунодефиците добавить ампициллин (против Listeria).")
                         }
                         incompatibilities.add("Цефазолин, макролиды, клиндамицин и аминогликозиды плохо проникают через ГЭБ — НЕ применять при менингите!")
                     }
-                    needPseudo || riskEsbl || hasFn || (hasHap && riskPriorAbx) -> {
+                    needBroadEscalation -> {
                         if (riskEsbl || hasSepsis) {
-                            recommendations.add(
-                                if (isPediatric) "Широкий спектр / БЛРС (ребёнок): меропенем в/в (по массе тела, продлённая инфузия 3–4 ч)."
-                                else "Широкий спектр / БЛРС: меропенем 1–2 г в/в каждые 8 ч (продлённая инфузия 3–4 ч)."
+                            firstLine.add(
+                                if (isPediatric) "ОРИТ / сепсис / БЛРС (ребёнок): меропенем в/в (по массе тела, продлённая инфузия 3–4 ч)."
+                                else "ОРИТ / сепсис / БЛРС: меропенем 1–2 г в/в каждые 8 ч (продлённая инфузия 3–4 ч)."
+                            )
+                            if (needAnaerobe && !riskEsbl) {
+                                firstLine.add("Равноценный старт (без риска БЛРС): пиперациллин/тазобактам 4,5 г в/в каждые 6 ч (продлённая инфузия).")
+                            }
+                        } else {
+                            firstLine.add(
+                                if (isPediatric) "Антисинегнойная база (ребёнок): пиперациллин/тазобактам или цефепим в/в (по массе тела)."
+                                else "Антисинегнойная база: пиперациллин/тазобактам 4,5 г в/в каждые 6–8 ч (продлённая инфузия)."
+                            )
+                        }
+
+                        if (needAnaerobe) {
+                            alternatives.add(
+                                if (isPediatric) "Альтернатива (2-я линия / резерв, ребёнок): цефепим + метронидазол в/в или имипенем/циластатин (по массе тела)."
+                                else "Альтернатива (2-я линия / резерв): цефепим 2 г в/в каждые 8 ч + метронидазол 500 мг в/в каждые 8 ч."
+                            )
+                            alternatives.add(
+                                if (isPediatric) "Дополнительно: цефоперазон/сульбактам (по массе тела) или эртапенем (только при БЛРС без риска P. aeruginosa)."
+                                else "Дополнительно: имипенем/циластатин 500 мг в/в каждые 6 ч ИЛИ цефоперазон/сульбактам 2–4 г в/в каждые 12 ч (при БЛРС без риска P. aeruginosa — эртапенем)."
                             )
                         } else {
-                            recommendations.add(
-                                if (isPediatric) "Антисинегнойная база (ребёнок): пиперациллин/тазобактам или цефепим в/в (по массе тела)."
-                                else "Антисинегнойная база: пиперациллин/тазобактам 4,5 г в/в каждые 6–8 ч ИЛИ цефепим 2 г в/в каждые 8 ч (продлённая инфузия)."
+                            alternatives.add(
+                                if (isPediatric) "Альтернатива (2-я линия / резерв, ребёнок): имипенем/циластатин или цефепим в/в (± амикацин)."
+                                else "Альтернатива (2-я линия / резерв): имипенем/циластатин 500 мг в/в каждые 6 ч ИЛИ цефепим 2 г в/в каждые 8 ч ИЛИ цефоперазон/сульбактам (± амикацин)."
                             )
-                            if (needAnaerobe) {
-                                recommendations.add("К цефепиму обязательно добавить метронидазол (у цефепима нет анаэробной активности).")
-                            }
                         }
-                        incompatibilities.add("Эртапенем НЕ активен против Pseudomonas aeruginosa и Acinetobacter spp. — не применять при нозокомиальных инфекциях/ОРИТ!")
-                        if (needAnaerobe) {
-                            incompatibilities.add("Дублирование спектра: НЕ добавляйте метронидазол к меропенему или пиперациллин/тазобактаму (они уже перекрывают анаэробы).")
-                        }
+
+                        incompatibilities.add("Эртапенем НЕ активен против Pseudomonas aeruginosa и Acinetobacter spp. — не применять при ОРИТ, сепсисе или ВАП!")
                     }
                     hasIai || hasGyn -> {
-                        recommendations.add(
-                            if (isPediatric) "Живот / малый таз (ребёнок): $ceph3 в/в + метронидазол в/в ИЛИ амоксициллин/клавуланат в/в (по весу)."
-                            else "Живот / малый таз: $ceph3 2 г в/в 1 р/сут + метронидазол 500 мг в/в каждые 8 ч ИЛИ амоксициллин/клавуланат 1,2 г в/в каждые 8 ч."
+                        firstLine.add(
+                            if (isPediatric) "Живот / малый таз (ребёнок): $ceph3 в/в + метронидазол в/в."
+                            else "Живот / малый таз: $ceph3 2 г в/в 1 р/сут + метронидазол 500 мг в/в каждые 8 ч."
+                        )
+                        alternatives.add(
+                            if (isPediatric) "Альтернатива: амоксициллин/клавуланат в/в или пиперациллин/тазобактам (при тяжёлом течении, по весу)."
+                            else "Альтернатива (2-я линия): амоксициллин/клавуланат 1,2 г в/в каждые 8 ч ИЛИ эртапенем 1 г 1 р/сут ИЛИ ципрофлоксацин/левофлоксацин + метронидазол."
                         )
                     }
                     hasCap -> {
-                        if (hasSepsis) {
-                            recommendations.add(
-                                if (isPediatric) "Тяжёлая ВП (ребёнок): $ceph3 в/в + макролид (азитромицин/кларитромицин) по массе тела."
-                                else "Тяжёлая ВП: $ceph3 2 г в/в 1 р/сут + азитромицин 500 мг в/в 1 р/сут (или левофлоксацин)."
-                            )
-                        } else {
-                            recommendations.add(
-                                if (isPediatric) "ВП (ребёнок, стационар): ампициллин или амоксициллин/клавуланат в/в, либо $ceph3 в/в ± макролид."
-                                else "ВП (стационар): амоксициллин/клавуланат 1,2 г в/в каждые 8 ч ИЛИ $ceph3 1–2 г/сут ± макролид."
-                            )
-                        }
+                        firstLine.add(
+                            if (isPediatric) "ВП (ребёнок, стационар): амоксициллин/клавуланат или $ceph3 в/в (± макролид по массе тела)."
+                            else "ВП (стационар): амоксициллин/клавуланат 1,2 г в/в каждые 8 ч или $ceph3 1–2 г/сут ± макролид."
+                        )
+                        alternatives.add(
+                            if (isPediatric) "Альтернатива: цефуроксим в/в + азитромицин / кларитромицин (по массе тела)."
+                            else "Альтернатива (2-я линия): респираторный фторхинолон (левофлоксацин 500–750 мг 1 р/сут или моксифлоксацин 400 мг 1 р/сут в/в)."
+                        )
                     }
-                    hasUti -> recommendations.add(
-                        if (isPediatric) "Пиелонефрит (ребёнок): $ceph3 в/в (альтернатива — аминогликозид по массе тела и СКФ)."
-                        else "Пиелонефрит / осложнённая ИМП: $ceph3 1–2 г/сут в/в ИЛИ ципрофлоксацин / левофлоксацин."
-                    )
-                    hasEnt -> recommendations.add(
-                        if (isPediatric) "ЛОР / ЧЛХ (ребёнок, стационар): амоксициллин/клавуланат в/в или $ceph3 + клиндамицин/метронидазол при абсцессе."
-                        else "ЛОР / ЧЛХ (стационар): амоксициллин/клавуланат 1,2 г в/в каждые 8 ч или $ceph3 + метронидазол при абсцессе."
-                    )
-                    hasSsti -> recommendations.add(
-                        if (isPediatric) "Кожа / кости / парапроктит (ребёнок): цефазолин / амоксициллин/клавуланат в/в (при парапроктите + метронидазол)."
-                        else "Кожа / кости / парапроктит: амоксициллин/клавуланат 1,2 г в/в каждые 8 ч ИЛИ $ceph3 + метронидазол (при парапроктите/флегмоне)."
-                    )
-                    hasGi -> recommendations.add(
-                        if (isPediatric) "Кишечная инфекция / C. difficile (ребёнок): при C. difficile — ванкомицин п/о (по весу); при инвазивной ОКИ — $ceph3 или азитромицин."
-                        else "Кишечная инфекция / C. difficile: при C. difficile — ванкомицин п/о 125 мг 4 р/сут (или фидаксомицин); при тяжёлой инвазивной ОКИ — $ceph3 в/в."
-                    )
-                    else -> recommendations.add("База: амоксициллин/клавуланат или $ceph3 в/в в зависимости от очага и тяжести.")
+                    hasUti -> {
+                        firstLine.add(
+                            if (isPediatric) "Пиелонефрит (ребёнок): $ceph3 в/в (по массе тела)."
+                            else "Пиелонефрит / осложнённая ИМП: $ceph3 1–2 г/сут в/в."
+                        )
+                        alternatives.add(
+                            if (isPediatric) "Альтернатива: цефепим в/в или аминогликозид (амикацин/гентамицин по весу и СКФ)."
+                            else "Альтернатива (2-я линия): ципрофлоксацин / левофлоксацин в/в ИЛИ эртапенем 1 г/сут (при риске БЛРС) ИЛИ амикацин."
+                        )
+                    }
+                    hasEnt -> {
+                        firstLine.add(
+                            if (isPediatric) "ЛОР / ЧЛХ (ребёнок, стационар): амоксициллин/клавуланат в/в."
+                            else "ЛОР / ЧЛХ (стационар): амоксициллин/клавуланат 1,2 г в/в каждые 8 ч."
+                        )
+                        alternatives.add(
+                            if (isPediatric) "Альтернатива: $ceph3 + клиндамицин / метронидазол (при абсцессе, флегмоне)."
+                            else "Альтернатива (2-я линия): $ceph3 1–2 г/сут + метронидазол 500 мг каждые 8 ч ИЛИ клиндамицин 600 мг каждые 8 ч."
+                        )
+                    }
+                    hasSsti -> {
+                        firstLine.add(
+                            if (isPediatric) "Кожа / кости / парапроктит (ребёнок): цефазолин или амоксициллин/клавуланат в/в (при парапроктите + метронидазол)."
+                            else "Кожа / кости / парапроктит: амоксициллин/клавуланат 1,2 г в/в каждые 8 ч или $ceph3 + метронидазол."
+                        )
+                        alternatives.add(
+                            if (isPediatric) "Альтернатива: клиндамицин в/в (при некротических процессах/абсцессе) или цефепим + метронидазол."
+                            else "Альтернатива (2-я линия): клиндамицин 600 мг каждые 8 ч (при анаэробах/токсическом шоке) или цефазолин + метронидазол."
+                        )
+                    }
+                    hasGi -> {
+                        firstLine.add(
+                            if (isPediatric) "Кишечная инфекция / C. difficile (ребёнок): при C. difficile — ванкомицин п/о (по весу); при инвазивной ОКИ — $ceph3 в/в."
+                            else "Кишечная инфекция / C. difficile: при C. difficile — ванкомицин п/о 125 мг 4 р/сут; при тяжёлой инвазивной ОКИ — $ceph3 в/в."
+                        )
+                        alternatives.add(
+                            if (isPediatric) "Альтернатива: азитромицин (при кампилобактериозе/шигеллёзе) или метронидазол (в дополнение при тяжёлом колите C. difficile)."
+                            else "Альтернатива (2-я линия): фидаксомицин (при C. difficile) или азитромицин / ципрофлоксацин (при инвазивной ОКИ)."
+                        )
+                    }
+                    else -> {
+                        firstLine.add("База: амоксициллин/клавуланат или $ceph3 в/в в зависимости от очага и тяжести.")
+                        alternatives.add("Альтернатива: пиперациллин/тазобактам или респираторный фторхинолон (у взрослых).")
+                    }
                 }
             }
 
@@ -269,15 +366,19 @@ internal fun buildSimplifiedAbxRegimen(
         }
 
         if (riskMrsa || (hasSsti && hasSepsis)) {
-            recommendations.add(
-                if (isPediatric) "Анти-MRSA (ребёнок): ванкомицин в/в (по массе тела, ТЛМ) ИЛИ линезолид в/в/п/о (по возрасту и весу)."
-                else "Анти-MRSA компонент: ванкомицин (нагрузка 25–30 мг/кг, далее 15 мг/кг каждые 12 ч) ИЛИ линезолид 600 мг в/в/п/о каждые 12 ч."
+            firstLine.add(
+                if (isPediatric) "Анти-MRSA (ребёнок): ванкомицин в/в (по массе тела, ТЛМ)."
+                else "Анти-MRSA компонент: ванкомицин (нагрузка 25–30 мг/кг, далее 15 мг/кг каждые 12 ч)."
+            )
+            alternatives.add(
+                if (isPediatric) "Альтернатива анти-MRSA (ребёнок): линезолид в/в/п/о (по возрасту и весу) или тейкопланин."
+                else "Альтернатива анти-MRSA: линезолид 600 мг в/в/п/о каждые 12 ч (предпочтителен при пневмонии/ОПП) ИЛИ даптомицин (при коже/бактериемии, НЕ при пневмонии)."
             )
             incompatibilities.add("Ванкомицин действует ТОЛЬКО на Гр+ флору — не использовать в монотерапии при подозрении на Гр− или смешанную инфекцию.")
         }
 
         if (isPediatric) {
-            recommendations.add("Педиатрия (Приказ МЗ РБ № 251): все дозы рассчитываются на массу тела (мг/кг); у детей приоритет у цефотаксима (цефтриаксон — только через врачебный консилиум).")
+            firstLine.add("Педиатрия (Приказ МЗ РБ № 251): все дозы рассчитываются на массу тела (мг/кг); у детей приоритет у цефотаксима (цефтриаксон — только через врачебный консилиум).")
         }
     }
 
@@ -298,8 +399,19 @@ internal fun buildSimplifiedAbxRegimen(
         incompatibilities.add("${r.label}: неэффективны — ${r.resistantTo.joinToString(", ")}.")
     }
 
-    val combinedLower = (recommendations + resistanceSummaries.flatMap { it.possibleAbx })
+    val combinedLower = (firstLine + alternatives + resistanceSummaries.flatMap { it.possibleAbx })
         .joinToString("\n").lowercase()
+
+    // Targeted, non-false-positive safety notes
+    if ("цефтриаксон" in combinedLower) {
+        incompatibilities.add("Цефтриаксон нельзя вводить в одной инфузионной системе с растворами, содержащими кальций (Рингер, Хартман) — риск преципитации.")
+    }
+    if (needAnaerobe && listOf("меропенем", "имипенем", "пиперациллин/тазобактам").any { it in combinedLower }) {
+        incompatibilities.add("Памятка: к меропенему, имипенему или пиперациллин/тазобактаму НЕ добавляйте метронидазол — анаэробы уже перекрыты.")
+    }
+    if (selectedAreas.size >= 2 && !severeAllergy) {
+        incompatibilities.add("Памятка: при сочетании нескольких очагов не назначайте два β-лактама одновременно — выберите одну перекрывающую схему.")
+    }
 
     // Reserve drugs (Appendix 4)
     val reserveDrugs = db.reserveAntibiotics.filter { raw ->
@@ -319,20 +431,12 @@ internal fun buildSimplifiedAbxRegimen(
         }.take(8)
     } else emptyList()
 
-    // Forbidden combinations from antibiotics_522.json
-    val hasMultipleAreas = selectedAreas.size >= 2 || resistanceSummaries.isNotEmpty()
-    db.forbiddenCombinations.forEach { (combo, reason) ->
-        if (matchesForbiddenCombo(combo, combinedLower, hasMultipleAreas)) {
-            incompatibilities.add("$combo: $reason")
-        }
-    }
-
     // Mandatory actions
     actions.add("Забор посевов (кровь × 2, моча/мокрота/отделяемое очага) ДО первой дозы АБ (не задерживать > 45–60 мин при шоке).")
-    if (needSourceControl || hasIai || hasSsti) {
+    if (needSourceControl || hasIai || hasSsti || hasGyn) {
         actions.add("Контроль очага (Source Control): дренирование, вскрытие абсцесса, удаление инфицированного катетера.")
     }
-    if (hasSepsis && isHospital) {
+    if (hasSepsis && (isHospital || hospitalizationWarning)) {
         actions.add("При сепсисе / ОРИТ: первая доза в течение 1 часа + продлённая инфузия β-лактамов (3–4 ч).")
     }
     if (reserveDrugs.isNotEmpty()) {
@@ -341,7 +445,8 @@ internal fun buildSimplifiedAbxRegimen(
     actions.add("Переоценка схемы через 48–72 часа (посевы, деэскалация и критерии IVOS).")
 
     return AbxSimplifiedResult(
-        recommendations = recommendations,
+        firstLine = firstLine,
+        alternatives = alternatives,
         resistance = resistanceSummaries,
         renalHints = renalHints,
         reserveDrugs = reserveDrugs,
@@ -371,9 +476,13 @@ internal fun formatSimplifiedAbxCopyText(
     append("Аллергия на β-лактамы: $allergyLabel\n")
     append("Почки: $egfrNote\n")
 
-    if (result.recommendations.isNotEmpty()) {
-        append("\nРекомендуемая схема:\n")
-        result.recommendations.forEach { append("• $it\n") }
+    if (result.firstLine.isNotEmpty()) {
+        append("\nСхема выбора (1-я линия):\n")
+        result.firstLine.forEach { append("• $it\n") }
+    }
+    if (result.alternatives.isNotEmpty()) {
+        append("\nАльтернативные схемы (2-я линия / резерв):\n")
+        result.alternatives.forEach { append("• $it\n") }
     }
     if (result.resistance.isNotEmpty()) {
         append("\nКоррекция по ПЦР / посеву (Прил. 7):\n")
@@ -655,8 +764,8 @@ fun AntibioticBuilderScreen(
         }
 
         if (hasSelection) {
-            // Result 1: Recommended empirical regimen
-            if (result.recommendations.isNotEmpty()) {
+            // Result 1: First-line + Alternatives
+            if (result.firstLine.isNotEmpty() || result.alternatives.isNotEmpty()) {
                 item {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
@@ -669,17 +778,18 @@ fun AntibioticBuilderScreen(
                         )
                     ) {
                         Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                "Рекомендуемая схема",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.8.sp * cardScale,
-                                color = if (result.hospitalizationWarning) errorColor else primary
-                            )
-                            FormattedClinicalLines(
-                                result.recommendations.joinToString("\n"),
-                                cardScale,
-                                if (result.hospitalizationWarning) errorColor else primary
-                            )
+                            val accent = if (result.hospitalizationWarning) errorColor else primary
+                            if (result.firstLine.isNotEmpty()) {
+                                Text("Схема выбора (1-я линия)", fontWeight = FontWeight.Bold, fontSize = 14.5.sp * cardScale, color = accent)
+                                FormattedClinicalLines(result.firstLine.joinToString("\n"), cardScale, accent)
+                            }
+                            if (result.firstLine.isNotEmpty() && result.alternatives.isNotEmpty()) {
+                                HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                            }
+                            if (result.alternatives.isNotEmpty()) {
+                                Text("Альтернативные схемы (2-я линия / резерв)", fontWeight = FontWeight.Bold, fontSize = 13.8.sp * cardScale, color = primary)
+                                FormattedClinicalLines(result.alternatives.joinToString("\n"), cardScale, primary)
+                            }
                         }
                     }
                 }

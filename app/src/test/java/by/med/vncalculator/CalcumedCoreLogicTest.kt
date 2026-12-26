@@ -1051,9 +1051,32 @@ class CalcumedCoreLogicTest {
             allergyMode = 0,
             gfr = 20.0
         )
-        assertTrue(pedIai.recommendations.any { it.contains("цефотаксим", ignoreCase = true) })
-        assertTrue(pedIai.recommendations.any { it.contains("251") })
+        assertTrue(pedIai.firstLine.any { it.contains("цефотаксим", ignoreCase = true) })
+        assertTrue(pedIai.firstLine.any { it.contains("251") })
+        assertTrue(pedIai.alternatives.isNotEmpty())
         assertTrue(pedIai.renalHints.isEmpty()) // pediatric skips adult CKD-EPI hints
+
+        // Screenshot scenario: Adult Hospital IAI + GYN + ICU/Sepsis must escalate to carbapenem/pip-tazo,
+        // provide alternatives, and NOT trigger false-positive "amoxiclav + metronidazole" warning
+        val icuIaiGyn = buildSimplifiedAbxRegimen(
+            db = sampleDb,
+            selectedAreas = listOf("iai", "gyn"),
+            isPediatric = false,
+            isHospital = true,
+            riskIcu = true,
+            riskPriorAbx = false,
+            riskMrsa = false,
+            riskEsbl = false,
+            riskPseudo = false,
+            needSourceControl = false,
+            selectedGenotypes = emptyList(),
+            allergyMode = 0,
+            gfr = null
+        )
+        assertTrue(icuIaiGyn.firstLine.any { it.contains("меропенем", ignoreCase = true) || it.contains("пиперациллин/тазобактам", ignoreCase = true) })
+        assertFalse(icuIaiGyn.firstLine.any { it.contains("амоксициллин/клавуланат", ignoreCase = true) })
+        assertTrue(icuIaiGyn.alternatives.any { it.contains("цефепим", ignoreCase = true) || it.contains("имипенем", ignoreCase = true) })
+        assertFalse(icuIaiGyn.incompatibilities.any { it.contains("Амоксициллин/клавуланат или Пиперациллин/тазобактам + Метронидазол") })
 
         // Ambulatory sepsis triggers hospitalization warning
         val ambSepsis = buildSimplifiedAbxRegimen(
@@ -1072,6 +1095,7 @@ class CalcumedCoreLogicTest {
             gfr = 85.0
         )
         assertTrue(ambSepsis.hospitalizationWarning)
+        assertTrue(ambSepsis.alternatives.isNotEmpty())
 
         // Adult ESBL + KPC + GFR 20 triggers reserve drugs, renal hint, App 7 resistance
         val adultEsbl = buildSimplifiedAbxRegimen(
@@ -1112,6 +1136,7 @@ class CalcumedCoreLogicTest {
             gfr = 85.0
         )
         assertTrue(allergy.incompatibilities.any { it.contains("Правило 1") })
+        assertTrue(allergy.alternatives.isNotEmpty())
         assertTrue(allergy.renalHints.isEmpty())
     }
 }

@@ -288,4 +288,60 @@ class GlobalCalculatorsAndAbxAuditTest {
         issues.forEach { println("ISSUE: $it") }
         assertTrue("Antibiotics audit found ${issues.size} issues:\n${issues.joinToString("\n")}", issues.isEmpty())
     }
+
+    @Test
+    fun auditAllSimplifiedAbxBuilderMatrix() {
+        val emptyDb = AntibioticsKnowledgeBase(
+            version = "audit",
+            reserveRule = "Согласование по п. 2 Приказа № 522",
+            reserveAntibiotics = listOf("Меропенем", "Имипенем/циластатин", "Цефепим", "Линезолид"),
+            organizationalRules = emptyList(),
+            stepDownCriteria = emptyList(),
+            respDurationRules = "",
+            respClinicalStabilityRequired = "",
+            efficacyEvaluationWindow = "",
+            procalcitoninGuidance = emptyList(),
+            eucastS = "",
+            eucastI = "",
+            eucastR = "",
+            microbiologyRules = MicrobiologyRulesData("", "", "", "", "", ""),
+            nosologies = emptyList(),
+            antifungals = emptyList(),
+            pap = PapReferenceData("", "", "", "", "", emptyList(), emptyList(), emptyList(), emptyList(), null),
+            drugs = emptyList(),
+            renalHepaticSummary = RenalHepaticSummaryData("", "", emptyList(), emptyList(), "", emptyList(), "", emptyList()),
+            forbiddenCombinations = emptyList(),
+            crossAllergyRules = listOf("Правило перекрёстной аллергии 1", "Правило перекрёстной аллергии 2"),
+            typicalPrescribingErrors = emptyList(),
+            resistanceApp7 = ResistanceApp7Data("Прил. 7", "", emptyList())
+        )
+        var combos = 0
+        for ((area, _) in ABX_AREA_OPTIONS) {
+            for (ped in listOf(false, true)) {
+                for (hosp in listOf(false, true)) {
+                    for (allergy in listOf(0, 1, 2)) {
+                        val res = buildSimplifiedAbxRegimen(
+                            db = emptyDb,
+                            selectedAreas = listOf(area),
+                            isPediatric = ped,
+                            isHospital = hosp,
+                            riskIcu = false,
+                            riskPriorAbx = false,
+                            riskMrsa = false,
+                            riskEsbl = false,
+                            riskPseudo = false,
+                            needSourceControl = false,
+                            selectedGenotypes = emptyList(),
+                            allergyMode = allergy,
+                            gfr = 75.0
+                        )
+                        assertTrue("Empty firstLine for $area ped=$ped hosp=$hosp allergy=$allergy", res.firstLine.isNotEmpty())
+                        assertTrue("Empty alternatives for $area ped=$ped hosp=$hosp allergy=$allergy", res.alternatives.isNotEmpty())
+                        combos++
+                    }
+                }
+            }
+        }
+        println("=== SIMPLIFIED ABX MATRIX: $combos combinations, 0 issues ===")
+    }
 }
