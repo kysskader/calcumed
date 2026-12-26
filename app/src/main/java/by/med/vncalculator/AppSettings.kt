@@ -414,6 +414,32 @@ enum class AppSection(
             "Полные дословные тексты с интерактивным содержанием, быстрыми переходами к главам и поиском внутри открытого протокола."
         ),
         legalBasis = "Официальный реестр клинических протоколов Министерства здравоохранения Республики Беларусь (minzdrav.gov.by)."
+    ),
+    ANESTHESIOLOGY(
+        title = "Анестезиология",
+        shortLabel = "Анестезия",
+        subtitle = "Предоперационный осмотр и чек-листы (№ 57)",
+        badge = "№ 57",
+        overview = "Профильный экран анестезиолога-реаниматолога: предоперационные шкалы, дозы индукции / RSI, трудные ДП и экстренные чек-листы по Пост. № 57.",
+        features = listOf(
+            "12 профильных калькуляторов (ASA, МНОАР, RCRI, STOP-BANG, Москва-TD + EGRI, размеры ЭТТ, ОЦК/ABL, дозы индукции/RSI, Apfel, Альдретт).",
+            "6 пошаговых чек-листов: RSI, трудная интубация/CICO, LAST, злокачественная гипертермия, ПОТР и предоперационное голодание.",
+            "Прямой переход к тексту Постановления МЗ РБ № 57."
+        ),
+        legalBasis = "Постановление МЗ РБ № 57 от 19.04.2023 («Анестезиологическое обеспечение хирургических вмешательств»)."
+    ),
+    ICU_RESUSCITATION(
+        title = "Реанимация (ОРИТ)",
+        shortLabel = "ОРИТ",
+        subtitle = "Интенсивная терапия и экстренные алгоритмы",
+        badge = "№ 99/100",
+        overview = "Профильный экран отделения реанимации и интенсивной терапии: инфузия, КЩС, ИВЛ, шкалы тяжести и ургентные алгоритмы по Пост. № 99 и № 100.",
+        features = listOf(
+            "22 профильных калькулятора (инфузомат, КЩС, баланс жидкости со степенями гипогидратации, электролиты, стартовые параметры ИВЛ, SOFA, APACHE II, SAPS II, ШКГ, FOUR, RASS, CAM-ICU, ДВС).",
+            "8 пошаговых экстренных алгоритмов: СЛР/ACLS и ROSC, шок, анафилаксия, гиперкалиемия, гипонатриемия/ацидоз, эпистатус, массивная кровопотеря, ОПечН.",
+            "Быстрый переход к текстам Постановлений МЗ РБ № 99 и № 100."
+        ),
+        legalBasis = "Постановление МЗ РБ № 99 от 23.08.2021; Постановление МЗ РБ № 100 от 13.06.2023."
     )
 }
 
@@ -449,6 +475,7 @@ object AppSettings {
     private const val KEY_SECTION_ORDER = "section_order_v22"
     private const val KEY_DISABLED_SECTIONS = "disabled_sections_v22"
     private const val KEY_HAS_ACCEPTED_LEGAL = "has_accepted_legal_v22"
+    private const val KEY_AIR_SCREENS_MIGRATED = "air_screens_migrated_v22"
 
     var themeMode by mutableStateOf(ThemeMode.SYSTEM)
         private set
@@ -670,6 +697,22 @@ object AppSettings {
             ?.mapNotNull { name -> runCatching { AppSection.valueOf(name.trim()) }.getOrNull() }
             ?.distinct()
             ?.forEach { disabledSections.add(it) }
+
+        if (!prefs.getBoolean(KEY_AIR_SCREENS_MIGRATED, false)) {
+            val isHospitalProfile = pinnedSections.any { it == AppSection.ANTIBIOTICS || it == AppSection.DOSE_CALC || it == AppSection.VTE_ANTICOAG }
+            if (!isHospitalProfile) {
+                listOf(AppSection.ANESTHESIOLOGY, AppSection.ICU_RESUSCITATION).forEach {
+                    if (it !in disabledSections) disabledSections.add(it)
+                }
+            } else {
+                disabledSections.remove(AppSection.ANESTHESIOLOGY)
+                disabledSections.remove(AppSection.ICU_RESUSCITATION)
+            }
+            prefs.edit()
+                .putString(KEY_DISABLED_SECTIONS, disabledSections.joinToString(",") { it.name })
+                .putBoolean(KEY_AIR_SCREENS_MIGRATED, true)
+                .apply()
+        }
 
         pcBridgeCode = prefs.getString(KEY_PC_BRIDGE_CODE, "") ?: ""
         pcBridgeAutoCopy = prefs.getBoolean(KEY_PC_BRIDGE_AUTO_COPY, false)
@@ -901,10 +944,18 @@ object AppSettings {
     fun selectWorkProfile(context: Context, isHospital: Boolean) {
         val preset = if (isHospital) hospitalPreset else polyclinicPreset
         applyPinnedSections(context, preset)
+        val airScreens = listOf(AppSection.ANESTHESIOLOGY, AppSection.ICU_RESUSCITATION)
+        if (isHospital) {
+            disabledSections.removeAll(airScreens)
+        } else {
+            airScreens.forEach { if (it !in disabledSections) disabledSections.add(it) }
+        }
         hasChosenWorkProfile = true
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_HAS_CHOSEN_WORK_PROFILE, true)
+            .putString(KEY_DISABLED_SECTIONS, disabledSections.joinToString(",") { it.name })
+            .putBoolean(KEY_AIR_SCREENS_MIGRATED, true)
             .apply()
     }
 

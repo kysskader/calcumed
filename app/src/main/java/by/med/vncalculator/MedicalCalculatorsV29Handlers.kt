@@ -264,11 +264,23 @@ internal object MedicalCalculatorsV29Handlers {
                             val bal = actual + endo - totalOut
                             val sign = if (bal >= 0) "+" else ""
                             when {
-                                bal < -500 -> Triple(
-                                    "Гипогидратация (дефицит ${fmtInt(abs(bal))} мл/сут)",
-                                    true,
-                                    "\nФактический баланс: $sign${fmtInt(bal)} мл/сут — восполнить дефицит кристаллоидами/энтерально под контролем диуреза и АД."
-                                )
+                                bal < -500 -> {
+                                    val defMl = abs(bal)
+                                    val defPct = if (w > 0) (defMl / (w * 1000.0)) * 100.0 else 0.0
+                                    val (deg, degAdvice) = when {
+                                        defPct > 10.0 || defMl >= 6000.0 -> "III степень (тяжёлая)" to
+                                            "Экстренное восполнение 1–2 периферических вен или ЦВК: сбалансированные кристаллоиды (Рингер-лактат / Хартман), контроль КОС, Na⁺/K⁺/Cl⁻, лактата, креатинина, почасового диуреза и гемодинамики."
+                                        defPct >= 5.0 || defMl >= 2500.0 -> "II степень (средняя)" to
+                                            "Активная инфузия сбалансированных кристаллоидов в сочетании с энтеральной регидратацией (при отсутствии противопоказаний), контроль электролитов, КОС и почасового диуреза."
+                                        else -> "I степень (лёгкая)" to
+                                            "Восполнение дефицита кристаллоидами и/или энтерально под контролем диуреза, АД и ЧСС."
+                                    }
+                                    Triple(
+                                        "Гипогидратация — $deg (дефицит ${fmtInt(defMl)} мл / ${fmt(defPct, 1)}% МТ)",
+                                        true,
+                                        "\nФактический баланс: $sign${fmtInt(bal)} мл/сут ($deg, ${fmt(defPct, 1)}% массы тела)\nТактика: $degAdvice"
+                                    )
+                                }
                                 bal > 1000 -> Triple(
                                     "Гипергидратация / перегрузка ($sign${fmtInt(bal)} мл/сут)",
                                     true,
@@ -1160,11 +1172,26 @@ internal object MedicalCalculatorsV29Handlers {
             }
 
             "mnoar_anesthesia_risk" -> {
-                val tot = (s("patient_state", "0.5").toDoubleOrNull() ?: 0.5) +
-                    (s("surgery_volume", "1.0").toDoubleOrNull() ?: 1.0) +
-                    (s("anesthesia_type", "1.5").toDoubleOrNull() ?: 1.5)
-                val cls = when { tot <= 1.5 -> "I (незначительный)"; tot <= 3.0 -> "II (умеренный)"; tot <= 4.5 -> "III (значительный)"; tot <= 6.0 -> "IV (высокий)"; else -> "V (крайне высокий)" }
-                MedicalCalcOutput(fmt(tot, 1), "баллов (МНОАР)", if (b("is_emergency")) "Экстренное вмешательство" else "Плановое вмешательство", "Степень риска: $cls", tot > 4.5)
+                val stateScore = s("patient_status", s("patient_state", "0.5")).toDoubleOrNull() ?: 0.5
+                val surgScore = s("surgery_volume", "1.0").toDoubleOrNull() ?: 1.0
+                val anesthScore = s("anesthesia_type", "1.5").toDoubleOrNull() ?: 1.5
+                val emergAdd = if (b("is_emergency")) 1.0 else 0.0
+                val tot = stateScore + surgScore + anesthScore + emergAdd
+                val (cls, advice) = when {
+                    tot <= 1.5 -> "I степень (незначительный)" to "Стандартный периоперационный мониторинг."
+                    tot <= 3.0 -> "II степень (умеренный)" to "Плановая подготовка, коррекция сопутствующих заболеваний."
+                    tot <= 5.0 -> "III степень (значительный)" to "Расширенный мониторинг, оценка необходимости наблюдения в ОРИТ."
+                    tot <= 8.0 -> "IV степень (высокий)" to "Инвазивный мониторинг, резерв компонентов крови, послеоперационное ведение в ОРИТ."
+                    else -> "V степень (чрезвычайно высокий)" to "Операция по жизненным показаниям, полная реанимационная готовность и ОРИТ."
+                }
+                val modeTxt = if (b("is_emergency")) "Экстренное вмешательство (+1,0 б.)" else "Плановое вмешательство"
+                MedicalCalcOutput(
+                    primaryValue = fmt(tot, 1),
+                    unit = "баллов (МНОАР)",
+                    details = "$modeTxt\nСостояние: ${fmt(stateScore, 1)} • Операция: ${fmt(surgScore, 1)} • Анестезия: ${fmt(anesthScore, 1)}\nТактика: $advice",
+                    interpretation = "Риск: $cls",
+                    isWarning = tot >= 3.5
+                )
             }
 
             "modified_aldrete_score" -> {
@@ -1394,26 +1421,43 @@ internal object MedicalCalculatorsV29Handlers {
                 MedicalCalcOutput(fmt(anc, 2), "×10⁹/л (АЧН)", lines.joinToString("\n"), interp, blockChemo)
             }
 
-            "karnofsky_kps" -> {
-                val kps = i("kps_score", 90).coerceIn(0, 100)
-                val ecog = when { kps >= 90 -> 0; kps >= 70 -> 1; kps >= 50 -> 2; kps >= 30 -> 3; kps >= 10 -> 4; else -> 5 }
-                val rec = when {
-                    kps >= 80 -> "Хороший функциональный статус — возможна стандартная системная химиотерапия."
-                    kps >= 50 -> "Ограниченная активность — рассмотреть щадящие режимы ХМТ / редукцию доз и усиленную поддержку."
-                    else -> "Тяжёлое ограничение активности — приоритет симптоматической и паллиативной терапии."
+            "ecog_karnofsky_status", "karnofsky_kps", "ecog_performance_status" -> {
+                val mode = when (calcId) {
+                    "karnofsky_kps" -> "kps"
+                    "ecog_performance_status" -> "ecog"
+                    else -> s("scale_mode", "ecog")
                 }
-                MedicalCalcOutput("$kps%", "KPS (ECOG $ecog)", "Соответствует шкале ECOG: $ecog\n$rec", "Функциональный статус по Карновскому", kps < 50)
-            }
-
-            "ecog_performance_status" -> {
-                val ecog = i("ecog_score", 0).coerceIn(0, 5)
-                val kpsTxt = when (ecog) { 0 -> "90–100%"; 1 -> "70–80%"; 2 -> "50–60%"; 3 -> "30–40%"; 4 -> "10–20%"; else -> "0%" }
-                val rec = when {
-                    ecog <= 1 -> "Хороший статус — допуск к стандартным режимам ХМТ, хирургии и лучевой терапии."
-                    ecog == 2 -> "Умеренное снижение активности — возможны редукция доз, монотерапия и поддерживающая терапия."
-                    else -> "Низкая переносимость системного лечения — приоритет паллиативной помощи (если опухоль не высокочувствительна)."
+                if (mode == "kps") {
+                    val kps = i("kps_score", 80).coerceIn(0, 100)
+                    val ecog = when { kps >= 90 -> 0; kps >= 70 -> 1; kps >= 50 -> 2; kps >= 30 -> 3; kps >= 10 -> 4; else -> 5 }
+                    val rec = when {
+                        kps >= 70 -> "Хороший функциональный статус — допуск к стандартной системной ХМТ, хирургии и лучевой терапии."
+                        kps >= 50 -> "Умеренное ограничение — рассмотреть щадящие режимы ХМТ / редукцию доз и усиленную поддержку."
+                        else -> "Тяжёлое ограничение активности — приоритет симптоматической и паллиативной терапии."
+                    }
+                    MedicalCalcOutput(
+                        primaryValue = "$kps%",
+                        unit = "ECOG $ecog",
+                        details = "Соответствие: Карновский $kps% ↔ ECOG $ecog\nТактика: $rec",
+                        interpretation = "Функциональный статус (Карновский $kps% / ECOG $ecog)",
+                        isWarning = kps < 50
+                    )
+                } else {
+                    val ecog = i("ecog_grade", i("ecog_score", 1)).coerceIn(0, 5)
+                    val kpsTxt = when (ecog) { 0 -> "90–100%"; 1 -> "70–80%"; 2 -> "50–60%"; 3 -> "30–40%"; 4 -> "10–20%"; else -> "0%" }
+                    val rec = when {
+                        ecog <= 1 -> "Хороший функциональный статус — допуск к стандартным режимам ХМТ, хирургии и лучевой терапии."
+                        ecog == 2 -> "Умеренное снижение активности — возможны редукция доз, монотерапия и поддерживающая терапия."
+                        else -> "Низкая переносимость системного лечения — приоритет паллиативной помощи (если опухоль не высокочувствительна)."
+                    }
+                    MedicalCalcOutput(
+                        primaryValue = "ECOG $ecog",
+                        unit = "Карновский $kpsTxt",
+                        details = "Соответствие: ECOG $ecog ↔ индекс Карновского $kpsTxt\nТактика: $rec",
+                        interpretation = "Функциональный статус (ECOG $ecog / KPS $kpsTxt)",
+                        isWarning = ecog >= 3
+                    )
                 }
-                MedicalCalcOutput("$ecog", "ECOG (KPS $kpsTxt)", "Соответствует индексу Карновского: $kpsTxt\n$rec", "Статус активности ECOG (ВОЗ)", ecog >= 3)
             }
 
             "mascc_febrile_neutropenia" -> {
@@ -1551,13 +1595,147 @@ internal object MedicalCalculatorsV29Handlers {
 
             "blood_volume_and_abl" -> {
                 val w = req("weight_kg") ?: return null
-                val k = when (s("patient_group", "adult_male")) { "adult_female" -> 65.0; "child_1_12" -> 75.0; "infant_lt_1" -> 80.0; "preterm" -> 90.0; else -> 70.0 }
+                val k = when (s("patient_group", "male")) {
+                    "female", "adult_female" -> 65.0
+                    "child", "child_1_12" -> 75.0
+                    "neonate", "infant_lt_1" -> 85.0
+                    "preterm" -> 90.0
+                    else -> 70.0
+                }
                 val bv = w * k
-                val ht0 = d("ht_initial", 40.0) ?: 40.0
-                val htMin = d("ht_target", 24.0) ?: 24.0
+                val ht0 = d("ht_initial", 42.0) ?: 42.0
+                val htMin = d("ht_min", d("ht_target", 24.0) ?: 24.0) ?: 24.0
                 val avgHt = (ht0 + htMin) / 2.0
                 val abl = if (avgHt > 0 && ht0 > htMin) bv * (ht0 - htMin) / avgHt else 0.0
-                MedicalCalcOutput(fmtInt(abl), "мл (ABL)", "Расчётный ОЦК: ${fmtInt(bv)} мл (${fmtInt(k)} мл/кг)", "Допустимая кровопотеря (формула Gross)")
+                val pct15 = bv * 0.15
+                val pct30 = bv * 0.30
+                MedicalCalcOutput(
+                    primaryValue = fmtInt(abl),
+                    unit = "мл (ABL)",
+                    details = "Расчётный ОЦК: ${fmtInt(bv)} мл (${fmtInt(k)} мл/кг)\nПороги кровопотери: 15% = ${fmtInt(pct15)} мл • 30% = ${fmtInt(pct30)} мл\nТактика: до ${fmtInt(abl)} мл восполняйте кристаллоидами (3:1) / коллоидами (1:1); при превышении ABL или нестабильной гемодинамике — вопрос о трансфузии эритроцитов (при ИБС целевой Ht ≥ 27–30%).",
+                    interpretation = "Максимально допустимая кровопотеря (Ht ${fmt(ht0, 0)}% → ${fmt(htMin, 0)}%)",
+                    isWarning = ht0 <= htMin || abl < 500.0
+                )
+            }
+
+            "anesthesia_induction_doses" -> {
+                val w = req("weight_kg") ?: return null
+                val h = d("height_cm", 172.0) ?: 172.0
+                val isFemale = s("sex", "male") == "female"
+                val ibw = max(30.0, (if (isFemale) 45.5 else 50.0) + 0.91 * (h - 152.4))
+                val bmi = w / ((h / 100.0) * (h / 100.0))
+                val effW = if (bmi >= 30.0) ibw + 0.4 * (w - ibw) else w
+                val mode = s("induction_mode", "standard")
+                val propLow: Double
+                val propHigh: Double
+                val rocDose: Double
+                val rocLabel: String
+                val modeNote: String
+                when (mode) {
+                    "elderly_frail" -> {
+                        propLow = 1.0; propHigh = 1.5; rocDose = 0.6; rocLabel = "0,6 мг/кг (стандарт)"
+                        modeNote = "Медленное дробное введение (титрация по эффекту), держите вазопрессор наготове."
+                    }
+                    "rsi" -> {
+                        propLow = 1.5; propHigh = 2.0; rocDose = 1.2; rocLabel = "1,0–1,2 мг/кг (RSI)"
+                        modeNote = "Преоксигенация 3–5 мин 100% O₂, фиксированная доза гипнотика, без ручной вентиляции маской, интубация через 45–60 с, капнография."
+                    }
+                    else -> {
+                        propLow = 1.5; propHigh = 2.5; rocDose = 0.6; rocLabel = "0,6 мг/кг"
+                        modeNote = "Преоксигенация 3–5 мин, титрация гипнотика по клиническим признакам."
+                    }
+                }
+                val propLo = effW * propLow
+                val propHi = effW * propHigh
+                val ketLo = effW * 1.0
+                val ketHi = effW * 2.0
+                val fentLo = effW * 1.5
+                val fentHi = effW * 3.0
+                val rocMg = effW * rocDose
+                val suxLo = w * 1.0
+                val suxHi = w * 1.5
+                val modeTitle = when (mode) {
+                    "elderly_frail" -> "Пожилые / ослабленные / ASA III–IV"
+                    "rsi" -> "Быстрая последовательная индукция (RSI)"
+                    else -> "Стандартная индукция (взрослые)"
+                }
+                val wNote = if (bmi >= 30.0) " (расчёт по AdjBW ${fmt(effW, 1)} кг; ИМТ ${fmt(bmi, 1)})" else " (вес ${fmt(w, 1)} кг)"
+                MedicalCalcOutput(
+                    primaryValue = "${fmtInt(propLo)}–${fmtInt(propHi)} мг",
+                    unit = "Пропофол",
+                    details = "Пропофол: ${fmtInt(propLo)}–${fmtInt(propHi)} мг$wNote\nКетамин (альтернатива при шоке): ${fmtInt(ketLo)}–${fmtInt(ketHi)} мг\nФентанил: ${fmtInt(fentLo)}–${fmtInt(fentHi)} мкг\nРокуроний ($rocLabel): ${fmt(rocMg, 0)} мг\nСукцинилхолин (если нет противопоказаний): ${fmtInt(suxLo)}–${fmtInt(suxHi)} мг\nТактика: $modeNote",
+                    interpretation = modeTitle,
+                    isWarning = mode == "rsi" || mode == "elderly_frail"
+                )
+            }
+
+            "cam_icu_delirium" -> {
+                val rass = s("rass_level", "ge_minus3")
+                if (rass == "minus4_5") {
+                    MedicalCalcOutput(
+                        primaryValue = "Неоценимо",
+                        unit = "RASS −4/−5",
+                        details = "Глубокая седация или кома — тест CAM-ICU невозможен.\nТактика: оцените показания к снижению седации / тесту спонтанного пробуждения и повторите скрининг при RASS ≥ −3.",
+                        interpretation = "Оценка делирия невозможна (RASS −4/−5)",
+                        isWarning = true
+                    )
+                } else {
+                    val f1 = b("f1_fluctuation")
+                    val f2 = b("f2_inattention")
+                    val f3 = b("f3_altered_loc")
+                    val f4 = b("f4_disorganized")
+                    val positive = f1 && f2 && (f3 || f4)
+                    val summary = "F1 (флуктуация): ${if (f1) "+" else "−"} • F2 (внимание): ${if (f2) "+" else "−"} • F3 (RASS≠0): ${if (f3) "+" else "−"} • F4 (мышление): ${if (f4) "+" else "−"}"
+                    if (positive) {
+                        MedicalCalcOutput(
+                            primaryValue = "CAM-ICU (+)",
+                            unit = "делирий",
+                            details = "$summary\nТактика: исключите обратимые причины (гипоксия, боль, инфекция, задержка мочи, электролитные нарушения, отмена бензодиазепинов); примените протокол ABCDEF (оценка боли, лёгкая седация, ранняя мобилизация, нормализация сна).",
+                            interpretation = "Выявлен делирий ОРИТ",
+                            isWarning = true
+                        )
+                    } else {
+                        MedicalCalcOutput(
+                            primaryValue = "CAM-ICU (−)",
+                            unit = "нет делирия",
+                            details = "$summary\nТактика: продолжить профилактику делирия и повторный скрининг 1–2 раза в смену.",
+                            interpretation = "Признаков делирия не выявлено",
+                            isWarning = false
+                        )
+                    }
+                }
+            }
+
+            "ivl_pbw_vt_peep" -> {
+                val h = req("height_cm") ?: return null
+                val isFemale = s("sex", "male") == "female"
+                val pbw = max(25.0, (if (isFemale) 45.5 else 50.0) + 0.91 * (h - 152.4))
+                val mode = s("vent_mode", "ards_protective")
+                val vt4 = pbw * 4.0
+                val vt6 = pbw * 6.0
+                val vt7 = pbw * 7.0
+                val vt8 = pbw * 8.0
+                val vtTarget = if (mode == "ards_protective") vt6 else vt7
+                val fio2 = (d("fio2_pct", 40.0) ?: 40.0).coerceIn(21.0, 100.0)
+                val (lowPeep, highPeep) = when {
+                    fio2 <= 30 -> "5" to "12–14"
+                    fio2 <= 40 -> "5–8" to "14–16"
+                    fio2 <= 50 -> "8–10" to "16–20"
+                    fio2 <= 60 -> "10" to "20"
+                    fio2 <= 70 -> "10–14" to "20–22"
+                    fio2 <= 80 -> "14" to "22"
+                    fio2 <= 90 -> "14–18" to "22–24"
+                    else -> "18–24" to "24"
+                }
+                val startRr = if (mode == "ards_protective") "16–22 /мин" else "12–16 /мин"
+                val strat = if (mode == "ards_protective") "Протективная ИВЛ (ОРДС, 6 мл/кг PBW)" else "Стандартная ИВЛ (6–8 мл/кг PBW)"
+                MedicalCalcOutput(
+                    primaryValue = fmtInt(vtTarget),
+                    unit = "мл (Vt)",
+                    details = "Должная масса (PBW): ${fmt(pbw, 1)} кг\nДиапазон Vt: 4 мл/кг = ${fmtInt(vt4)} • 6 мл/кг = ${fmtInt(vt6)} • 8 мл/кг = ${fmtInt(vt8)} мл\nРекомендуемый PEEP при FiO₂ ${fmtInt(fio2)}%: Low $lowPeep см H₂O (High $highPeep см H₂O)\nСтартовая ЧД: $startRr\nЦели безопасности: Pplat ≤ 30 см H₂O, ΔP < 15 см H₂O, SpO₂ 88–95% (ОРДС) / 92–96% (стандарт).",
+                    interpretation = strat,
+                    isWarning = mode == "ards_protective" || fio2 >= 60.0
+                )
             }
 
             "apache2_and_saps2" -> {

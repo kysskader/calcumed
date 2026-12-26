@@ -296,6 +296,7 @@ fun VnMainScreen() {
     var searchOncoQuery by remember { mutableStateOf("") }
     var searchAbxQuery by remember { mutableStateOf("") }
     var expanded1201Key by remember { mutableStateOf<String?>(null) }
+    var airResetToken by remember { mutableIntStateOf(0) }
     var count1657 by remember { mutableIntStateOf(VnCalculatorEngine.order1657Directory.size) }
     var count1201 by remember { mutableIntStateOf(VnCalculatorEngine.order1201Directory.size) }
     var showAboutPage by remember { mutableStateOf(false) }
@@ -863,6 +864,8 @@ fun VnMainScreen() {
                                         AppSection.VTE_SCALES -> "Калькуляторы и шкалы"
                                         AppSection.VTE_ANTICOAG -> "Антикоагулянты и мост"
                                         AppSection.CLINICAL_PROTOCOLS -> "Клинические протоколы"
+                                        AppSection.ANESTHESIOLOGY -> "Анестезиология"
+                                        AppSection.ICU_RESUSCITATION -> "Реанимация (ОРИТ)"
                                     },
                                     style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.5.sp, letterSpacing = (-0.3).sp),
                                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -891,6 +894,8 @@ fun VnMainScreen() {
                                         else -> "Расчёт доз НМГ и ПОАК с учётом СКФ • Постановление № 17"
                                     }
                                     AppSection.CLINICAL_PROTOCOLS -> "МЗ РБ • по специальностям • ${clinicalProtocolsState.totalProtocolCount}"
+                                    AppSection.ANESTHESIOLOGY -> "Пост. МЗ РБ № 57 • предоперационный осмотр и чек-листы"
+                                    AppSection.ICU_RESUSCITATION -> "Пост. МЗ РБ № 99 и № 100 • интенсивная терапия"
                                 }
                                 if (subtitleText.isNotBlank()) {
                                     Text(
@@ -1057,7 +1062,7 @@ fun VnMainScreen() {
                                     }
                                     if (summary != null) {
                                         clinicalProtocolsState.openedProtocol = summary
-                                        returnToSection = AppSection.FAVORITES
+                                        returnToSection = currentSection
                                         currentSection = AppSection.CLINICAL_PROTOCOLS
                                     }
                                 }
@@ -1068,6 +1073,7 @@ fun VnMainScreen() {
                                 returnToSection = currentSection
                                 currentSection = AppSection.VTE_SCALES
                             },
+                            airResetToken = airResetToken,
                             onOpen1201 = { q ->
                                 search1201Query = q
                                 returnToSection = AppSection.FAVORITES
@@ -1157,6 +1163,35 @@ fun VnMainScreen() {
                         animatePanelTo(target)
                     },
                     onSelectSection = { sec ->
+                        if (sec == currentSection) {
+                            when (sec) {
+                                AppSection.VTE_SCALES -> medCalcState.clearToRoot()
+                                AppSection.CLINICAL_PROTOCOLS -> {
+                                    clinicalProtocolsState.isProtocolFullscreen = false
+                                    clinicalProtocolsState.openedProtocol = null
+                                    clinicalProtocolsState.selectedSpecialty = null
+                                    clinicalProtocolsState.searchQuery = ""
+                                    clinicalProtocolsState.showFavoritesOnly = false
+                                }
+                                AppSection.ANTIBIOTICS -> {
+                                    searchAbxQuery = ""
+                                    abxSubMode = AbxSubMode.NOSOLOGIES
+                                }
+                                AppSection.ORDER_1657 -> search1657Query = ""
+                                AppSection.VN_MEMO -> searchVnMemoQuery = ""
+                                AppSection.ORDER_1201 -> {
+                                    expanded1201Key = null
+                                    search1201Query = ""
+                                }
+                                AppSection.ONCO_389 -> searchOncoQuery = ""
+                                AppSection.VTE_ANTICOAG -> {
+                                    vteUiState.periopSearch = ""
+                                    vteAnticoagMode = VteSubMode.DOSES
+                                }
+                                AppSection.ANESTHESIOLOGY, AppSection.ICU_RESUSCITATION -> airResetToken++
+                                else -> {}
+                            }
+                        }
                         returnToSection = null
                         currentSection = sec
                         showSwipeHint = false
@@ -1905,6 +1940,8 @@ private fun SectionIcon(section: AppSection, selected: Boolean) {
         AppSection.VTE_SCALES -> R.drawable.ic_sec_vte_scales
         AppSection.VTE_ANTICOAG -> R.drawable.ic_sec_vte_anticoag
         AppSection.CLINICAL_PROTOCOLS -> R.drawable.ic_sec_clinical_protocols
+        AppSection.ANESTHESIOLOGY -> R.drawable.ic_sec_anesthesiology
+        AppSection.ICU_RESUSCITATION -> R.drawable.ic_sec_icu
     }
     var wasSelected by remember(section) { mutableStateOf(selected) }
     val scale = remember(section) { Animatable(1f) }
@@ -2008,7 +2045,9 @@ private fun SectionIcon(section: AppSection, selected: Boolean) {
                 AppSection.ORDER_1657,
                 AppSection.VN_MEMO,
                 AppSection.ORDER_1201,
-                AppSection.CLINICAL_PROTOCOLS -> {
+                AppSection.CLINICAL_PROTOCOLS,
+                AppSection.ANESTHESIOLOGY,
+                AppSection.ICU_RESUSCITATION -> {
                     launch {
                         rotation.animateTo(
                             0f,
@@ -2080,6 +2119,7 @@ private fun SectionContent(
     onOpen1201: (String) -> Unit = {},
     onOpenAntibiotic: (String) -> Unit = {},
     onOpen1657FromFavorites: (String) -> Unit = {},
+    airResetToken: Int = 0,
     onReturnToFavorites: (() -> Unit)? = null
 ) {
     val cardScale = AppSettings.cardFontSize.cardTextScaleFactor
@@ -2197,6 +2237,18 @@ private fun SectionContent(
         AppSection.CLINICAL_PROTOCOLS -> ClinicalProtocolsScreen(
             state = clinicalProtocolsState,
             onReturnToFavorites = onReturnToFavorites
+        )
+        AppSection.ANESTHESIOLOGY -> AnesthesiologyScreen(
+            resetToken = airResetToken,
+            cardScale = cardScale,
+            onOpenCalculator = onOpenCalculatorById,
+            onOpenProtocolById = onOpenProtocolById
+        )
+        AppSection.ICU_RESUSCITATION -> IcuResuscitationScreen(
+            resetToken = airResetToken,
+            cardScale = cardScale,
+            onOpenCalculator = onOpenCalculatorById,
+            onOpenProtocolById = onOpenProtocolById
         )
     }
 }

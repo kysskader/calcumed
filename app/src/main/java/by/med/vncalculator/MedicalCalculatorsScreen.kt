@@ -130,6 +130,13 @@ class MedicalCalculatorsUiState {
     fun closeSubScreen() {
         navigateBack()
     }
+
+    fun clearToRoot() {
+        backStack.clear()
+        activeCalculatorId = null
+        searchQuery = ""
+        showFavoritesOnly = false
+    }
 }
 
 internal fun calcIconFor(iconKey: String, categoryId: String): ImageVector = when (iconKey) {
@@ -1579,27 +1586,63 @@ private fun MedicalCalculatorDetailScreen(
                             } else {
                                 "Рекомендации"
                             }
+                            val detailLines = result.details
+                                .lines()
+                                .map { it.trim() }
+                                .filter { it.isNotEmpty() }
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = resColor.copy(alpha = 0.08f),
-                                border = BorderStroke(0.8.dp, resColor.copy(alpha = 0.28f)),
+                                border = BorderStroke(1.dp, resColor.copy(alpha = 0.30f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
                                         text = detailsTitle,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.8.sp * cardScale),
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp * cardScale),
                                         fontWeight = FontWeight.Bold,
                                         color = resColor
                                     )
-                                    Text(
-                                        text = formatClinicalText(result.details, primaryColor, mutedColor, errorColor, tertiaryColor),
-                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.6.sp * cardScale, lineHeight = 18.sp * cardScale),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                    detailLines.forEach { line ->
+                                        val cleanLine = line.removePrefix("•").trim()
+                                        val colonIdx = cleanLine.indexOf(':')
+                                        val isLabeled = colonIdx in 2..36 && !cleanLine.substring(0, colonIdx).contains("http")
+                                        val styledLine = if (isLabeled) {
+                                            androidx.compose.ui.text.buildAnnotatedString {
+                                                pushStyle(
+                                                    androidx.compose.ui.text.SpanStyle(
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = resColor
+                                                    )
+                                                )
+                                                append(cleanLine.substring(0, colonIdx + 1))
+                                                pop()
+                                                append(" ")
+                                                append(
+                                                    formatClinicalText(
+                                                        cleanLine.substring(colonIdx + 1).trim(),
+                                                        primaryColor,
+                                                        mutedColor,
+                                                        errorColor,
+                                                        tertiaryColor
+                                                    )
+                                                )
+                                            }
+                                        } else {
+                                            formatClinicalText(cleanLine, primaryColor, mutedColor, errorColor, tertiaryColor)
+                                        }
+                                        Text(
+                                            text = styledLine,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontSize = 14.5.sp * cardScale,
+                                                lineHeight = 21.5.sp * cardScale
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
                             }
                         }

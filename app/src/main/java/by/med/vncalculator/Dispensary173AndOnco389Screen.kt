@@ -788,8 +788,7 @@ fun Onco389Screen(
                 ProfileCalculatorsGrid(
                     calculatorIds = listOf(
                         "anc_absolute_neutrophils",
-                        "karnofsky_kps",
-                        "ecog_performance_status",
+                        "ecog_karnofsky_status",
                         "mascc_febrile_neutropenia",
                         "bsa_mosteller_and_dubois",
                         "khorana_vte_score",

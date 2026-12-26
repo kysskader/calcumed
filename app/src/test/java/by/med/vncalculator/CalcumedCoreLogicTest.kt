@@ -907,5 +907,36 @@ class CalcumedCoreLogicTest {
         assertFalse(ancOff.details.contains("Тромбоциты:"))
         val ancOn = MedicalCalculatorsEngine.evaluateMedicalCalculator("anc_absolute_neutrophils", mapOf("wbc" to "4.5", "segs_pct" to "50", "bands_pct" to "4", "show_chemo_clearance" to "true", "platelets" to "50"))!!
         assertTrue(ancOn.details.contains("Тромбоциты:"))
+
+        // Hypohydration degrees in fluid_icu_balance (Post. No 100)
+        val fbDeg1 = MedicalCalculatorsEngine.evaluateMedicalCalculator("fluid_icu_balance", mapOf("weight_kg" to "70", "diuresis_ml" to "2500", "has_actual_intake" to "true", "actual_intake_ml" to "1000"))!!
+        assertTrue("Expected I степень, got ${fbDeg1.interpretation}", fbDeg1.interpretation.contains("I степень"))
+        val fbDeg2 = MedicalCalculatorsEngine.evaluateMedicalCalculator("fluid_icu_balance", mapOf("weight_kg" to "70", "diuresis_ml" to "4000", "has_actual_intake" to "true", "actual_intake_ml" to "500"))!!
+        assertTrue("Expected II степень, got ${fbDeg2.interpretation}", fbDeg2.interpretation.contains("II степень"))
+        val fbDeg3 = MedicalCalculatorsEngine.evaluateMedicalCalculator("fluid_icu_balance", mapOf("weight_kg" to "60", "diuresis_ml" to "7000", "has_actual_intake" to "true", "actual_intake_ml" to "500"))!!
+        assertTrue("Expected III степень, got ${fbDeg3.interpretation}", fbDeg3.interpretation.contains("III степень"))
+
+        // Merged ECOG + Karnofsky
+        val ecog1 = MedicalCalculatorsEngine.evaluateMedicalCalculator("ecog_karnofsky_status", mapOf("scale_mode" to "ecog", "ecog_grade" to "1"))!!
+        assertEquals("ECOG 1", ecog1.primaryValue)
+        assertTrue(ecog1.unit.contains("70–80%"))
+        val kps80 = MedicalCalculatorsEngine.evaluateMedicalCalculator("ecog_karnofsky_status", mapOf("scale_mode" to "kps", "kps_score" to "80"))!!
+        assertEquals("80%", kps80.primaryValue)
+        assertTrue(kps80.unit.contains("ECOG 1"))
+
+        // 5 anesthesia/ICU calculators
+        val mnoar = MedicalCalculatorsEngine.evaluateMedicalCalculator("mnoar_anesthesia_risk", mapOf("patient_status" to "2.0", "surgery_volume" to "1.5", "anesthesia_type" to "2.0", "is_emergency" to "true"))!!
+        assertEquals("6,5", mnoar.primaryValue)
+        val abl = MedicalCalculatorsEngine.evaluateMedicalCalculator("blood_volume_and_abl", mapOf("patient_group" to "male", "weight_kg" to "80", "ht_initial" to "42", "ht_min" to "24"))!!
+        assertTrue(abl.primaryValue.toInt() > 2500)
+        val ind = MedicalCalculatorsEngine.evaluateMedicalCalculator("anesthesia_induction_doses", mapOf("weight_kg" to "75", "height_cm" to "175", "sex" to "male", "induction_mode" to "rsi"))!!
+        assertTrue(ind.details.contains("Рокуроний") && ind.details.contains("Сукцинилхолин"))
+        val camPos = MedicalCalculatorsEngine.evaluateMedicalCalculator("cam_icu_delirium", mapOf("rass_level" to "ge_minus3", "f1_fluctuation" to "true", "f2_inattention" to "true", "f3_altered_loc" to "true"))!!
+        assertEquals("CAM-ICU (+)", camPos.primaryValue)
+        val camComa = MedicalCalculatorsEngine.evaluateMedicalCalculator("cam_icu_delirium", mapOf("rass_level" to "minus4_5"))!!
+        assertEquals("Неоценимо", camComa.primaryValue)
+        val ivl = MedicalCalculatorsEngine.evaluateMedicalCalculator("ivl_pbw_vt_peep", mapOf("sex" to "male", "height_cm" to "175", "vent_mode" to "ards_protective", "fio2_pct" to "60"))!!
+        assertTrue(ivl.primaryValue.toInt() in 400..440)
+        assertTrue(ivl.details.contains("PEEP"))
     }
 }
