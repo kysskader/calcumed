@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.*
@@ -105,6 +106,7 @@ fun OcrCropDialog(
     bitmap: Bitmap,
     queuedPages: List<Bitmap> = emptyList(),
     onAddPageCamera: (Bitmap) -> Unit = {},
+    onAddPageGallery: (Bitmap) -> Unit = {},
     onRemoveQueuedPage: (Int) -> Unit = {},
     onRotate: () -> Unit,
     onPickGallery: () -> Unit,
@@ -433,6 +435,7 @@ fun OcrCropDialog(
                 }
             }
 
+            var addMenuOpen by remember { mutableStateOf(false) }
             Spacer(Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
@@ -444,14 +447,37 @@ fun OcrCropDialog(
                 ) {
                     Text("Отмена", color = Color(0xFFE0F2E5), maxLines = 1)
                 }
-                OutlinedButton(
-                    onClick = { onAddPageCamera(cropCurrent()) },
-                    modifier = Modifier.weight(0.95f).height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, Color(0xFF66BB6A)),
-                    contentPadding = PaddingValues(horizontal = 8.dp)
-                ) {
-                    Text("+ Стр.", color = Color(0xFFA5D6A7), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Box(modifier = Modifier.weight(0.95f)) {
+                    OutlinedButton(
+                        onClick = { addMenuOpen = true },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, Color(0xFF66BB6A)),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text("+ Стр.", color = Color(0xFFA5D6A7), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                    DropdownMenu(
+                        expanded = addMenuOpen,
+                        onDismissRequest = { addMenuOpen = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Камера") },
+                            leadingIcon = { Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            onClick = {
+                                addMenuOpen = false
+                                onAddPageCamera(cropCurrent())
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Галерея") },
+                            leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            onClick = {
+                                addMenuOpen = false
+                                onAddPageGallery(cropCurrent())
+                            }
+                        )
+                    }
                 }
                 Button(
                     onClick = { onRecognize(cropCurrent()) },
@@ -500,6 +526,7 @@ fun OcrResultDialog(
     val computedSummary = remember(displayedRaw) { summarizeDischargeForAnamnesis(displayedRaw) }
     var summaryTextField by remember(computedSummary) { mutableStateOf(TextFieldValue(computedSummary)) }
     var selectedTab by remember(parseResult) { mutableIntStateOf(if (parseResult.isLabSlip) 0 else 2) }
+    var isEditingText by remember(parseResult, selectedTab) { mutableStateOf(false) }
 
     fun activeFragment(tfv: TextFieldValue): Pair<String, Boolean> {
         val sel = tfv.selection
@@ -790,6 +817,7 @@ fun OcrResultDialog(
                         OutlinedTextField(
                             value = summaryTextField,
                             onValueChange = { summaryTextField = it },
+                            readOnly = !isEditingText,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -800,11 +828,44 @@ fun OcrResultDialog(
                             ),
                             label = { Text("Выжимка для анамнеза (без анализов)") }
                         )
-                        Text(
-                            "Выделите часть текста пальцем, чтобы отправить на ПК только фрагмент",
-                            fontSize = 10.5.sp * cardScale,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                if (isEditingText) "Режим редактирования" else "Выделите текст пальцем — клавиатура не мешает",
+                                modifier = Modifier.weight(1f),
+                                fontSize = 10.5.sp * cardScale,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Surface(
+                                onClick = { isEditingText = !isEditingText },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isEditingText) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        if (isEditingText) Icons.Default.Check else Icons.Default.Edit,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp),
+                                        tint = if (isEditingText) MaterialTheme.colorScheme.onPrimaryContainer else primary
+                                    )
+                                    Text(
+                                        if (isEditingText) "Готово" else "Править",
+                                        fontSize = 11.5.sp * cardScale,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (isEditingText) MaterialTheme.colorScheme.onPrimaryContainer else primary
+                                    )
+                                }
+                            }
+                        }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = { copyToClipboardAndMaybeBridge(context, "Выжимка OCR", summaryFrag, "Выжимка скопирована") },
@@ -832,6 +893,7 @@ fun OcrResultDialog(
                     OutlinedTextField(
                         value = rawTextField,
                         onValueChange = { rawTextField = it },
+                        readOnly = !isEditingText,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -842,11 +904,44 @@ fun OcrResultDialog(
                         ),
                         label = { Text("Распознанный текст") }
                     )
-                    Text(
-                        "Выделите часть текста пальцем, чтобы отправить на ПК только фрагмент",
-                        fontSize = 10.5.sp * cardScale,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            if (isEditingText) "Режим редактирования" else "Выделите текст пальцем — клавиатура не мешает",
+                            modifier = Modifier.weight(1f),
+                            fontSize = 10.5.sp * cardScale,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Surface(
+                            onClick = { isEditingText = !isEditingText },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isEditingText) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    if (isEditingText) Icons.Default.Check else Icons.Default.Edit,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = if (isEditingText) MaterialTheme.colorScheme.onPrimaryContainer else primary
+                                )
+                                Text(
+                                    if (isEditingText) "Готово" else "Править",
+                                    fontSize = 11.5.sp * cardScale,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (isEditingText) MaterialTheme.colorScheme.onPrimaryContainer else primary
+                                )
+                            }
+                        }
+                    }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { copyToClipboardAndMaybeBridge(context, "Текст OCR", rawFrag, "Текст скопирован") },

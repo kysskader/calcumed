@@ -852,8 +852,11 @@ fun VnMainScreen() {
         return
     }
 
+    var pendingOcrTrigger by remember { mutableStateOf(false) }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
+        gesturesEnabled = false,
         drawerContent = {
             ModalDrawerSheet(modifier = Modifier.fillMaxSize(), drawerShape = RoundedCornerShape(0.dp)) {
                 SettingsDrawerContent(
@@ -863,6 +866,10 @@ fun VnMainScreen() {
                     onOpenAboutPage = {
                         scope.launch { drawerState.close() }
                         showAboutPage = true
+                    },
+                    onOpenScanner = {
+                        scope.launch { drawerState.close() }
+                        pendingOcrTrigger = true
                     }
                 )
             }
@@ -967,6 +974,13 @@ fun VnMainScreen() {
             fun startOcrCapture() {
                 val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                 if (hasPerm) launchOcrCamera() else ocrPermLauncher.launch(Manifest.permission.CAMERA)
+            }
+
+            LaunchedEffect(pendingOcrTrigger) {
+                if (pendingOcrTrigger) {
+                    pendingOcrTrigger = false
+                    startOcrCapture()
+                }
             }
 
             Scaffold(
@@ -1430,6 +1444,11 @@ fun VnMainScreen() {
                         ocrQueuedPages.add(cropped)
                         ocrCropBitmap = null
                         startOcrCapture()
+                    },
+                    onAddPageGallery = { cropped ->
+                        ocrQueuedPages.add(cropped)
+                        ocrCropBitmap = null
+                        ocrGalleryLauncher.launch("image/*")
                     },
                     onRemoveQueuedPage = { idx ->
                         if (idx in ocrQueuedPages.indices) {

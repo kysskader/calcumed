@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
@@ -67,7 +68,8 @@ fun SettingsDrawerContent(
     appVersionName: String,
     channelUrl: String = DEFAULT_APP_TELEGRAM_URL,
     onClose: () -> Unit,
-    onOpenAboutPage: () -> Unit
+    onOpenAboutPage: () -> Unit,
+    onOpenScanner: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -105,6 +107,9 @@ fun SettingsDrawerContent(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
+            IconButton(onClick = onOpenScanner) {
+                Icon(Icons.Default.CameraAlt, contentDescription = "Сканер")
+            }
             IconButton(onClick = { shareCalcumedApp(context, appVersionName, channelUrl) }) {
                 Icon(Icons.Default.Share, contentDescription = "Поделиться")
             }

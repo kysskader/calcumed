@@ -736,14 +736,12 @@ private fun VteDosesSection(
                     }
 
                     val modeLabel = if (doseCalcState.renalCalcMode == RenalCalcMode.AKI) "ОПП (Jelliffe)" else "CKD-EPI 2021"
-                    val gfrSummaryBadge = effectiveCrCl?.let { "${formatDoseNumber(it)} мл/мин" } ?: "не задана"
                     IosAccordionCard(
                         title = "Расчёт СКФ / ОПП",
                         expanded = gfrPanelExpanded,
                         onToggle = { gfrPanelExpanded = !gfrPanelExpanded },
                         animMode = animMode,
                         cardScale = cardScale,
-                        trailingLabel = "$modeLabel • $gfrSummaryBadge",
                         compact = true
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
