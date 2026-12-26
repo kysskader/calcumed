@@ -195,4 +195,33 @@ class OcrLabParserTest {
         assertTrue("Expected shadowed paper > 245, got ${norm[20 * w + 20]}", norm[20 * w + 20] > 245)
         assertTrue("Expected bright paper > 245, got ${norm[20 * w + 90]}", norm[20 * w + 90] > 245)
     }
+
+    @Test
+    fun parseEdanAbgSlip_withCyrillicHomoglyphsAndDroppedSigns() {
+        val sample = """
+            рН 7.360
+            рО2 71 mmHg
+            рСО2 30.0 mmHg
+            Нсt 30 %
+            tНb(est),r 101 g/L
+            К 3.1 mmol/L
+            Са++ 0.89 mmol/L
+            С1- 106 mmol/L
+            НСО3-act,r 16.6 mmol/L
+            ВЕ(ecf),r -8.9 mmol/L
+        """.trimIndent()
+        val res = parseOcrLabText(sample)
+        assertTrue(res.isLabSlip)
+        val byId = res.fields.associateBy { it.id }
+        assertEquals("7.36", byId["ph"]?.value)
+        assertEquals("71", byId["po2"]?.value)
+        assertEquals("30", byId["pco2"]?.value)
+        assertEquals("30", byId["hct"]?.value)
+        assertEquals("101", byId["hb"]?.value)
+        assertEquals("3.1", byId["k"]?.value)
+        assertEquals("0.89", byId["ca_ion"]?.value)
+        assertEquals("106", byId["cl"]?.value)
+        assertEquals("16.6", byId["hco3"]?.value)
+        assertEquals("-8.9", byId["be"]?.value)
+    }
 }

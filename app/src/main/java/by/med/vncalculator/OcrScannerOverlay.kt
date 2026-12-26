@@ -86,8 +86,8 @@ internal fun normalizeGrayscaleIllumination(gray: IntArray, w: Int, h: Int): Int
                 integral[botOff + x0] + integral[topOff + x0]
             val localMean = (sum.toFloat() / count.coerceAtLeast(1)).coerceAtLeast(1f)
             val ratio = gray[rowOff + x].toFloat() / localMean
-            // Softly normalize shadowed paper to white while keeping crisp dark ink & decimal dots
-            out[rowOff + x] = (((ratio - 0.65f) / (0.94f - 0.65f)) * 255f).toInt().coerceIn(0, 255)
+            // Softly normalize shadowed/thermal paper to white while darkening faint thermal ink
+            out[rowOff + x] = (((ratio - 0.72f) / (0.95f - 0.72f)) * 255f).toInt().coerceIn(0, 255)
         }
     }
     return out
@@ -118,8 +118,10 @@ object OfflineOcrEngine {
 
     private fun preprocessForOcr(src: Bitmap): Bitmap {
         val maxSide = max(src.width, src.height)
+        val minSide = min(src.width, src.height).coerceAtLeast(1)
+        val maxAllowed = if (maxSide.toFloat() / minSide >= 2.2f) 3200f else 2400f
         val scale = when {
-            maxSide > 2400 -> 2400f / maxSide
+            maxSide > maxAllowed -> maxAllowed / maxSide
             maxSide < 1000 -> min(1.5f, 2200f / maxSide.coerceAtLeast(1))
             else -> 1f
         }
