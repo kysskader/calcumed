@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -129,7 +131,7 @@ fun OcrCropDialog(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0E1116))
+            .background(Color(0xFF0E1612))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -143,29 +145,72 @@ fun OcrCropDialog(
                 .navigationBarsPadding()
                 .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            Row(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF18241E),
+                border = BorderStroke(1.dp, Color(0xFF2D4338))
             ) {
-                Text(
-                    "Обрежьте рамкой (уберите ФИО)",
-                    color = Color.White,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Row {
-                    IconButton(onClick = onRotate) {
-                        Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = "Повернуть на 90°", tint = Color.White)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Обрежьте бланк",
+                            color = Color.White,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "Уберите ФИО пациента",
+                            color = Color(0xFFA5C4B0),
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    IconButton(onClick = onPickGallery) {
-                        Icon(Icons.Default.PhotoLibrary, contentDescription = "Из галереи", tint = Color.White)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Surface(
+                            onClick = onRotate,
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFF23352B),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.RotateRight,
+                                    contentDescription = "Повернуть на 90°",
+                                    tint = Color(0xFFE0F2E5),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = onPickGallery,
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFF23352B),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Default.PhotoLibrary,
+                                    contentDescription = "Из галереи",
+                                    tint = Color(0xFFE0F2E5),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
+
+            Spacer(Modifier.height(8.dp))
 
             Box(
                 modifier = Modifier
@@ -180,11 +225,16 @@ fun OcrCropDialog(
                                 val nx = (pos.x - imgLeft) / imgW
                                 val ny = (pos.y - imgTop) / imgH
                                 val tol = 0.09f
+                                val edgeTol = 0.06f
                                 activeHandle = when {
                                     abs(nx - left) < tol && abs(ny - top) < tol -> 1
                                     abs(nx - right) < tol && abs(ny - top) < tol -> 2
                                     abs(nx - left) < tol && abs(ny - bottom) < tol -> 3
                                     abs(nx - right) < tol && abs(ny - bottom) < tol -> 4
+                                    abs(nx - left) < edgeTol && ny in top..bottom -> 6
+                                    abs(nx - right) < edgeTol && ny in top..bottom -> 7
+                                    abs(ny - top) < edgeTol && nx in left..right -> 8
+                                    abs(ny - bottom) < edgeTol && nx in left..right -> 9
                                     nx in left..right && ny in top..bottom -> 5
                                     else -> 0
                                 }
@@ -214,6 +264,10 @@ fun OcrCropDialog(
                                         right = (right + dx).coerceIn(left + minSpan, 1f)
                                         bottom = (bottom + dy).coerceIn(top + minSpan, 1f)
                                     }
+                                    6 -> left = (left + dx).coerceIn(0f, right - minSpan)
+                                    7 -> right = (right + dx).coerceIn(left + minSpan, 1f)
+                                    8 -> top = (top + dy).coerceIn(0f, bottom - minSpan)
+                                    9 -> bottom = (bottom + dy).coerceIn(top + minSpan, 1f)
                                     5 -> {
                                         val w = right - left
                                         val h = bottom - top
@@ -239,16 +293,63 @@ fun OcrCropDialog(
                     val t = imgTop + top * imgH
                     val r = imgLeft + right * imgW
                     val b = imgTop + bottom * imgH
-                    val shade = Color(0x88000000)
+                    val rectW = (r - l).coerceAtLeast(1f)
+                    val rectH = (b - t).coerceAtLeast(1f)
+
+                    val shade = Color(0xA609100C)
                     drawRect(shade, Offset(imgLeft, imgTop), Size(imgW, (t - imgTop).coerceAtLeast(0f)))
                     drawRect(shade, Offset(imgLeft, b), Size(imgW, (imgTop + imgH - b).coerceAtLeast(0f)))
-                    drawRect(shade, Offset(imgLeft, t), Size((l - imgLeft).coerceAtLeast(0f), (b - t).coerceAtLeast(0f)))
-                    drawRect(shade, Offset(r, t), Size((imgLeft + imgW - r).coerceAtLeast(0f), (b - t).coerceAtLeast(0f)))
-                    drawRect(Color(0xFF4FC3F7), Offset(l, t), Size((r - l).coerceAtLeast(1f), (b - t).coerceAtLeast(1f)), style = Stroke(width = 3f))
-                    val hr = 14f
-                    listOf(Offset(l, t), Offset(r, t), Offset(l, b), Offset(r, b)).forEach { pt ->
-                        drawCircle(Color(0xFF4FC3F7), radius = hr, center = pt)
+                    drawRect(shade, Offset(imgLeft, t), Size((l - imgLeft).coerceAtLeast(0f), rectH))
+                    drawRect(shade, Offset(r, t), Size((imgLeft + imgW - r).coerceAtLeast(0f), rectH))
+
+                    // Subtle 3x3 alignment grid
+                    val gridStroke = 0.8.dp.toPx()
+                    val gridColor = Color.White.copy(alpha = if (activeHandle != 0) 0.26f else 0.12f)
+                    for (i in 1..2) {
+                        val gx = l + rectW * (i / 3f)
+                        val gy = t + rectH * (i / 3f)
+                        drawLine(gridColor, Offset(gx, t), Offset(gx, b), strokeWidth = gridStroke)
+                        drawLine(gridColor, Offset(l, gy), Offset(r, gy), strokeWidth = gridStroke)
                     }
+
+                    // Frame perimeter
+                    val frameColor = Color(0xFF81C784).copy(alpha = if (activeHandle != 0) 0.95f else 0.72f)
+                    drawRect(frameColor, Offset(l, t), Size(rectW, rectH), style = Stroke(width = 1.5.dp.toPx()))
+
+                    // Stylish L-shaped corner brackets
+                    val bracketLen = min(28.dp.toPx(), min(rectW, rectH) * 0.28f)
+                    val bracketStroke = 4.dp.toPx()
+                    val baseBracket = Color(0xFF66BB6A)
+                    val activeBracket = Color(0xFFA5D6A7)
+
+                    val cLT = if (activeHandle == 1) activeBracket else baseBracket
+                    drawLine(cLT, Offset(l, t), Offset(l + bracketLen, t), strokeWidth = bracketStroke, cap = StrokeCap.Round)
+                    drawLine(cLT, Offset(l, t), Offset(l, t + bracketLen), strokeWidth = bracketStroke, cap = StrokeCap.Round)
+
+                    val cRT = if (activeHandle == 2) activeBracket else baseBracket
+                    drawLine(cRT, Offset(r, t), Offset(r - bracketLen, t), strokeWidth = bracketStroke, cap = StrokeCap.Round)
+                    drawLine(cRT, Offset(r, t), Offset(r, t + bracketLen), strokeWidth = bracketStroke, cap = StrokeCap.Round)
+
+                    val cLB = if (activeHandle == 3) activeBracket else baseBracket
+                    drawLine(cLB, Offset(l, b), Offset(l + bracketLen, b), strokeWidth = bracketStroke, cap = StrokeCap.Round)
+                    drawLine(cLB, Offset(l, b), Offset(l, b - bracketLen), strokeWidth = bracketStroke, cap = StrokeCap.Round)
+
+                    val cRB = if (activeHandle == 4) activeBracket else baseBracket
+                    drawLine(cRB, Offset(r, b), Offset(r - bracketLen, b), strokeWidth = bracketStroke, cap = StrokeCap.Round)
+                    drawLine(cRB, Offset(r, b), Offset(r, b - bracketLen), strokeWidth = bracketStroke, cap = StrokeCap.Round)
+
+                    // Subtle edge-center grip pills
+                    val pillStroke = 3.dp.toPx()
+                    val basePill = Color(0xFF81C784).copy(alpha = 0.85f)
+                    val midX = (l + r) / 2f
+                    val midY = (t + b) / 2f
+                    val pillH = min(22.dp.toPx(), rectH * 0.22f)
+                    val pillW = min(22.dp.toPx(), rectW * 0.22f)
+
+                    drawLine(if (activeHandle == 6) activeBracket else basePill, Offset(l, midY - pillH / 2f), Offset(l, midY + pillH / 2f), strokeWidth = pillStroke, cap = StrokeCap.Round)
+                    drawLine(if (activeHandle == 7) activeBracket else basePill, Offset(r, midY - pillH / 2f), Offset(r, midY + pillH / 2f), strokeWidth = pillStroke, cap = StrokeCap.Round)
+                    drawLine(if (activeHandle == 8) activeBracket else basePill, Offset(midX - pillW / 2f, t), Offset(midX + pillW / 2f, t), strokeWidth = pillStroke, cap = StrokeCap.Round)
+                    drawLine(if (activeHandle == 9) activeBracket else basePill, Offset(midX - pillW / 2f, b), Offset(midX + pillW / 2f, b), strokeWidth = pillStroke, cap = StrokeCap.Round)
                 }
             }
 
@@ -256,10 +357,11 @@ fun OcrCropDialog(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
                     onClick = onCancel,
-                    modifier = Modifier.weight(1f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.55f))
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, Color(0xFF3E5A4B))
                 ) {
-                    Text("Отмена", color = Color.White)
+                    Text("Отмена", color = Color(0xFFE0F2E5))
                 }
                 Button(
                     onClick = {
@@ -270,9 +372,16 @@ fun OcrCropDialog(
                         val cropped = Bitmap.createBitmap(bitmap, x, y, w, h)
                         onRecognize(cropped)
                     },
-                    modifier = Modifier.weight(1.4f)
+                    modifier = Modifier.weight(1.4f).height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF2E7D32),
+                        contentColor = Color.White
+                    )
                 ) {
-                    Text("Распознать")
+                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Распознать", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -321,8 +430,9 @@ fun OcrResultDialog(
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
         ) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(14.dp),
@@ -333,34 +443,64 @@ fun OcrResultDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
                         Text(
                             "Результат",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp * cardScale,
+                            fontSize = 17.sp * cardScale,
                             color = primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         if (parseResult.engineNote.isNotBlank()) {
-                            Text(
-                                parseResult.engineNote,
-                                fontSize = 10.5.sp * cardScale,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                            ) {
+                                Text(
+                                    parseResult.engineNote,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    fontSize = 10.5.sp * cardScale,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
-                    Row {
-                        IconButton(onClick = onPickGallery) {
-                            Icon(Icons.Default.PhotoLibrary, contentDescription = "Выбрать из галереи")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Surface(
+                            onClick = onPickGallery,
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.PhotoLibrary, contentDescription = "Выбрать из галереи", modifier = Modifier.size(19.dp))
+                            }
                         }
-                        IconButton(onClick = onRescanCamera) {
-                            Icon(Icons.Default.CameraAlt, contentDescription = "Сделать новый снимок")
+                        Surface(
+                            onClick = onRescanCamera,
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.CameraAlt, contentDescription = "Сделать новый снимок", modifier = Modifier.size(19.dp))
+                            }
                         }
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Default.Close, contentDescription = "Закрыть")
+                        Surface(
+                            onClick = onDismiss,
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Close, contentDescription = "Закрыть", modifier = Modifier.size(19.dp))
+                            }
                         }
                     }
                 }
@@ -374,12 +514,21 @@ fun OcrResultDialog(
 
                 if (selectedTab == 0) {
                     if (editableFields.isEmpty()) {
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text(
-                                "Показатели не найдены — проверьте вкладку «Весь текст» или поверните/обрежьте фото.",
-                                fontSize = 12.5.sp * cardScale,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        Surface(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxSize().padding(20.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "Показатели не найдены — проверьте вкладку «Весь текст» или поверните/обрежьте фото.",
+                                    fontSize = 12.5.sp * cardScale,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     } else {
                         LazyColumn(
@@ -387,26 +536,35 @@ fun OcrResultDialog(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             itemsIndexed(editableFields, key = { _, f -> f.id }) { idx, field ->
-                                Row(
+                                Surface(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f),
+                                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                                 ) {
-                                    Column(modifier = Modifier.weight(1.2f)) {
-                                        Text(field.label, fontSize = 12.5.sp * cardScale, fontWeight = FontWeight.Medium)
-                                        if (field.unit.isNotBlank()) {
-                                            Text(field.unit, fontSize = 10.8.sp * cardScale, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1.2f)) {
+                                            Text(field.label, fontSize = 12.5.sp * cardScale, fontWeight = FontWeight.Medium)
+                                            if (field.unit.isNotBlank()) {
+                                                Text(field.unit, fontSize = 10.8.sp * cardScale, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
                                         }
-                                    }
-                                    IosLabeledDecimalInputField(
-                                        label = "",
-                                        value = field.value,
-                                        onValueChange = { nv -> editableFields[idx] = field.copy(value = nv) },
-                                        cardScale = cardScale,
-                                        modifier = Modifier.weight(0.85f)
-                                    )
-                                    IconButton(onClick = { editableFields.removeAt(idx) }) {
-                                        Icon(Icons.Default.Close, contentDescription = "Убрать", modifier = Modifier.size(16.dp))
+                                        IosLabeledDecimalInputField(
+                                            label = "",
+                                            value = field.value,
+                                            onValueChange = { nv -> editableFields[idx] = field.copy(value = nv) },
+                                            cardScale = cardScale,
+                                            modifier = Modifier.weight(0.85f)
+                                        )
+                                        IconButton(onClick = { editableFields.removeAt(idx) }) {
+                                            Icon(Icons.Default.Close, contentDescription = "Убрать", modifier = Modifier.size(16.dp))
+                                        }
                                     }
                                 }
                             }
@@ -433,9 +591,12 @@ fun OcrResultDialog(
                                 Toast.makeText(context, "Загружено в память: $applied", Toast.LENGTH_SHORT).show()
                                 onDismiss()
                             },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text("В память расчётов (${editableFields.size})")
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("В память расчётов (${editableFields.size})", fontWeight = FontWeight.SemiBold)
                         }
 
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -444,7 +605,9 @@ fun OcrResultDialog(
                                     val summary = formatOcrLabSummary(editableFields)
                                     copyToClipboardAndMaybeBridge(context, "Анализы OCR", summary, "Анализы скопированы")
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).height(42.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, primary.copy(alpha = 0.4f))
                             ) {
                                 Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
@@ -452,7 +615,9 @@ fun OcrResultDialog(
                             }
                             OutlinedButton(
                                 onClick = { sendToPcOrCopy("Анализы OCR", formatOcrLabSummary(editableFields)) },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).height(42.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, primary.copy(alpha = 0.4f))
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
@@ -465,12 +630,20 @@ fun OcrResultDialog(
                         value = editableRawText,
                         onValueChange = { editableRawText = it },
                         modifier = Modifier.weight(1f).fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f),
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f)
+                        ),
                         label = { Text("Распознанный текст") }
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { copyToClipboardAndMaybeBridge(context, "Текст OCR", editableRawText, "Текст скопирован") },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            shape = RoundedCornerShape(12.dp)
                         ) {
                             Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
@@ -478,7 +651,9 @@ fun OcrResultDialog(
                         }
                         OutlinedButton(
                             onClick = { sendToPcOrCopy("Текст OCR", editableRawText) },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, primary.copy(alpha = 0.4f))
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
