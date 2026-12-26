@@ -938,5 +938,25 @@ class CalcumedCoreLogicTest {
         val ivl = MedicalCalculatorsEngine.evaluateMedicalCalculator("ivl_pbw_vt_peep", mapOf("sex" to "male", "height_cm" to "175", "vent_mode" to "ards_protective", "fio2_pct" to "60"))!!
         assertTrue(ivl.primaryValue.toInt() in 400..440)
         assertTrue(ivl.details.contains("PEEP"))
+
+        // Stage 1: Oxygenation indices & transfusion calculators
+        val oxy = MedicalCalculatorsEngine.evaluateMedicalCalculator("oxygenation_indices_icu", mapOf("pao2_mmhg" to "75", "fio2_pct" to "50", "spo2_pct" to "93", "paco2_mmhg" to "40", "age_years" to "60", "rr_min" to "22", "vt_ml" to "450"))!!
+        assertEquals("150", oxy.primaryValue)
+        assertTrue(oxy.details.contains("S/F") && oxy.details.contains("A-a") && oxy.details.contains("Тобина"))
+
+        val rbc = MedicalCalculatorsEngine.evaluateMedicalCalculator("transfusion_rbc_hb_gain", mapOf("weight_kg" to "70", "hb_initial" to "65", "rbc_doses" to "2"))!!
+        assertTrue(rbc.primaryValue.contains("20"))
+        assertTrue(rbc.isWarning)
+
+        val cci = MedicalCalculatorsEngine.evaluateMedicalCalculator("transfusion_platelets_cci_mtp", mapOf("mode" to "cci_ppr", "weight_kg" to "75", "height_cm" to "175", "plt_before" to "12", "plt_after" to "42", "plt_dose_e11" to "3.0"))!!
+        assertTrue(cci.unit.contains("CCI"))
+        val mtp = MedicalCalculatorsEngine.evaluateMedicalCalculator("transfusion_platelets_cci_mtp", mapOf("mode" to "mtp_abc", "abc_penetrating" to "true", "abc_sbp_lt_90" to "true"))!!
+        assertEquals("2", mtp.primaryValue)
+        assertTrue(mtp.isWarning)
+
+        // Ensure zero AirAssistant mentions in medical_calculators.json
+        val file = java.io.File("src/main/assets/medical_calculators.json")
+        val jsonText = if (file.exists()) file.readText() else java.io.File("app/src/main/assets/medical_calculators.json").readText()
+        assertFalse("Found AirAssistant reference in medical_calculators.json", jsonText.lowercase().contains("airassistant"))
     }
 }

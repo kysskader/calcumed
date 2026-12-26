@@ -18,7 +18,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -409,12 +412,34 @@ fun Onco389Screen(
         modifier = Modifier.fillMaxSize().padding(vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 2 вкладки: Скрининг | Диаг. минимум
+        // 3 вкладки со свайпом: Диаг. минимум | Скрининг | Калькуляторы
         val oncoModes = listOf(OncoSubMode.DIAGNOSTIC_MIN, OncoSubMode.SCREENING, OncoSubMode.CALCULATORS)
+        val oncoPagerState = rememberPagerState(
+            initialPage = oncoModes.indexOf(subMode).coerceAtLeast(0),
+            pageCount = { oncoModes.size }
+        )
+        val oncoScope = rememberCoroutineScope()
+        LaunchedEffect(oncoPagerState.currentPage) {
+            val targetMode = oncoModes[oncoPagerState.currentPage]
+            if (subMode != targetMode) subModeName = targetMode.name
+        }
+        LaunchedEffect(subModeName) {
+            val idx = oncoModes.indexOf(subMode).coerceAtLeast(0)
+            if (oncoPagerState.currentPage != idx) {
+                if (AppSettings.animationMode == AnimationMode.OFF) oncoPagerState.scrollToPage(idx)
+                else oncoPagerState.animateScrollToPage(idx)
+            }
+        }
         ClinicalSegmentedTrack(
             options = oncoModes.map { it.title },
-            selectedIndex = oncoModes.indexOf(subMode).coerceAtLeast(0),
-            onSelect = { subModeName = oncoModes[it].name },
+            selectedIndex = oncoPagerState.currentPage,
+            pagerPosition = oncoPagerState.currentPage + oncoPagerState.currentPageOffsetFraction,
+            onSelect = { idx ->
+                oncoScope.launch {
+                    if (AppSettings.animationMode == AnimationMode.OFF) oncoPagerState.scrollToPage(idx)
+                    else oncoPagerState.animateScrollToPage(idx)
+                }
+            },
             cardScale = cardScale,
             modifier = Modifier.padding(horizontal = 12.dp)
         )
@@ -423,7 +448,7 @@ fun Onco389Screen(
             ModuleSearchBar(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
-                placeholder = when (subMode) {
+                placeholder = when (oncoModes[oncoPagerState.currentPage]) {
                     OncoSubMode.SCREENING -> "Поиск: BI-RADS, ПСА, ВПЧ, 572, Форма 1-А..."
                     OncoSubMode.DIAGNOSTIC_MIN -> "Код МКБ-10 (C50, С34), орган, анализ..."
                     OncoSubMode.CALCULATORS -> "Поиск: АЧН, Карновский, ECOG, MASCC, ППТ..."
@@ -431,7 +456,12 @@ fun Onco389Screen(
             )
         }
 
-        when (subMode) {
+        HorizontalPager(
+            state = oncoPagerState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalAlignment = Alignment.Top
+        ) { page ->
+            when (oncoModes[page]) {
             OncoSubMode.SCREENING -> {
                 val filteredDispPoints = remember(db.dispensaryScreeningPoints, q) {
                     if (q.isBlank()) db.dispensaryScreeningPoints else db.dispensaryScreeningPoints.filter { it.lowercase().contains(q) }
@@ -799,6 +829,7 @@ fun Onco389Screen(
                     cardScale = cardScale,
                     searchQuery = searchQuery
                 )
+            }
             }
         }
     }

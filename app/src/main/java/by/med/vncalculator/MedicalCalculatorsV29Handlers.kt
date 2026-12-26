@@ -1738,6 +1738,122 @@ internal object MedicalCalculatorsV29Handlers {
                 )
             }
 
+            "oxygenation_indices_icu" -> {
+                val pao2 = req("pao2_mmhg") ?: return null
+                val fio2Pct = (d("fio2_pct", 40.0) ?: 40.0).coerceIn(21.0, 100.0)
+                val fio2 = fio2Pct / 100.0
+                val pf = pao2 / fio2
+                val spo2 = d("spo2_pct")
+                val paco2 = d("paco2_mmhg")
+                val age = d("age_years")
+                val rr = d("rr_min")
+                val vtMl = d("vt_ml")
+                val lines = mutableListOf<String>()
+                lines.add("P/F (PaO₂ / FiO₂): ${fmtInt(pf)} мм рт. ст.")
+                if (spo2 != null && spo2 > 0) {
+                    val sf = spo2 / fio2
+                    val note = if (spo2 > 97) " (ориентир снижен при SpO₂ > 97%)" else ""
+                    lines.add("S/F (SpO₂ / FiO₂): ${fmtInt(sf)}$note")
+                }
+                if (paco2 != null && paco2 > 0) {
+                    val pAo2 = fio2 * 713.0 - paco2 / 0.8
+                    val aa = pAo2 - pao2
+                    val aaNorm = if (age != null && age > 0) age / 4.0 + 4.0 else null
+                    val normTxt = if (aaNorm != null) " (норма по возрасту ≤ ${fmt(aaNorm, 0)})" else ""
+                    lines.add("Градиент A-a: ${fmt(aa, 1)} мм рт. ст.$normTxt")
+                }
+                if (rr != null && vtMl != null && vtMl > 0) {
+                    val rsbi = rr / (vtMl / 1000.0)
+                    val rsbiEval = if (rsbi < 105) "благоприятный прогноз отлучения" else "высокий риск неудачи экстубации"
+                    lines.add("Индекс Тобина (RSBI): ${fmt(rsbi, 0)} — $rsbiEval")
+                }
+                val (interp, warn, tactic) = when {
+                    pf <= 100.0 -> Triple("Тяжёлая гипоксемия / тяжёлый ОРДС (≤ 100)", true, "Протективная ИВЛ (6 мл/кг PBW), оптимизация PEEP, рассмотреть прон-позицию ≥ 16 ч/сут.")
+                    pf <= 200.0 -> Triple("Умеренная гипоксемия / умеренный ОРДС (101–200)", true, "Протективная ИВЛ, контроль Pplat ≤ 30 и ΔP < 15 см H₂O, оценка ответа на PEEP.")
+                    pf <= 300.0 -> Triple("Лёгкая гипоксемия / лёгкий ОРДС (201–300)", true, "Мониторинг динамики PaO₂/FiO₂, подбор оптимальной респираторной поддержки.")
+                    else -> Triple("Нормальный индекс оксигенации (> 300)", false, "Продолжить наблюдение и коррекцию основной причины.")
+                }
+                lines.add("Тактика: $tactic")
+                MedicalCalcOutput(
+                    primaryValue = fmtInt(pf),
+                    unit = "мм рт. ст. (P/F)",
+                    details = lines.joinToString("\n"),
+                    interpretation = interp,
+                    isWarning = warn
+                )
+            }
+
+            "transfusion_rbc_hb_gain" -> {
+                val w = req("weight_kg") ?: return null
+                val hb0 = req("hb_initial") ?: return null
+                val doses = (d("rbc_doses", 1.0) ?: 1.0).coerceAtLeast(1.0)
+                val acs = b("has_acs_ischemia")
+                val gain = doses * 10.0 * (70.0 / w)
+                val hbPred = hb0 + gain
+                val thresh = if (acs) 80.0 else 70.0
+                val indication = when {
+                    hb0 < 70.0 -> "Показана трансфузия (Hb < 70 г/л — рестриктивный порог)."
+                    hb0 < 90.0 && acs -> "Показана трансфузия (Hb < 90 г/л при ИБС/ОКС или активном кровотечении)."
+                    hb0 < 90.0 -> "Серая зона (70–89 г/л): решать индивидуально по клинике гипоксии/лактату."
+                    else -> "Трансфузия обычно не показана (при отсутствии массивной кровопотери)."
+                }
+                MedicalCalcOutput(
+                    primaryValue = "+${fmt(gain, 0)} г/л",
+                    unit = "Ожидаемый Hb ≈ ${fmt(hbPred, 0)} г/л",
+                    details = "Исходный Hb: ${fmt(hb0, 0)} г/л • Доз: ${fmt(doses, 0)} • Вес: ${fmt(w, 0)} кг\nЦелевой порог: ${fmt(thresh, 0)} г/л\nТактика: $indication При стабильной гемодинамике переливайте по 1 дозе с повторным контролем Hb.",
+                    interpretation = indication,
+                    isWarning = hb0 < thresh
+                )
+            }
+
+            "transfusion_platelets_cci_mtp" -> {
+                if (s("mode", "cci_ppr") == "mtp_abc") {
+                    val pen = if (b("abc_penetrating")) 1 else 0
+                    val sbp = if (b("abc_sbp_lt_90")) 1 else 0
+                    val hr = if (b("abc_hr_ge_120")) 1 else 0
+                    val fast = if (b("abc_fast_pos")) 1 else 0
+                    val si = b("abc_shock_idx")
+                    val abc = pen + sbp + hr + fast
+                    val activate = abc >= 2 || si
+                    val tactic = if (activate) {
+                        "Активировать протокол массивной трансфузии (эритроциты : СЗП : тромбоциты ≈ 1 : 1 : 1). Транексамовая кислота 1 г в/в за 10 мин (первые 3 ч), затем 1 г за 8 ч. Цели: фибриноген ≥ 1,5–2,0 г/л, t° ≥ 36 °C, pH ≥ 7,2, iCa²⁺ ≥ 1,0 ммоль/л."
+                    } else {
+                        "Низкий балл ABC (< 2) — стандартная остановка кровотечения, контроль АД, ЧСС, Hb/Ht, лактата и коагулограммы в динамике."
+                    }
+                    MedicalCalcOutput(
+                        primaryValue = "$abc",
+                        unit = "баллов (ABC, 0–4)",
+                        details = "Шок-индекс > 1,0: ${if (si) "Да (высокий риск!)" else "Нет"}\nТактика: $tactic",
+                        interpretation = if (activate) "Показана активация МТП" else "Активация МТП не требуется",
+                        isWarning = activate
+                    )
+                } else {
+                    val w = req("weight_kg") ?: return null
+                    val h = d("height_cm", 175.0) ?: 175.0
+                    val plt0 = d("plt_before", 12.0) ?: 12.0
+                    val plt1 = d("plt_after", 42.0) ?: 42.0
+                    val dose = (d("plt_dose_e11", 3.0) ?: 3.0).coerceAtLeast(0.5)
+                    val bsa = sqrt(h * w / 3600.0)
+                    val bvL = (w * 70.0) / 1000.0
+                    val delta = plt1 - plt0
+                    val cci = (delta * bsa) / dose
+                    val ppr = (delta * bvL) / (dose * 100.0) * 100.0
+                    val adequate = cci >= 7.5 || ppr >= 30.0
+                    val tactic = if (adequate) {
+                        "Адекватный прирост тромбоцитов — продолжить стандартное ведение."
+                    } else {
+                        "Сниженный ответ: исключить неиммунные причины (лихорадка, сепсис, ДВС, спленомегалия, кровотечение). При 2 повторно низких CCI — оценить HLA-рефрактерность."
+                    }
+                    MedicalCalcOutput(
+                        primaryValue = fmt(cci, 1),
+                        unit = "CCI (PPR ${fmt(ppr, 0)}%)",
+                        details = "ΔPLT: ${fmt(delta, 0)} ×10⁹/л • BSA: ${fmt(bsa, 2)} м² • ОЦК: ${fmt(bvL, 2)} л\nПорог адекватности: CCI ≥ 7,5 (через 10–60 мин) или PPR ≥ 30%\nТактика: $tactic",
+                        interpretation = if (adequate) "Адекватный ответ на трансфузию" else "Низкий ответ / возможна рефрактерность",
+                        isWarning = !adequate
+                    )
+                }
+            }
+
             "apache2_and_saps2" -> {
                 val age = (d("age_years", 50.0) ?: 50.0).toInt()
                 val gcs = (d("gcs", 15.0) ?: 15.0).toInt().coerceIn(3, 15)

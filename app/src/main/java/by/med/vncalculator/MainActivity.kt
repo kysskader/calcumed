@@ -32,6 +32,8 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -273,6 +275,16 @@ fun VnMainScreen() {
     val pinnedSections = AppSettings.pinnedSections.toList()
     var currentSection by rememberSaveable { mutableStateOf(AppSettings.startSection) }
     var returnToSection by remember { mutableStateOf<AppSection?>(null) }
+    val sectionHistory = remember { mutableStateListOf<AppSection>() }
+    val navigateToSection: (AppSection) -> Unit = { target ->
+        if (target != currentSection) {
+            if (sectionHistory.lastOrNull() != currentSection) {
+                sectionHistory.add(currentSection)
+                if (sectionHistory.size > 20) sectionHistory.removeAt(0)
+            }
+            currentSection = target
+        }
+    }
     val panelProgress = remember { Animatable(0f) }
     val isPanelExpanded = panelProgress.value > 0.1f
     val animDuration = if (AppSettings.animationMode == AnimationMode.OFF) 0 else 240
@@ -409,6 +421,9 @@ fun VnMainScreen() {
             currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.searchQuery.isNotBlank() -> clinicalProtocolsState.searchQuery = ""
             currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.showFavoritesOnly -> clinicalProtocolsState.showFavoritesOnly = false
             currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.selectedSpecialty != null -> clinicalProtocolsState.selectedSpecialty = null
+            sectionHistory.isNotEmpty() -> {
+                currentSection = sectionHistory.removeAt(sectionHistory.lastIndex)
+            }
             currentSection != startSection -> currentSection = startSection
             else -> (context as? ComponentActivity)?.finish()
         }
@@ -416,6 +431,7 @@ fun VnMainScreen() {
 
     val hasSmartBackAction = AppSettings.smartBackNavigation && (
         currentSection != startSection ||
+            sectionHistory.isNotEmpty() ||
             (currentSection == AppSection.ORDER_1201 && expanded1201Key != null) ||
             (currentSection == AppSection.ORDER_1657 && search1657Query.isNotBlank()) ||
             (currentSection == AppSection.VN_MEMO && searchVnMemoQuery.isNotBlank()) ||
@@ -1017,7 +1033,7 @@ fun VnMainScreen() {
                             onDismiss1657Ref = { active1657Ref = null },
                             onCompare1657InCalc = { ref ->
                                 active1657Ref = ref
-                                currentSection = AppSection.VN_CALC
+                                navigateToSection(AppSection.VN_CALC)
                             },
                             search1657Query = search1657Query,
                             onSearch1657QueryChange = { search1657Query = it },
@@ -1032,7 +1048,7 @@ fun VnMainScreen() {
                             onOpenRulesWithQuery = { q ->
                                 searchAbxQuery = q
                                 abxSubMode = AbxSubMode.RULES
-                                currentSection = AppSection.ANTIBIOTICS
+                                navigateToSection(AppSection.ANTIBIOTICS)
                             },
                             expanded1201Key = expanded1201Key,
                             onExpanded1201KeyChange = { expanded1201Key = it },
@@ -1040,19 +1056,19 @@ fun VnMainScreen() {
                             onCount1201Change = { count1201 = it },
                             onNavigateTo1657 = {
                                 search1657Query = it
-                                currentSection = AppSection.ORDER_1657
+                                navigateToSection(AppSection.ORDER_1657)
                             },
                             onOpenHasBled = {
                                 medCalcState.closeSubScreen()
                                 medCalcState.activeCalculatorId = "has_bled_score"
-                                currentSection = AppSection.VTE_SCALES
+                                navigateToSection(AppSection.VTE_SCALES)
                             },
                             onOpenClinicalProtocols = { q ->
                                 clinicalProtocolsState.openedProtocol = null
                                 clinicalProtocolsState.showFavoritesOnly = false
                                 clinicalProtocolsState.selectedSpecialty = null
                                 clinicalProtocolsState.searchQuery = q
-                                currentSection = AppSection.CLINICAL_PROTOCOLS
+                                navigateToSection(AppSection.CLINICAL_PROTOCOLS)
                             },
                             onOpenProtocolById = { pid ->
                                 scope.launch {
@@ -1063,7 +1079,7 @@ fun VnMainScreen() {
                                     if (summary != null) {
                                         clinicalProtocolsState.openedProtocol = summary
                                         returnToSection = currentSection
-                                        currentSection = AppSection.CLINICAL_PROTOCOLS
+                                        navigateToSection(AppSection.CLINICAL_PROTOCOLS)
                                     }
                                 }
                             },
@@ -1071,28 +1087,29 @@ fun VnMainScreen() {
                                 medCalcState.closeSubScreen()
                                 medCalcState.activeCalculatorId = calcId
                                 returnToSection = currentSection
-                                currentSection = AppSection.VTE_SCALES
+                                navigateToSection(AppSection.VTE_SCALES)
                             },
                             airResetToken = airResetToken,
                             onOpen1201 = { q ->
                                 search1201Query = q
-                                returnToSection = AppSection.FAVORITES
-                                currentSection = AppSection.ORDER_1201
+                                returnToSection = currentSection
+                                navigateToSection(AppSection.ORDER_1201)
                             },
                             onOpenAntibiotic = { q ->
                                 searchAbxQuery = q
                                 abxSubMode = AbxSubMode.NOSOLOGIES
-                                returnToSection = AppSection.FAVORITES
-                                currentSection = AppSection.ANTIBIOTICS
+                                returnToSection = currentSection
+                                navigateToSection(AppSection.ANTIBIOTICS)
                             },
                             onOpen1657FromFavorites = { q ->
                                 search1657Query = q
-                                returnToSection = AppSection.FAVORITES
-                                currentSection = AppSection.ORDER_1657
+                                returnToSection = currentSection
+                                navigateToSection(AppSection.ORDER_1657)
                             },
                             onReturnToFavorites = returnToSection?.let { backSec ->
                                 {
                                     returnToSection = null
+                                    if (sectionHistory.lastOrNull() == backSec) sectionHistory.removeAt(sectionHistory.lastIndex)
                                     currentSection = backSec
                                 }
                             }
@@ -1193,7 +1210,7 @@ fun VnMainScreen() {
                             }
                         }
                         returnToSection = null
-                        currentSection = sec
+                        navigateToSection(sec)
                         showSwipeHint = false
                         if (panelProgress.value > 0f) animatePanelTo(0f)
                     },
@@ -2164,22 +2181,50 @@ private fun SectionContent(
         AppSection.ANTIBIOTICS -> {
             val activeMode = if (abxSubMode == AbxSubMode.DOSES) AbxSubMode.NOSOLOGIES else abxSubMode
             val abxModes = listOf(AbxSubMode.NOSOLOGIES, AbxSubMode.PAP, AbxSubMode.RULES)
+            val abxPagerState = rememberPagerState(
+                initialPage = abxModes.indexOf(activeMode).coerceAtLeast(0),
+                pageCount = { abxModes.size }
+            )
+            val abxScope = rememberCoroutineScope()
+            LaunchedEffect(abxPagerState.currentPage) {
+                val target = abxModes[abxPagerState.currentPage]
+                if (activeMode != target) onAbxSubModeChange(target)
+            }
+            LaunchedEffect(activeMode) {
+                val idx = abxModes.indexOf(activeMode).coerceAtLeast(0)
+                if (abxPagerState.currentPage != idx) {
+                    if (AppSettings.animationMode == AnimationMode.OFF) abxPagerState.scrollToPage(idx)
+                    else abxPagerState.animateScrollToPage(idx)
+                }
+            }
             Column(modifier = Modifier.fillMaxSize()) {
                 ClinicalSegmentedTrack(
                     options = listOf("Нозологии", "Профилактика", "Справка"),
-                    selectedIndex = abxModes.indexOf(activeMode).coerceAtLeast(0),
-                    onSelect = { onAbxSubModeChange(abxModes[it]) },
+                    selectedIndex = abxPagerState.currentPage,
+                    pagerPosition = abxPagerState.currentPage + abxPagerState.currentPageOffsetFraction,
+                    onSelect = { idx ->
+                        abxScope.launch {
+                            if (AppSettings.animationMode == AnimationMode.OFF) abxPagerState.scrollToPage(idx)
+                            else abxPagerState.animateScrollToPage(idx)
+                        }
+                    },
                     cardScale = cardScale,
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp)
                 )
-                AntibioticsTab(
-                    searchQuery = searchAbxQuery,
-                    onSearchQueryChange = onSearchAbxQueryChange,
-                    subMode = activeMode,
-                    onOpenRulesWithQuery = onOpenRulesWithQuery,
-                    onOpenClinicalProtocols = onOpenClinicalProtocols,
-                    doseCalcState = doseCalcState
-                )
+                HorizontalPager(
+                    state = abxPagerState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalAlignment = Alignment.Top
+                ) { page ->
+                    AntibioticsTab(
+                        searchQuery = searchAbxQuery,
+                        onSearchQueryChange = onSearchAbxQueryChange,
+                        subMode = abxModes[page],
+                        onOpenRulesWithQuery = onOpenRulesWithQuery,
+                        onOpenClinicalProtocols = onOpenClinicalProtocols,
+                        doseCalcState = doseCalcState
+                    )
+                }
             }
         }
         AppSection.DOSE_CALC -> AntibioticsTab(
@@ -2198,39 +2243,68 @@ private fun SectionContent(
         )
         AppSection.VTE_ANTICOAG -> {
             val vteModes = listOf(VteSubMode.DOSES, VteSubMode.PERIOP, VteSubMode.SCALES)
+            val vtePagerState = rememberPagerState(
+                initialPage = vteModes.indexOf(vteAnticoagMode).coerceAtLeast(0),
+                pageCount = { vteModes.size }
+            )
+            val vteScope = rememberCoroutineScope()
+            LaunchedEffect(vtePagerState.currentPage) {
+                val target = vteModes[vtePagerState.currentPage]
+                if (vteAnticoagMode != target) onVteAnticoagModeChange(target)
+            }
+            LaunchedEffect(vteAnticoagMode) {
+                val idx = vteModes.indexOf(vteAnticoagMode).coerceAtLeast(0)
+                if (vtePagerState.currentPage != idx) {
+                    if (AppSettings.animationMode == AnimationMode.OFF) vtePagerState.scrollToPage(idx)
+                    else vtePagerState.animateScrollToPage(idx)
+                }
+            }
             Column(modifier = Modifier.fillMaxSize()) {
                 ClinicalSegmentedTrack(
                     options = listOf("Дозы НМГ / ПОАК", "Отмена и мост", "Калькуляторы"),
-                    selectedIndex = vteModes.indexOf(vteAnticoagMode).coerceAtLeast(0),
-                    onSelect = { onVteAnticoagModeChange(vteModes[it]) },
+                    selectedIndex = vtePagerState.currentPage,
+                    pagerPosition = vtePagerState.currentPage + vtePagerState.currentPageOffsetFraction,
+                    onSelect = { idx ->
+                        vteScope.launch {
+                            if (AppSettings.animationMode == AnimationMode.OFF) vtePagerState.scrollToPage(idx)
+                            else vtePagerState.animateScrollToPage(idx)
+                        }
+                    },
                     cardScale = cardScale,
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp)
                 )
-                if (vteAnticoagMode == VteSubMode.SCALES) {
-                    ProfileCalculatorsGrid(
-                        calculatorIds = listOf(
-                            "wells_dvt",
-                            "caprini_vte_score",
-                            "padua_vte_score",
-                            "improve_bleeding_score",
-                            "has_bled_score",
-                            "cha2ds2_vasc",
-                            "ufh_dosing_and_titration",
-                            "anticoagulant_reversal_antidotes",
-                            "four_ts_hit",
-                            "revised_geneva_pe",
-                            "pesi_spesi_pe"
-                        ),
-                        onOpenCalculator = onOpenCalculatorById,
-                        cardScale = cardScale
-                    )
-                } else {
-                    VteAnticoagulantsTab(
-                        subMode = vteAnticoagMode,
-                        vteState = vteUiState,
-                        doseCalcState = doseCalcState,
-                        onOpenHasBled = onOpenHasBled
-                    )
+                HorizontalPager(
+                    state = vtePagerState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalAlignment = Alignment.Top
+                ) { page ->
+                    val mode = vteModes[page]
+                    if (mode == VteSubMode.SCALES) {
+                        ProfileCalculatorsGrid(
+                            calculatorIds = listOf(
+                                "wells_dvt",
+                                "caprini_vte_score",
+                                "padua_vte_score",
+                                "improve_bleeding_score",
+                                "has_bled_score",
+                                "cha2ds2_vasc",
+                                "ufh_dosing_and_titration",
+                                "anticoagulant_reversal_antidotes",
+                                "four_ts_hit",
+                                "revised_geneva_pe",
+                                "pesi_spesi_pe"
+                            ),
+                            onOpenCalculator = onOpenCalculatorById,
+                            cardScale = cardScale
+                        )
+                    } else {
+                        VteAnticoagulantsTab(
+                            subMode = mode,
+                            vteState = vteUiState,
+                            doseCalcState = doseCalcState,
+                            onOpenHasBled = onOpenHasBled
+                        )
+                    }
                 }
             }
         }
@@ -2241,12 +2315,14 @@ private fun SectionContent(
         AppSection.ANESTHESIOLOGY -> AnesthesiologyScreen(
             resetToken = airResetToken,
             cardScale = cardScale,
+            sharedState = sharedIndicatorsState,
             onOpenCalculator = onOpenCalculatorById,
             onOpenProtocolById = onOpenProtocolById
         )
         AppSection.ICU_RESUSCITATION -> IcuResuscitationScreen(
             resetToken = airResetToken,
             cardScale = cardScale,
+            sharedState = sharedIndicatorsState,
             onOpenCalculator = onOpenCalculatorById,
             onOpenProtocolById = onOpenProtocolById
         )
