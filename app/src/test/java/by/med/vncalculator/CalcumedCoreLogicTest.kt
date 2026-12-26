@@ -972,4 +972,133 @@ class CalcumedCoreLogicTest {
         assertTrue(pedCpr.details.contains("50 мкг/кг"))
         assertTrue(pedCpr.interpretation.contains("118"))
     }
+
+    @Test
+    fun antibioticBuilder_matchesResistanceReserveRenalAndAllergy() {
+        val sampleDb = AntibioticsKnowledgeBase(
+            version = "test",
+            reserveRule = "Согласование по п. 2 Приказа МЗ РБ № 522.",
+            reserveAntibiotics = listOf("Меропенем", "Цефтазидим/авибактам", "Колистиметат натрия (колистин)"),
+            organizationalRules = emptyList(),
+            stepDownCriteria = emptyList(),
+            respDurationRules = "",
+            respClinicalStabilityRequired = "",
+            efficacyEvaluationWindow = "",
+            procalcitoninGuidance = emptyList(),
+            eucastS = "",
+            eucastI = "",
+            eucastR = "",
+            microbiologyRules = MicrobiologyRulesData("", "", "", "", "", ""),
+            nosologies = listOf(
+                AntibioticNosologyEntry(
+                    id = "test-iai",
+                    category = "Абдоминальная хирургия",
+                    name = "Перитонит",
+                    icd10Codes = listOf("K65.0"),
+                    population = "adults",
+                    setting = "Стационар",
+                    sourceProtocol = "Постановление № 182",
+                    probablePathogens = listOf("E. coli"),
+                    variants = listOf(
+                        NosologyVariant(
+                            severityOrProfile = "Тяжёлый",
+                            empiricalFirstLine = "Цефтриаксон 2 г + Меропенем 1 г",
+                            betaLactamAllergyOrAlternative = "Азтреонам + Метронидазол",
+                            stepDownOral = "Ципрофлоксацин",
+                            diaryTemplate = ""
+                        )
+                    )
+                )
+            ),
+            antifungals = emptyList(),
+            pap = PapReferenceData("", "", "", "", "", emptyList(), emptyList(), emptyList(), emptyList(), null),
+            drugs = listOf(
+                DrugCalculatorEntry(
+                    id = "meropenem",
+                    name = "Меропенем",
+                    atcCode = "J01DH02",
+                    group = "Карбапенемы",
+                    isReserve = true,
+                    formsAvailable = "",
+                    adultStandardDose = "1 г каждые 8 ч",
+                    pediatricDosing = "",
+                    renalAdjustment = "• КК 26–50: 1 г каждые 12 ч\n• КК 10–25: 0,5 г каждые 12 ч",
+                    hepaticAdjustment = "",
+                    pregnancyLactation = "",
+                    administration = "",
+                    warningsAndInteractions = ""
+                )
+            ),
+            renalHepaticSummary = RenalHepaticSummaryData("", "", emptyList(), emptyList(), "", emptyList(), "", emptyList()),
+            forbiddenCombinations = listOf(
+                "Цефтриаксон + Растворы, содержащие кальций" to "Риск преципитации"
+            ),
+            crossAllergyRules = listOf(
+                "Правило 1: тяжёлая аллергия на пенициллины",
+                "Правило 2: перекрёстная аллергия с цефалоспоринами",
+                "Правило 3: азтреонам безопасен"
+            ),
+            typicalPrescribingErrors = emptyList(),
+            resistanceApp7 = ResistanceApp7Data(
+                source = "Приложение 7",
+                generalNote = "",
+                entries = listOf(
+                    ResistanceDeterminantEntry(
+                        groupLabel = "Грамотрицательные",
+                        genotype = "KPC",
+                        mechanism = "Карбапенемаза",
+                        resistantTo = listOf("Карбапенемы", "Цефалоспорины"),
+                        possibleAbx = listOf("Цефтазидим/авибактам", "Аминогликозиды"),
+                        note = ""
+                    )
+                )
+            )
+        )
+
+        // Allergy mode 2 + KPC + GFR 20.0
+        val resLowGfr = buildAntibioticRegimen(
+            db = sampleDb,
+            selectedNosologyIds = listOf("test-iai"),
+            selectedGenotypes = listOf("KPC"),
+            allergyMode = 2,
+            isIcuOrSepsis = true,
+            needSourceControl = true,
+            gfr = 20.0
+        )
+        assertEquals(1, resLowGfr.nosologies.size)
+        assertEquals(1, resLowGfr.resistance.size)
+        assertTrue(resLowGfr.resistance[0].possibleAbx.contains("Цефтазидим/авибактам"))
+        assertTrue(resLowGfr.resistance[0].resistantTo.contains("Карбапенемы"))
+        assertTrue(resLowGfr.reserveDrugs.contains("Цефтазидим/авибактам"))
+        assertTrue(resLowGfr.incompatibilities.any { it.contains("Правило 1") })
+        assertTrue(resLowGfr.incompatibilities.any { it.contains("KPC") && it.contains("Карбапенемы") })
+        // In allergyMode == 2, primaryLine (Цефтриаксон + Меропенем) is excluded from combinedTextLower,
+        // so renalHints for Меропенем won't trigger and Ca warning triggers only when Цефтриаксон is active.
+        val resNoAllergy = buildAntibioticRegimen(
+            db = sampleDb,
+            selectedNosologyIds = listOf("test-iai"),
+            selectedGenotypes = listOf("KPC"),
+            allergyMode = 0,
+            isIcuOrSepsis = false,
+            needSourceControl = false,
+            gfr = 20.0
+        )
+        assertTrue(resNoAllergy.incompatibilities.any { it.contains("Цефтриаксон") })
+        assertTrue(resNoAllergy.reserveDrugs.contains("Меропенем"))
+        assertEquals(1, resNoAllergy.renalHints.size)
+        assertEquals("Меропенем", resNoAllergy.renalHints[0].first)
+        assertTrue(resNoAllergy.renalHints[0].second.contains("0.5 г"))
+
+        // High GFR produces empty renalHints
+        val resHighGfr = buildAntibioticRegimen(
+            db = sampleDb,
+            selectedNosologyIds = listOf("test-iai"),
+            selectedGenotypes = emptyList(),
+            allergyMode = 0,
+            isIcuOrSepsis = false,
+            needSourceControl = false,
+            gfr = 85.0
+        )
+        assertTrue(resHighGfr.renalHints.isEmpty())
+    }
 }
