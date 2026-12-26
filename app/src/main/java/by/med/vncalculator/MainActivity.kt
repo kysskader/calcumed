@@ -1,14 +1,21 @@
 package by.med.vncalculator
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -20,13 +27,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -35,10 +46,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -70,6 +83,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -88,9 +104,14 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.roundToInt
 
 private const val APP_CHANNEL_URL = DEFAULT_APP_TELEGRAM_URL
@@ -1026,9 +1047,89 @@ fun VnMainScreen() {
                 }
             ) { paddingValues ->
                 val animMode = AppSettings.animationMode
+                var ocrFabVisible by remember { mutableStateOf(true) }
+                var ocrTempFile by remember { mutableStateOf<File?>(null) }
+                var ocrCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
+                var ocrProcessing by remember { mutableStateOf(false) }
+                var ocrParseResult by remember { mutableStateOf<OcrParseResult?>(null) }
+
+                LaunchedEffect(currentSection) { ocrFabVisible = true }
+
+                val ocrNestedScroll = remember {
+                    object : NestedScrollConnection {
+                        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                            if (available.y < -12f) ocrFabVisible = false
+                            else if (available.y > 8f) ocrFabVisible = true
+                            return Offset.Zero
+                        }
+                    }
+                }
+
+                val ocrGalleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+                    if (uri != null) {
+                        scope.launch {
+                            val bmp = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                                }.getOrNull()
+                            }
+                            if (bmp != null) ocrCropBitmap = bmp
+                            else Toast.makeText(context, "Не удалось открыть фото", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+
+                val ocrCameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok: Boolean ->
+                    val f = ocrTempFile
+                    if (ok && f != null && f.exists()) {
+                        scope.launch {
+                            val bmp = withContext(Dispatchers.IO) {
+                                runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull()
+                            }
+                            runCatching { f.delete() }
+                            ocrTempFile = null
+                            if (bmp != null) ocrCropBitmap = bmp
+                            else Toast.makeText(context, "Не удалось прочитать снимок", Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        runCatching { f?.delete() }
+                        ocrTempFile = null
+                    }
+                }
+
+                fun launchOcrCamera() {
+                    val dir = File(context.cacheDir, "ocr").apply { mkdirs() }
+                    val file = File(dir, "scan_${System.currentTimeMillis()}.jpg")
+                    ocrTempFile = file
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    ocrCameraLauncher.launch(uri)
+                }
+
+                val ocrPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                    if (granted) launchOcrCamera()
+                    else Toast.makeText(context, "Нужно разрешение на камеру (долгое нажатие — галерея)", Toast.LENGTH_SHORT).show()
+                }
+
+                fun startOcrCapture() {
+                    val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                    if (hasPerm) launchOcrCamera() else ocrPermLauncher.launch(Manifest.permission.CAMERA)
+                }
+
+                val showOcrFabOnSection = AppSettings.showOcrScannerFab &&
+                    currentSection in setOf(
+                        AppSection.VTE_SCALES,
+                        AppSection.DOSE_CALC,
+                        AppSection.ANTIBIOTICS,
+                        AppSection.ANESTHESIOLOGY,
+                        AppSection.ICU_RESUSCITATION,
+                        AppSection.VTE_ANTICOAG,
+                        AppSection.ONCO_389
+                    )
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .nestedScroll(ocrNestedScroll)
                         .padding(
                             top = paddingValues.calculateTopPadding(),
                             bottom = if (isProtocolFullscreenActive) navBarInset else collapsedHeight
@@ -1147,6 +1248,97 @@ fun VnMainScreen() {
                         }
                     } else {
                         renderSection(currentSection)
+                    }
+
+                    // Плавающая кнопка оффлайн OCR-сканера (короткое нажатие — камера, долгое — галерея)
+                    AnimatedVisibility(
+                        visible = showOcrFabOnSection && ocrFabVisible && panelProgress.value < 0.05f,
+                        enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.8f),
+                        exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.8f),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 16.dp, bottom = 14.dp)
+                    ) {
+                        @OptIn(ExperimentalFoundationApi::class)
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .combinedClickable(
+                                    onClick = { startOcrCapture() },
+                                    onLongClick = { ocrGalleryLauncher.launch("image/*") }
+                                )
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.CameraAlt,
+                                    contentDescription = "Сканер анализов и текста (долгое нажатие — галерея)",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    ocrCropBitmap?.let { bmp ->
+                        OcrCropDialog(
+                            bitmap = bmp,
+                            onRotate = { ocrCropBitmap = rotateBitmap90(bmp) },
+                            onPickGallery = {
+                                ocrCropBitmap = null
+                                ocrGalleryLauncher.launch("image/*")
+                            },
+                            onCancel = { ocrCropBitmap = null },
+                            onRecognize = { cropped ->
+                                ocrCropBitmap = null
+                                ocrProcessing = true
+                                scope.launch {
+                                    val text = runCatching { OfflineOcrEngine.recognizeBitmap(context, cropped) }
+                                        .getOrElse { "" }
+                                    cropped.recycle()
+                                    ocrProcessing = false
+                                    ocrParseResult = parseOcrLabText(text)
+                                }
+                            }
+                        )
+                    }
+
+                    if (ocrProcessing) {
+                        AlertDialog(
+                            onDismissRequest = {},
+                            confirmButton = {},
+                            title = { Text("Распознавание (оффлайн)...") },
+                            text = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                                    Text("Обработка снимка на устройстве", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        )
+                    }
+
+                    ocrParseResult?.let { res ->
+                        OcrResultDialog(
+                            parseResult = res,
+                            sharedIndicatorsState = sharedIndicatorsState,
+                            doseCalcState = doseCalcState,
+                            cardScale = AppSettings.cardFontSize.cardTextScaleFactor,
+                            onRescanCamera = {
+                                ocrParseResult = null
+                                startOcrCapture()
+                            },
+                            onPickGallery = {
+                                ocrParseResult = null
+                                ocrGalleryLauncher.launch("image/*")
+                            },
+                            onDismiss = { ocrParseResult = null }
+                        )
                     }
 
                     // Подсказка о свайпе вверх при запуске

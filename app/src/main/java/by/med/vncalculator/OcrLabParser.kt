@@ -1,0 +1,285 @@
+package by.med.vncalculator
+
+import java.util.Locale
+
+data class OcrLabField(
+    val id: String,
+    val label: String,
+    val value: String,
+    val unit: String,
+    val sharedKeys: List<String> = emptyList(),
+    val isCreatinineUmol: Boolean = false
+)
+
+data class OcrParseResult(
+    val isLabSlip: Boolean,
+    val fields: List<OcrLabField>,
+    val rawText: String
+)
+
+private data class LabRule(
+    val id: String,
+    val label: String,
+    val unit: String,
+    val pattern: Regex,
+    val range: ClosedFloatingPointRange<Double>,
+    val sharedKeys: List<String> = emptyList(),
+    val isCreatinineUmol: Boolean = false,
+    val transform: (Double) -> Double = { it },
+    val precision: Int = 2
+)
+
+private fun fmtOcrNum(v: Double, precision: Int): String {
+    val raw = String.format(Locale.US, "%.${precision.coerceIn(0, 3)}f", v)
+    return if (raw.contains('.')) raw.trimEnd('0').trimEnd('.') else raw
+}
+
+private val LAB_RULES: List<LabRule> = listOf(
+    // ABG / Gas (Edan / Radiometer / Gem)
+    LabRule(
+        id = "ph", label = "pH крови", unit = "",
+        pattern = Regex("""(?iu)(?<![a-zа-я(])ph(?!\s*\(t\))\b[^\d\-]{0,12}(\d[.,]\d{2,3})"""),
+        range = 6.5..7.9, sharedKeys = listOf("abg_ph"), precision = 3
+    ),
+    LabRule(
+        id = "po2", label = "pO₂", unit = "мм рт. ст.",
+        pattern = Regex("""(?iu)\bp[o0]2(?!\s*\(|\s*/)[^\d\-]{0,12}(\d{2,3}(?:[.,]\d+)?)"""),
+        range = 15.0..650.0, sharedKeys = listOf("pao2_mmhg", "pao2"), precision = 1
+    ),
+    LabRule(
+        id = "pco2", label = "pCO₂", unit = "мм рт. ст.",
+        pattern = Regex("""(?iu)\bpc[o0]2(?!\s*\()[^\d\-]{0,12}(\d{1,3}(?:[.,]\d+)?)"""),
+        range = 10.0..150.0, sharedKeys = listOf("paco2_mmhg"), precision = 1
+    ),
+    LabRule(
+        id = "hco3", label = "HCO₃⁻ (act)", unit = "ммоль/л",
+        pattern = Regex("""(?iu)\bhc[o0]3[\s\-]*(?:act(?:,\s*r)?|std(?:,\s*r)?)?[^\d\-]{0,12}(\d{1,2}(?:[.,]\d+)?)"""),
+        range = 3.0..60.0, sharedKeys = listOf("hco3_mmol", "hco3"), precision = 1
+    ),
+    LabRule(
+        id = "be", label = "BE (ecf)", unit = "ммоль/л",
+        pattern = Regex("""(?iu)\bbe\s*(?:\(\s*ecf\s*\)(?:,\s*r)?)?[^\d\-]{0,12}(-?\d{1,2}(?:[.,]\d+)?)"""),
+        range = -35.0..35.0, precision = 1
+    ),
+    LabRule(
+        id = "lactate", label = "Лактат", unit = "ммоль/л",
+        pattern = Regex("""(?iu)(?:(?<![a-z])lac\b|лактат)[^\d\-]{0,12}(\d{1,2}(?:[.,]\d+)?)"""),
+        range = 0.1..30.0, sharedKeys = listOf("lactate_mmol"), precision = 2
+    ),
+    LabRule(
+        id = "fio2", label = "FiO₂", unit = "доля",
+        pattern = Regex("""(?iu)\bf[i1l][o0]2\b[^\d\-]{0,12}(\d{2,3}(?:[.,]\d+)?|0[.,]\d{2})"""),
+        range = 0.21..1.0, sharedKeys = listOf("fio2_frac", "fio2"),
+        transform = { if (it > 1.0) it / 100.0 else it }, precision = 2
+    ),
+    LabRule(
+        id = "spo2", label = "sO₂ / SpO₂", unit = "%",
+        pattern = Regex("""(?iu)\b(?:s[o0]2|sp[o0]2)(?:\(est\),r)?[^\d\-]{0,12}(\d{2,3}(?:[.,]\d+)?)"""),
+        range = 40.0..100.0, sharedKeys = listOf("spo2"), precision = 0
+    ),
+    LabRule(
+        id = "temp_c", label = "Температура", unit = "°C",
+        pattern = Regex("""(?iu)(?:температура|\btemp\b)[^\d\-]{0,12}(\d{2}(?:[.,]\d+)?)"""),
+        range = 30.0..43.0, sharedKeys = listOf("temp_c", "temperature_c"), precision = 1
+    ),
+
+    // Electrolytes & Metabolites
+    LabRule(
+        id = "na", label = "Натрий (Na⁺)", unit = "ммоль/л",
+        pattern = Regex("""(?iu)(?:\bna\+?|натрий)[^\d\-]{0,12}(\d{3}(?:[.,]\d+)?)"""),
+        range = 100.0..190.0, sharedKeys = listOf("na_mmol", "sodium"), precision = 1
+    ),
+    LabRule(
+        id = "k", label = "Калий (K⁺)", unit = "ммоль/л",
+        pattern = Regex("""(?iu)(?:\bk\+|калий)[^\d\-]{0,12}(\d{1,2}(?:[.,]\d+)?)"""),
+        range = 1.5..10.0, sharedKeys = listOf("k_mmol", "potassium"), precision = 2
+    ),
+    LabRule(
+        id = "cl", label = "Хлор (Cl⁻)", unit = "ммоль/л",
+        pattern = Regex("""(?iu)(?:\bcl[\-−]?|хлор)[^\d\-]{0,12}(\d{2,3}(?:[.,]\d+)?)"""),
+        range = 60.0..150.0, sharedKeys = listOf("cl_mmol", "chloride"), precision = 1
+    ),
+    LabRule(
+        id = "ca_ion", label = "Кальций (Ca²⁺)", unit = "ммоль/л",
+        pattern = Regex("""(?iu)(?:\bca\+\+(?!\s*\(7\.4\))|кальций)[^\d\-]{0,12}(\d[.,]\d{1,2})"""),
+        range = 0.4..3.5, sharedKeys = listOf("calcium_total"), precision = 2
+    ),
+    LabRule(
+        id = "glucose", label = "Глюкоза", unit = "ммоль/л",
+        pattern = Regex("""(?iu)(?:\bglu\b|глюкоза)[^\d\-]{0,20}(\d{1,2}(?:[.,]\d+)?)"""),
+        range = 0.5..60.0, sharedKeys = listOf("glucose"), precision = 2
+    ),
+
+    // CBC (Sysmex & Russian)
+    LabRule(
+        id = "hb", label = "Гемоглобин (HGB)", unit = "г/л",
+        pattern = Regex("""(?iu)(?:\bhgb\b|\bthb(?:\(est\),r)?|гемоглобин)[^\d\-]{0,16}(\d{2,3}(?:[.,]\d+)?)"""),
+        range = 20.0..250.0, sharedKeys = listOf("hb_g_l", "hemoglobin"), precision = 0
+    ),
+    LabRule(
+        id = "hct", label = "Гематокрит (HCT)", unit = "%",
+        pattern = Regex("""(?iu)(?:\bhct\b|гематокрит)[^\d\-]{0,16}(\d{2}(?:[.,]\d+)?)"""),
+        range = 10.0..75.0, sharedKeys = listOf("hematocrit_pct", "hematocrit"), precision = 1
+    ),
+    LabRule(
+        id = "rbc", label = "Эритроциты (RBC)", unit = "×10¹²/л",
+        pattern = Regex("""(?iu)(?:\brbc\b|эритроциты)[^\d\-]{0,16}(\d[.,]\d{1,2})"""),
+        range = 1.0..9.0, precision = 2
+    ),
+    LabRule(
+        id = "wbc", label = "Лейкоциты (WBC)", unit = "×10⁹/л",
+        pattern = Regex("""(?iu)(?:\bwbc\b|лейкоциты)[^\d\-]{0,16}(\d{1,3}(?:[.,]\d+)?)"""),
+        range = 0.1..300.0, sharedKeys = listOf("wbc_10e9", "wbc"), precision = 2
+    ),
+    LabRule(
+        id = "plt", label = "Тромбоциты (PLT)", unit = "×10⁹/л",
+        pattern = Regex("""(?iu)(?:\bplt\b|тромбоциты)[^\d\-]{0,16}(\d{1,4})"""),
+        range = 5.0..2000.0, sharedKeys = listOf("platelets_10e9", "platelets"), precision = 0
+    ),
+    LabRule(
+        id = "neut", label = "Нейтрофилы (АЧН)", unit = "×10⁹/л",
+        pattern = Regex("""(?iu)\bneut(?!\s*%)[^\d\-]{0,12}(\d{1,2}(?:[.,]\d+)?)"""),
+        range = 0.0..100.0, precision = 2
+    ),
+    LabRule(
+        id = "esr", label = "СОЭ", unit = "мм/ч",
+        pattern = Regex("""(?iu)(?<![a-zа-яё])соэ(?![a-zа-яё])[^\d\-]{0,12}(\d{1,3})"""),
+        range = 1.0..150.0, precision = 0
+    ),
+
+    // Biochemistry (Mindray & Russian)
+    LabRule(
+        id = "creatinine", label = "Креатинин", unit = "мкмоль/л",
+        pattern = Regex("""(?iu)креатинин(?:\s*\([^)]*\))?\s*(\d{2,4}(?:[.,]\d+)?)"""),
+        range = 15.0..2500.0, sharedKeys = listOf("creatinine_umol", "creatinine_serum"),
+        isCreatinineUmol = true, precision = 1
+    ),
+    LabRule(
+        id = "urea", label = "Мочевина", unit = "ммоль/л",
+        pattern = Regex("""(?iu)мочевина(?:\s*\([^)]*\))?\s*(\d{1,3}(?:[.,]\d+)?)"""),
+        range = 0.5..100.0, sharedKeys = listOf("urea_mmol", "urea"), precision = 1
+    ),
+    LabRule(
+        id = "bili_total", label = "Билирубин общий", unit = "мкмоль/л",
+        pattern = Regex("""(?iu)(?:бил\.?\s*общ(?:ий)?|билирубин\s*общ(?:ий)?)(?:\s*\([^)]*\))?\s*(\d{1,4}(?:[.,]\d+)?)"""),
+        range = 1.0..1000.0, sharedKeys = listOf("bilirubin_umol", "bilirubin_total"), precision = 1
+    ),
+    LabRule(
+        id = "bili_direct", label = "Билирубин прямой", unit = "мкмоль/л",
+        pattern = Regex("""(?iu)(?:бил\.?\s*прям\.?|билирубин\s*прям(?:ой)?)(?:\s*\([^)]*\))?\s*(\d{1,3}(?:[.,]\d+)?)"""),
+        range = 0.1..500.0, precision = 2
+    ),
+    LabRule(
+        id = "alt", label = "АЛТ (АЛАТ)", unit = "Ед/л",
+        pattern = Regex("""(?iu)(?:алат|алт|alt)(?:\s*\([^)]*\))?\s*(\d{1,5}(?:[.,]\d+)?)"""),
+        range = 1.0..10000.0, sharedKeys = listOf("alt"), precision = 0
+    ),
+    LabRule(
+        id = "ast", label = "АСТ (АСАТ)", unit = "Ед/л",
+        pattern = Regex("""(?iu)(?:асат|аст|ast)(?:\s*\([^)]*\))?\s*(\d{1,5}(?:[.,]\d+)?)"""),
+        range = 1.0..10000.0, sharedKeys = listOf("ast"), precision = 0
+    ),
+    LabRule(
+        id = "albumin", label = "Альбумин", unit = "г/л",
+        pattern = Regex("""(?iu)альбумин(?:\s*\([^)]*\))?\s*(\d{1,2}(?:[.,]\d+)?)"""),
+        range = 5.0..70.0, sharedKeys = listOf("albumin_g_l", "albumin"), precision = 1
+    ),
+    LabRule(
+        id = "total_protein", label = "Общий белок", unit = "г/л",
+        pattern = Regex("""(?iu)общ\.?\s*белок(?:\s*\([^)]*\))?\s*(\d{2,3}(?:[.,]\d+)?)"""),
+        range = 20.0..120.0, precision = 1
+    ),
+    LabRule(
+        id = "crp", label = "СРБ", unit = "мг/л",
+        pattern = Regex("""(?iu)(?:(?<![a-zа-яё])срб(?![a-zа-яё])|\bcrp\b)(?:\s*\([^)]*\))?\s*(\d{1,3}(?:[.,]\d+)?)"""),
+        range = 0.1..600.0, precision = 1
+    ),
+    LabRule(
+        id = "ldh", label = "ЛДГ", unit = "Ед/л",
+        pattern = Regex("""(?iu)(?:\bldh\b|(?<![a-zа-яё])лдг(?![a-zа-яё]))(?:\s*\([^)]*\))?\s*(\d{2,5}(?:[.,]\d+)?)"""),
+        range = 50.0..10000.0, precision = 0
+    ),
+    LabRule(
+        id = "ck", label = "Креатинкиназа (КФК)", unit = "Ед/л",
+        pattern = Regex("""(?iu)(?:кр\.?\s*киназа|креатинкиназа|(?<![a-zа-яё])кфк(?![a-zа-яё]))(?:\s*\([^)]*\))?\s*(\d{1,5}(?:[.,]\d+)?)"""),
+        range = 10.0..50000.0, precision = 1
+    ),
+
+    // Coagulogram
+    LabRule(
+        id = "inr", label = "МНО (INR)", unit = "",
+        pattern = Regex("""(?iu)(?:(?<![a-zа-яё])мно(?![a-zа-яё])|\binr\b)[^\d\-]{0,12}(\d{1,2}[.,]\d{1,2})"""),
+        range = 0.5..15.0, sharedKeys = listOf("inr"), precision = 2
+    ),
+    LabRule(
+        id = "aptt", label = "АЧТВ", unit = "с",
+        pattern = Regex("""(?iu)(?:(?<![a-zа-яё])ачтв(?![a-zа-яё])|\baptt\b)[^\d\-]{0,12}(\d{2,3}(?:[.,]\d+)?)"""),
+        range = 15.0..200.0, precision = 1
+    ),
+    LabRule(
+        id = "pt", label = "ПВ", unit = "с",
+        pattern = Regex("""(?iu)(?:протромбиновое\s*время|(?<![a-zа-яё])пв(?![a-zа-яё])|\bpt\b)[^\d\-]{0,12}(\d{1,3}(?:[.,]\d+)?)"""),
+        range = 5.0..120.0, sharedKeys = listOf("pt_sec"), precision = 1
+    ),
+    LabRule(
+        id = "fibrinogen", label = "Фибриноген", unit = "г/л",
+        pattern = Regex("""(?iu)фибриноген[^\d\-]{0,12}(\d{1,2}(?:[.,]\d+)?)"""),
+        range = 0.3..15.0, sharedKeys = listOf("fibrinogen"), precision = 2
+    ),
+    LabRule(
+        id = "ddimer", label = "D-димер", unit = "мкг/л",
+        pattern = Regex("""(?iu)(?:d|д)[\-\s]?димер[^\d\-]{0,12}(\d{2,5}(?:[.,]\d+)?)"""),
+        range = 10.0..50000.0, precision = 0
+    )
+)
+
+private val REF_RANGE_TAIL = Regex("""[\[(]\s*\d+[.,]?\d*\s*[-–—]\s*\d+[.,]?\d*\s*[\])]""")
+private val REF_SECTION_START = Regex("""(?iu)референт""")
+
+fun parseOcrLabText(rawText: String): OcrParseResult {
+    val lines = rawText.lines()
+    val cleanedLines = mutableListOf<String>()
+    for (line in lines) {
+        if (REF_SECTION_START.containsMatchIn(line)) break
+        val stripped = REF_RANGE_TAIL.replace(line, " ")
+            .replace('−', '-')
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        if (stripped.isNotEmpty()) cleanedLines.add(stripped)
+    }
+
+    val found = linkedMapOf<String, OcrLabField>()
+    for (line in cleanedLines) {
+        // Skip Mindray/ABG parenthetical temperature correction duplicates for primary gas lines
+        if (line.contains("(T)", ignoreCase = true)) continue
+        for (rule in LAB_RULES) {
+            if (rule.id in found) continue
+            val m = rule.pattern.find(line) ?: continue
+            val numStr = m.groupValues[1].replace(',', '.')
+            val rawVal = numStr.toDoubleOrNull() ?: continue
+            val value = rule.transform(rawVal)
+            if (value !in rule.range) continue
+            found[rule.id] = OcrLabField(
+                id = rule.id,
+                label = rule.label,
+                value = fmtOcrNum(value, rule.precision),
+                unit = rule.unit,
+                sharedKeys = rule.sharedKeys,
+                isCreatinineUmol = rule.isCreatinineUmol
+            )
+        }
+    }
+
+    val fields = found.values.toList()
+    return OcrParseResult(
+        isLabSlip = fields.size >= 2,
+        fields = fields,
+        rawText = rawText.trim()
+    )
+}
+
+fun formatOcrLabSummary(fields: List<OcrLabField>): String =
+    fields.joinToString("\n") { f ->
+        val u = if (f.unit.isNotBlank()) " ${f.unit}" else ""
+        "${f.label}: ${f.value}$u"
+    }

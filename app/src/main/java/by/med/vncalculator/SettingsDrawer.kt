@@ -959,6 +959,38 @@ fun SettingsDrawerContent(
             }
         }
 
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(
+                        text = "Плавающая кнопка OCR-сканера",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Камера в правом нижнем углу на клинических экранах (оффлайн, rus+eng)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = AppSettings.showOcrScannerFab,
+                    onCheckedChange = { AppSettings.updateShowOcrScannerFab(context, it) }
+                )
+            }
+        }
+
         OutlinedButton(
             onClick = { AppSettings.resetToDefaults(context) },
             shape = RoundedCornerShape(14.dp),

@@ -1,0 +1,476 @@
+package by.med.vncalculator
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.RotateRight
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.googlecode.tesseract.android.TessBaseAPI
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+object OfflineOcrEngine {
+    private val LANGUAGES = listOf("rus", "eng")
+
+    private fun ensureTessdata(context: Context): File {
+        val dir = File(context.filesDir, "tessdata")
+        if (!dir.exists()) dir.mkdirs()
+        for (lang in LANGUAGES) {
+            val out = File(dir, "$lang.traineddata")
+            if (!out.exists() || out.length() < 100_000L) {
+                context.assets.open("tessdata/$lang.traineddata").use { input ->
+                    out.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+        }
+        return dir
+    }
+
+    private fun preprocessForOcr(src: Bitmap): Bitmap {
+        val maxSide = max(src.width, src.height)
+        val scale = when {
+            maxSide > 1600 -> 1600f / maxSide
+            maxSide < 600 -> 1.5f
+            else -> 1f
+        }
+        val targetW = max(1, (src.width * scale).toInt())
+        val targetH = max(1, (src.height * scale).toInt())
+        val scaled = if (scale != 1f) Bitmap.createScaledBitmap(src, targetW, targetH, true) else src
+
+        val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val contrast = 1.45f
+        val translate = (-.5f * contrast + .5f) * 255f
+        val sat = ColorMatrix().apply { setSaturation(0f) }
+        val con = ColorMatrix(
+            floatArrayOf(
+                contrast, 0f, 0f, 0f, translate,
+                0f, contrast, 0f, 0f, translate,
+                0f, 0f, contrast, 0f, translate,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        sat.postConcat(con)
+        val paint = Paint().apply { colorFilter = ColorMatrixColorFilter(sat) }
+        canvas.drawBitmap(scaled, 0f, 0f, paint)
+        if (scaled !== src) scaled.recycle()
+        return out
+    }
+
+    suspend fun recognizeBitmap(context: Context, bitmap: Bitmap): String = withContext(Dispatchers.IO) {
+        ensureTessdata(context)
+        val prepared = preprocessForOcr(bitmap)
+        val api = TessBaseAPI()
+        try {
+            val ok = api.init(context.filesDir.absolutePath, "rus+eng")
+            if (!ok) return@withContext ""
+            api.pageSegMode = TessBaseAPI.PageSegMode.PSM_AUTO
+            api.setImage(prepared)
+            api.utF8Text ?: ""
+        } finally {
+            api.recycle()
+            if (prepared !== bitmap) prepared.recycle()
+        }
+    }
+}
+
+internal fun rotateBitmap90(src: Bitmap): Bitmap {
+    val m = Matrix().apply { postRotate(90f) }
+    return Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+}
+
+@Composable
+fun OcrCropDialog(
+    bitmap: Bitmap,
+    onRotate: () -> Unit,
+    onPickGallery: () -> Unit,
+    onCancel: () -> Unit,
+    onRecognize: (Bitmap) -> Unit
+) {
+    // Normalized crop rect [0..1]
+    var left by remember(bitmap) { mutableFloatStateOf(0.05f) }
+    var top by remember(bitmap) { mutableFloatStateOf(0.05f) }
+    var right by remember(bitmap) { mutableFloatStateOf(0.95f) }
+    var bottom by remember(bitmap) { mutableFloatStateOf(0.95f) }
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+    var activeHandle by remember { mutableIntStateOf(0) } // 1=LT, 2=RT, 3=LB, 4=RB, 5=move
+
+    Dialog(
+        onDismissRequest = onCancel,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF0E1116))
+                .padding(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "Обрежьте рамкой (уберите ФИО)",
+                    color = Color.White,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row {
+                    IconButton(onClick = onRotate) {
+                        Icon(Icons.Default.RotateRight, contentDescription = "Повернуть на 90°", tint = Color.White)
+                    }
+                    IconButton(onClick = onPickGallery) {
+                        Icon(Icons.Default.PhotoLibrary, contentDescription = "Из галереи", tint = Color.White)
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .onSizeChanged { boxSize = it }
+                    .pointerInput(boxSize) {
+                        detectDragGestures(
+                            onDragStart = { pos ->
+                                if (boxSize.width == 0 || boxSize.height == 0) return@detectDragGestures
+                                val nx = pos.x / boxSize.width
+                                val ny = pos.y / boxSize.height
+                                val tol = 0.09f
+                                activeHandle = when {
+                                    abs(nx - left) < tol && abs(ny - top) < tol -> 1
+                                    abs(nx - right) < tol && abs(ny - top) < tol -> 2
+                                    abs(nx - left) < tol && abs(ny - bottom) < tol -> 3
+                                    abs(nx - right) < tol && abs(ny - bottom) < tol -> 4
+                                    nx in left..right && ny in top..bottom -> 5
+                                    else -> 0
+                                }
+                            },
+                            onDragEnd = { activeHandle = 0 },
+                            onDrag = { change, drag ->
+                                if (boxSize.width == 0 || boxSize.height == 0) return@detectDragGestures
+                                change.consume()
+                                val dx = drag.x / boxSize.width
+                                val dy = drag.y / boxSize.height
+                                val minSpan = 0.12f
+                                when (activeHandle) {
+                                    1 -> {
+                                        left = (left + dx).coerceIn(0f, right - minSpan)
+                                        top = (top + dy).coerceIn(0f, bottom - minSpan)
+                                    }
+                                    2 -> {
+                                        right = (right + dx).coerceIn(left + minSpan, 1f)
+                                        top = (top + dy).coerceIn(0f, bottom - minSpan)
+                                    }
+                                    3 -> {
+                                        left = (left + dx).coerceIn(0f, right - minSpan)
+                                        bottom = (bottom + dy).coerceIn(top + minSpan, 1f)
+                                    }
+                                    4 -> {
+                                        right = (right + dx).coerceIn(left + minSpan, 1f)
+                                        bottom = (bottom + dy).coerceIn(top + minSpan, 1f)
+                                    }
+                                    5 -> {
+                                        val w = right - left
+                                        val h = bottom - top
+                                        val nl = (left + dx).coerceIn(0f, 1f - w)
+                                        val nt = (top + dy).coerceIn(0f, 1f - h)
+                                        left = nl; right = nl + w
+                                        top = nt; bottom = nt + h
+                                    }
+                                }
+                            }
+                        )
+                    }
+            ) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = "Снимок для обрезки",
+                    modifier = Modifier.fillMaxSize()
+                )
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val l = left * size.width
+                    val t = top * size.height
+                    val r = right * size.width
+                    val b = bottom * size.height
+                    val shade = Color(0x88000000)
+                    drawRect(shade, Offset.Zero, Size(size.width, t))
+                    drawRect(shade, Offset(0f, b), Size(size.width, size.height - b))
+                    drawRect(shade, Offset(0f, t), Size(l, b - t))
+                    drawRect(shade, Offset(r, t), Size(size.width - r, b - t))
+                    drawRect(Color(0xFF4FC3F7), Offset(l, t), Size(r - l, b - t), style = Stroke(width = 3f))
+                    val hr = 12f
+                    listOf(Offset(l, t), Offset(r, t), Offset(l, b), Offset(r, b)).forEach { pt ->
+                        drawCircle(Color(0xFF4FC3F7), radius = hr, center = pt)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = onCancel,
+                    modifier = Modifier.weight(1f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f))
+                ) {
+                    Text("Отмена", color = Color.White)
+                }
+                Button(
+                    onClick = {
+                        val x = (left * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
+                        val y = (top * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
+                        val w = ((right - left) * bitmap.width).toInt().coerceIn(1, bitmap.width - x)
+                        val h = ((bottom - top) * bitmap.height).toInt().coerceIn(1, bitmap.height - y)
+                        val cropped = Bitmap.createBitmap(bitmap, x, y, w, h)
+                        onRecognize(cropped)
+                    },
+                    modifier = Modifier.weight(1.4f)
+                ) {
+                    Text("Распознать")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun OcrResultDialog(
+    parseResult: OcrParseResult,
+    sharedIndicatorsState: SharedIndicatorsState,
+    doseCalcState: DoseCalculatorUiState,
+    cardScale: Float,
+    onRescanCamera: () -> Unit,
+    onPickGallery: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val primary = MaterialTheme.colorScheme.primary
+
+    val editableFields = remember(parseResult) {
+        mutableStateListOf<OcrLabField>().apply { addAll(parseResult.fields) }
+    }
+    var editableRawText by remember(parseResult) { mutableStateOf(parseResult.rawText) }
+    var selectedTab by remember(parseResult) { mutableIntStateOf(if (parseResult.isLabSlip) 0 else 1) }
+
+    fun sendToPcOrCopy(label: String, text: String) {
+        if (AppSettings.pcBridgeCode.length >= 4) {
+            PcBridgeClient.sendText(context, text, source = "ocr") { ok, err ->
+                if (ok) {
+                    Toast.makeText(context, "Отправлено на ПК", Toast.LENGTH_SHORT).show()
+                } else {
+                    copyToClipboardAndMaybeBridge(context, label, text, "Мост недоступен (${err ?: "ошибка"}) — скопировано")
+                }
+            }
+        } else {
+            copyToClipboardAndMaybeBridge(context, label, text, "Скопировано (Мост не подключён)")
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.9f)
+                .padding(horizontal = 10.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "Результат распознавания",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.5.sp * cardScale,
+                        color = primary
+                    )
+                    Row {
+                        TextButton(onClick = onPickGallery, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                            Text("Галерея", fontSize = 12.sp * cardScale)
+                        }
+                        TextButton(onClick = onRescanCamera, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                            Text("Камера", fontSize = 12.sp * cardScale)
+                        }
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Default.Close, contentDescription = "Закрыть")
+                        }
+                    }
+                }
+
+                ClinicalSegmentedTrack(
+                    options = listOf("Анализы (${editableFields.size})", "Весь текст"),
+                    selectedIndex = selectedTab,
+                    onSelect = { selectedTab = it },
+                    cardScale = cardScale
+                )
+
+                if (selectedTab == 0) {
+                    if (editableFields.isEmpty()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text(
+                                "Показатели не найдены — проверьте вкладку «Весь текст» или поверните/обрежьте фото.",
+                                fontSize = 12.5.sp * cardScale,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            itemsIndexed(editableFields, key = { _, f -> f.id }) { idx, field ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1.2f)) {
+                                        Text(field.label, fontSize = 12.5.sp * cardScale, fontWeight = FontWeight.Medium)
+                                        if (field.unit.isNotBlank()) {
+                                            Text(field.unit, fontSize = 10.8.sp * cardScale, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    IosLabeledDecimalInputField(
+                                        label = "",
+                                        value = field.value,
+                                        onValueChange = { nv -> editableFields[idx] = field.copy(value = nv) },
+                                        cardScale = cardScale,
+                                        modifier = Modifier.weight(0.85f)
+                                    )
+                                    IconButton(onClick = { editableFields.removeAt(idx) }) {
+                                        Icon(Icons.Default.Close, contentDescription = "Убрать", modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                val db = VnCalculatorEngine.medicalCalculatorsDb
+                                var applied = 0
+                                editableFields.forEach { f ->
+                                    val clean = f.value.replace(',', '.').trim()
+                                    if (clean.isBlank()) return@forEach
+                                    f.sharedKeys.forEach { key ->
+                                        sharedIndicatorsState.setIndicator(
+                                            key = key,
+                                            value = clean,
+                                            source = IndicatorSource.MANUAL,
+                                            db = db
+                                        )
+                                    }
+                                    if (f.isCreatinineUmol) doseCalcState.scrText = clean
+                                    if (f.sharedKeys.isNotEmpty() || f.isCreatinineUmol) applied++
+                                }
+                                Toast.makeText(context, "Загружено в память: $applied", Toast.LENGTH_SHORT).show()
+                                onDismiss()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("В память расчётов (${editableFields.size})")
+                        }
+
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    val summary = formatOcrLabSummary(editableFields)
+                                    copyToClipboardAndMaybeBridge(context, "Анализы OCR", summary, "Анализы скопированы")
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Копировать", fontSize = 12.sp * cardScale)
+                            }
+                            OutlinedButton(
+                                onClick = { sendToPcOrCopy("Анализы OCR", formatOcrLabSummary(editableFields)) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("На ПК", fontSize = 12.sp * cardScale)
+                            }
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = editableRawText,
+                        onValueChange = { editableRawText = it },
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        label = { Text("Распознанный текст") }
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { copyToClipboardAndMaybeBridge(context, "Текст OCR", editableRawText, "Текст скопирован") },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Копировать", fontSize = 12.sp * cardScale)
+                        }
+                        OutlinedButton(
+                            onClick = { sendToPcOrCopy("Текст OCR", editableRawText) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("На ПК", fontSize = 12.sp * cardScale)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

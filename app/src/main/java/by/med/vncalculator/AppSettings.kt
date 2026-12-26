@@ -464,6 +464,7 @@ object AppSettings {
     private const val KEY_DEFAULT_VN_SUBMODE = "default_vn_submode"
     private const val KEY_PC_BRIDGE_CODE = "pc_bridge_code"
     private const val KEY_PC_BRIDGE_AUTO_COPY = "pc_bridge_auto_copy"
+    private const val KEY_SHOW_OCR_FAB = "show_ocr_scanner_fab"
     private const val KEY_DEFAULT_OBS_SUBMODE = "default_obs_submode"
     private const val KEY_DEFAULT_ABX_SUBMODE = "default_abx_submode"
     private const val KEY_DEFAULT_VTE_SUBMODE = "default_vte_submode"
@@ -576,6 +577,9 @@ object AppSettings {
         private set
 
     var pcBridgeAutoCopy by mutableStateOf(false)
+        private set
+
+    var showOcrScannerFab by mutableStateOf(true)
         private set
 
     fun init(context: Context) {
@@ -716,6 +720,7 @@ object AppSettings {
 
         pcBridgeCode = prefs.getString(KEY_PC_BRIDGE_CODE, "") ?: ""
         pcBridgeAutoCopy = prefs.getBoolean(KEY_PC_BRIDGE_AUTO_COPY, false)
+        showOcrScannerFab = prefs.getBoolean(KEY_SHOW_OCR_FAB, true)
     }
 
     fun updateInterfaceFontSize(context: Context, preset: FontSizePreset) {
@@ -807,6 +812,14 @@ object AppSettings {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_PC_BRIDGE_AUTO_COPY, enabled)
+            .apply()
+    }
+
+    fun updateShowOcrScannerFab(context: Context, enabled: Boolean) {
+        showOcrScannerFab = enabled
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SHOW_OCR_FAB, enabled)
             .apply()
     }
 

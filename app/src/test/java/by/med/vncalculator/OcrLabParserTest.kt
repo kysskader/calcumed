@@ -1,0 +1,130 @@
+package by.med.vncalculator
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OcrLabParserTest {
+
+    @Test
+    fun parseEdanAbgSlip_ignoresReferenceSectionAndHandlesZeroConfusion() {
+        val sample = """
+            Сведения о пациенте
+            Температура 36.4 C
+            FI02 40 %
+            Газ крови
+            pH 7.360
+            p02 71 mmHg
+            pC02 30.0 mmHg
+            Оксиметрия
+            Hct 30 %
+            tHb(est),r 101 g/L
+            s02(est),r 94 %
+            Электролит
+            Na+ 135 mmol/L
+            K+ 3.1 mmol/L
+            Ca++ 0.89 mmol/L
+            Cl- 106 mmol/L
+            Метаболит
+            Glu 12.5 mmol/L
+            Lac 6.15 mmol/L
+            Попр.на темп.
+            pH(T),r 7.369
+            pC02(T),r 29.3 mmHg
+            p02(T),r 69 mmHg
+            Сост.кисл.осн.
+            HC03-act,r 16.6 mmol/L
+            BE(ecf),r -8.9 mmol/L
+            Референт.диапаз
+            pH [7.350-7.450]
+            p02 [80-105] mmHg
+            pC02 [35.0-45.0] mmHg
+        """.trimIndent()
+
+        val res = parseOcrLabText(sample)
+        assertTrue(res.isLabSlip)
+        val byId = res.fields.associateBy { it.id }
+        assertEquals("7.36", byId["ph"]?.value)
+        assertEquals("71", byId["po2"]?.value)
+        assertEquals("30", byId["pco2"]?.value)
+        assertEquals("16.6", byId["hco3"]?.value)
+        assertEquals("-8.9", byId["be"]?.value)
+        assertEquals("0.4", byId["fio2"]?.value)
+        assertEquals("135", byId["na"]?.value)
+        assertEquals("3.1", byId["k"]?.value)
+        assertEquals("106", byId["cl"]?.value)
+        assertEquals("0.89", byId["ca_ion"]?.value)
+        assertEquals("12.5", byId["glucose"]?.value)
+        assertEquals("6.15", byId["lactate"]?.value)
+        assertEquals("101", byId["hb"]?.value)
+        assertEquals("30", byId["hct"]?.value)
+        assertEquals("94", byId["spo2"]?.value)
+        assertEquals("36.4", byId["temp_c"]?.value)
+    }
+
+    @Test
+    fun parseMindrayBiochemistry_handlesNoSpaceAfterParenAndDecimalCommas() {
+        val sample = """
+            АЛАТ(АЛАТ) 12 Ед/л
+            Глюкоза(Глюкоза) 5,47 ммоль/л
+            Мочевина(Мочевина) 33,7 ммоль/л
+            Креатинин(Креатинин) 262,4 мкмоль/л
+            Бил. общий(Бил. общий)13,7 мкмоль/л
+            Бил. прям.(Бил. Прямой)5,00 мкмоль/л
+            АСАТ(АСАТ) 25 Ед/л
+            ЛДГ(ЛДГ) 635 Ед/л
+            Кр. киназа(КК.) 48,6 Ед/л
+            Общ. белок(Общ белок)52,5 г/л
+            Альбумин(Альбумин) 22,5 г/л
+            СРБ(СРБ) 41,0 мг/л
+        """.trimIndent()
+
+        val res = parseOcrLabText(sample)
+        assertTrue(res.isLabSlip)
+        val byId = res.fields.associateBy { it.id }
+        assertEquals("262.4", byId["creatinine"]?.value)
+        assertTrue(byId["creatinine"]?.isCreatinineUmol == true)
+        assertEquals("33.7", byId["urea"]?.value)
+        assertEquals("13.7", byId["bili_total"]?.value)
+        assertEquals("5", byId["bili_direct"]?.value)
+        assertEquals("12", byId["alt"]?.value)
+        assertEquals("25", byId["ast"]?.value)
+        assertEquals("52.5", byId["total_protein"]?.value)
+        assertEquals("22.5", byId["albumin"]?.value)
+        assertEquals("41", byId["crp"]?.value)
+        assertEquals("635", byId["ldh"]?.value)
+        assertEquals("48.6", byId["ck"]?.value)
+    }
+
+    @Test
+    fun parseSysmexCbc_distinguishesAbsoluteNeutFromPercent() {
+        val sample = """
+            WBC 12.29 + [10^9/L] ( 3.89 - 9.23 )
+            RBC 3.32 - [10^12/L] ( 3.90 - 5.60 )
+            HGB 96 - [g/L] ( 120 - 165 )
+            HCT 30.0 - [%] ( 36.0 - 50.0 )
+            PLT 44 * [10^9/L] ( 150 - 400 )
+            NEUT 9.60 * [10^9/L] ( 1.78 - 6.04 )
+            NEUT% 78.1 * [%] ( 37.1 - 68.4 )
+        """.trimIndent()
+
+        val res = parseOcrLabText(sample)
+        assertTrue(res.isLabSlip)
+        val byId = res.fields.associateBy { it.id }
+        assertEquals("12.29", byId["wbc"]?.value)
+        assertEquals("3.32", byId["rbc"]?.value)
+        assertEquals("96", byId["hb"]?.value)
+        assertEquals("30", byId["hct"]?.value)
+        assertEquals("44", byId["plt"]?.value)
+        assertEquals("9.6", byId["neut"]?.value)
+    }
+
+    @Test
+    fun parsePlainText_returnsTextMode() {
+        val text = "Заключение УЗИ органов брюшной полости: печень не увеличена, контуры ровные, эхогенность обычная. Желчный пузырь без конкрементов."
+        val res = parseOcrLabText(text)
+        assertFalse(res.isLabSlip)
+        assertTrue(res.fields.isEmpty())
+    }
+}

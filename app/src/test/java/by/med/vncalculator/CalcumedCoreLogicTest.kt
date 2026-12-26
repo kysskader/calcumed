@@ -1178,5 +1178,25 @@ class CalcumedCoreLogicTest {
         )
         assertTrue(comboAutoReserve.reserveIsPrimary)
         assertTrue(comboAutoReserve.firstLine.any { it.contains("меропенем", ignoreCase = true) })
+
+        // Pediatric weight calculation converts mg/kg to mg/g
+        val pedWeight = buildSimplifiedAbxRegimen(
+            db = sampleDb,
+            selectedAreas = listOf("iai"),
+            isPediatric = true,
+            isHospital = true,
+            riskIcu = false,
+            riskPriorAbx = false,
+            riskMrsa = false,
+            riskEsbl = false,
+            riskPseudo = false,
+            needSourceControl = false,
+            selectedGenotypes = emptyList(),
+            allergyMode = 0,
+            gfr = null,
+            useReservePrimary = false,
+            weightKg = 20.0
+        )
+        assertTrue(pedWeight.firstLine.any { it.contains("1 г (1000 мг)") })
     }
 }

@@ -71,6 +71,12 @@ private fun friendlyGenotypeLabel(genotype: String): String = when {
     else -> genotype
 }
 
+private fun fmtMgPerKg(mgPerKg: Double, weightKg: Double?, maxMg: Double? = null): String {
+    if (weightKg == null || weightKg !in 1.0..300.0) return ""
+    val calc = (mgPerKg * weightKg).coerceAtMost(maxMg ?: Double.MAX_VALUE)
+    return " (≈ ${formatGramOrMg(calc)})"
+}
+
 internal fun buildSimplifiedAbxRegimen(
     db: AntibioticsKnowledgeBase,
     selectedAreas: List<String>,
@@ -85,7 +91,8 @@ internal fun buildSimplifiedAbxRegimen(
     selectedGenotypes: List<String>,
     allergyMode: Int,
     gfr: Double?,
-    useReservePrimary: Boolean = false
+    useReservePrimary: Boolean = false,
+    weightKg: Double? = null
 ): AbxSimplifiedResult {
     val firstLine = mutableListOf<String>()
     val alternatives = mutableListOf<String>()
@@ -113,27 +120,27 @@ internal fun buildSimplifiedAbxRegimen(
     val severeAllergy = allergyMode == 2
     val hospitalizationWarning = !isHospital && (hasSepsis || hasCns || hasFn || hasHap || hasIai || riskIcu)
 
-    val ceph3 = if (isPediatric) "цефотаксим 50 мг/кг в/в каждые 6–8 ч (макс. 12 г/сут)" else "цефтриаксон 2 г в/в 1 р/сут"
-    val ceph3Cns = if (isPediatric) "цефотаксим 50–75 мг/кг в/в каждые 6 ч (макс. 12 г/сут)" else "цефтриаксон 2 г в/в каждые 12 ч"
-    val metroIv = if (isPediatric) "метронидазол 7,5 мг/кг в/в каждые 8 ч" else "метронидазол 500 мг в/в каждые 8 ч"
-    val vancIv = if (isPediatric) "ванкомицин 15 мг/кг в/в каждые 6–8 ч (ТЛМ)" else "ванкомицин 25–30 мг/кг нагрузка, далее 15 мг/кг в/в каждые 12 ч"
-    val linezolidDose = if (isPediatric) "линезолид 10 мг/кг в/в или п/о каждые 8 ч (< 12 лет) / каждые 12 ч (≥ 12 лет)" else "линезолид 600 мг в/в или п/о каждые 12 ч"
-    val aztreonamIv = if (isPediatric) "азтреонам 30 мг/кг в/в каждые 6–8 ч" else "азтреонам 1–2 г в/в каждые 8 ч"
-    val amikacinIv = if (isPediatric) "амикацин 15 мг/кг в/в 1 р/сут" else "амикацин 15 мг/кг в/в 1 р/сут"
-    val meroIv = if (isPediatric) "меропенем 20 мг/кг в/в каждые 8 ч (при менингите/сепсисе 40 мг/кг каждые 8 ч)" else "меропенем 1–2 г в/в каждые 8 ч (продлённая инфузия 3–4 ч)"
-    val imipenemIv = if (isPediatric) "имипенем/циластатин 15–25 мг/кг в/в каждые 6 ч" else "имипенем/циластатин 500 мг в/в каждые 6 ч"
-    val piptazoIv = if (isPediatric) "пиперациллин/тазобактам 100 мг/кг (по пиперациллину) в/в каждые 6–8 ч" else "пиперациллин/тазобактам 4,5 г в/в каждые 6–8 ч (продлённая инфузия)"
-    val cefepimeIv = if (isPediatric) "цефепим 50 мг/кг в/в каждые 8–12 ч" else "цефепим 2 г в/в каждые 8 ч (продлённая инфузия)"
-    val cefoperazoneSulbIv = if (isPediatric) "цефоперазон/сульбактам 40–80 мг/кг/сут в/в в 2–3 введения" else "цефоперазон/сульбактам 2–4 г в/в каждые 12 ч"
-    val amoxiclavIv = if (isPediatric) "амоксициллин/клавуланат 25–30 мг/кг в/в каждые 8 ч" else "амоксициллин/клавуланат 1,2 г в/в каждые 8 ч"
-    val amoxiclavPo = if (isPediatric) "амоксициллин/клавуланат 45–90 мг/кг/сут п/о в 2–3 приёма" else "амоксициллин/клавуланат 875/125 мг п/о 2 р/сут"
-    val clindaIv = if (isPediatric) "клиндамицин 10–13 мг/кг в/в каждые 8 ч" else "клиндамицин 600 мг в/в каждые 8 ч"
-    val clindaPo = if (isPediatric) "клиндамицин 10 мг/кг п/о каждые 8 ч" else "клиндамицин 300 мг п/о 3 р/сут"
-    val azithroPo = if (isPediatric) "азитромицин 10 мг/кг п/о 1 р/сут (3–5 дней)" else "азитромицин 500 мг п/о 1 р/сут (3 дня)"
-    val clarithroPo = if (isPediatric) "кларитромицин 15 мг/кг/сут п/о в 2 приёма" else "кларитромицин 500 мг п/о 2 р/сут"
-    val cefuroximePo = if (isPediatric) "цефуроксим аксетил 20–30 мг/кг/сут п/о в 2 приёма" else "цефуроксим аксетил 500 мг п/о 2 р/сут"
-    val cefiximePo = if (isPediatric) "цефиксим 8 мг/кг/сут п/о в 1–2 приёма" else "цефиксим 400 мг п/о 1 р/сут"
-    val vancPo = if (isPediatric) "ванкомицин 10 мг/кг п/о 4 р/сут 10 дней" else "ванкомицин 125 мг п/о 4 р/сут 10 дней"
+    val ceph3 = if (isPediatric) "цефотаксим 50 мг/кг${fmtMgPerKg(50.0, weightKg, 2000.0)} в/в каждые 6–8 ч (макс. 12 г/сут)" else "цефтриаксон 2 г в/в 1 р/сут"
+    val ceph3Cns = if (isPediatric) "цефотаксим 50–75 мг/кг${fmtMgPerKg(50.0, weightKg, 3000.0)} в/в каждые 6 ч (макс. 12 г/сут)" else "цефтриаксон 2 г в/в каждые 12 ч"
+    val metroIv = if (isPediatric) "метронидазол 7,5 мг/кг${fmtMgPerKg(7.5, weightKg, 500.0)} в/в каждые 8 ч" else "метронидазол 500 мг в/в каждые 8 ч"
+    val vancIv = if (isPediatric) "ванкомицин 15 мг/кг${fmtMgPerKg(15.0, weightKg, 1000.0)} в/в каждые 6–8 ч (ТЛМ)" else "ванкомицин 25–30 мг/кг${fmtMgPerKg(25.0, weightKg, 3000.0)} нагрузка, далее 15 мг/кг${fmtMgPerKg(15.0, weightKg, 2000.0)} в/в каждые 12 ч"
+    val linezolidDose = if (isPediatric) "линезолид 10 мг/кг${fmtMgPerKg(10.0, weightKg, 600.0)} в/в или п/о каждые 8 ч (< 12 лет) / каждые 12 ч (≥ 12 лет)" else "линезолид 600 мг в/в или п/о каждые 12 ч"
+    val aztreonamIv = if (isPediatric) "азтреонам 30 мг/кг${fmtMgPerKg(30.0, weightKg, 2000.0)} в/в каждые 6–8 ч" else "азтреонам 1–2 г в/в каждые 8 ч"
+    val amikacinIv = "амикацин 15 мг/кг${fmtMgPerKg(15.0, weightKg, 1500.0)} в/в 1 р/сут"
+    val meroIv = if (isPediatric) "меропенем 20 мг/кг${fmtMgPerKg(20.0, weightKg, 1000.0)} в/в каждые 8 ч (при менингите/сепсисе 40 мг/кг${fmtMgPerKg(40.0, weightKg, 2000.0)} каждые 8 ч)" else "меропенем 1–2 г в/в каждые 8 ч (продлённая инфузия 3–4 ч)"
+    val imipenemIv = if (isPediatric) "имипенем/циластатин 15–25 мг/кг${fmtMgPerKg(15.0, weightKg, 500.0)} в/в каждые 6 ч" else "имипенем/циластатин 500 мг в/в каждые 6 ч"
+    val piptazoIv = if (isPediatric) "пиперациллин/тазобактам 100 мг/кг${fmtMgPerKg(100.0, weightKg, 4000.0)} (по пиперациллину) в/в каждые 6–8 ч" else "пиперациллин/тазобактам 4,5 г в/в каждые 6–8 ч (продлённая инфузия)"
+    val cefepimeIv = if (isPediatric) "цефепим 50 мг/кг${fmtMgPerKg(50.0, weightKg, 2000.0)} в/в каждые 8–12 ч" else "цефепим 2 г в/в каждые 8 ч (продлённая инфузия)"
+    val cefoperazoneSulbIv = if (isPediatric) "цефоперазон/сульбактам 40–80 мг/кг/сут${fmtMgPerKg(40.0, weightKg, 4000.0)} в/в в 2–3 введения" else "цефоперазон/сульбактам 2–4 г в/в каждые 12 ч"
+    val amoxiclavIv = if (isPediatric) "амоксициллин/клавуланат 25–30 мг/кг${fmtMgPerKg(25.0, weightKg, 1200.0)} в/в каждые 8 ч" else "амоксициллин/клавуланат 1,2 г в/в каждые 8 ч"
+    val amoxiclavPo = if (isPediatric) "амоксициллин/клавуланат 45–90 мг/кг/сут${fmtMgPerKg(45.0, weightKg, 2000.0)} п/о в 2–3 приёма" else "амоксициллин/клавуланат 875/125 мг п/о 2 р/сут"
+    val clindaIv = if (isPediatric) "клиндамицин 10–13 мг/кг${fmtMgPerKg(10.0, weightKg, 600.0)} в/в каждые 8 ч" else "клиндамицин 600 мг в/в каждые 8 ч"
+    val clindaPo = if (isPediatric) "клиндамицин 10 мг/кг${fmtMgPerKg(10.0, weightKg, 300.0)} п/о каждые 8 ч" else "клиндамицин 300 мг п/о 3 р/сут"
+    val azithroPo = if (isPediatric) "азитромицин 10 мг/кг${fmtMgPerKg(10.0, weightKg, 500.0)} п/о 1 р/сут (3–5 дней)" else "азитромицин 500 мг п/о 1 р/сут (3 дня)"
+    val clarithroPo = if (isPediatric) "кларитромицин 15 мг/кг/сут${fmtMgPerKg(15.0, weightKg, 1000.0)} п/о в 2 приёма" else "кларитромицин 500 мг п/о 2 р/сут"
+    val cefuroximePo = if (isPediatric) "цефуроксим аксетил 20–30 мг/кг/сут${fmtMgPerKg(20.0, weightKg, 1000.0)} п/о в 2 приёма" else "цефуроксим аксетил 500 мг п/о 2 р/сут"
+    val cefiximePo = if (isPediatric) "цефиксим 8 мг/кг/сут${fmtMgPerKg(8.0, weightKg, 400.0)} п/о в 1–2 приёма" else "цефиксим 400 мг п/о 1 р/сут"
+    val vancPo = if (isPediatric) "ванкомицин 10 мг/кг${fmtMgPerKg(10.0, weightKg, 125.0)} п/о 4 р/сут 10 дней" else "ванкомицин 125 мг п/о 4 р/сут 10 дней"
 
     val reserveHintLine = if (needAnaerobe) {
         "Резерв (Прил. 4): $meroIv ИЛИ $piptazoIv ИЛИ $imipenemIv."
@@ -369,7 +376,7 @@ internal fun buildSimplifiedAbxRegimen(
             firstLine.add("Анти-MRSA компонент: $vancIv.")
             alternatives.add(
                 if (isPediatric) "Альтернатива анти-MRSA (ребёнок): $linezolidDose ИЛИ тейкопланин 10 мг/кг в/в 1 р/сут."
-                else "Альтернатива анти-MRSA: $linezolidDose (предпочтителен при пневмонии/ОПП) ИЛИ даптомицин 6–8 мг/кг в/в 1 р/сут (кожа/бактериемия, НЕ при пневмонии)."
+                else "Альтернатива анти-MRSA: $linezolidDose (предпочтителен при пневмонии/ОПП) ИЛИ даптомицин 6–8 мг/кг${fmtMgPerKg(6.0, weightKg, 1000.0)} в/в 1 р/сут (кожа/бактериемия, НЕ при пневмонии)."
             )
             incompatibilities.add("Ванкомицин действует ТОЛЬКО на Гр+ флору — не использовать в монотерапии при подозрении на Гр− или смешанную инфекцию.")
         }
@@ -586,6 +593,7 @@ fun AntibioticBuilderScreen(
         }
     }
 
+    val weightKg = doseCalcState.weightText.replace(',', '.').toDoubleOrNull()
     val result = remember(
         db,
         selectedAreas.toList(),
@@ -600,7 +608,8 @@ fun AntibioticBuilderScreen(
         selectedGenotypes.toList(),
         allergyMode,
         gfr,
-        useReservePrimary
+        useReservePrimary,
+        weightKg
     ) {
         buildSimplifiedAbxRegimen(
             db = db,
@@ -616,7 +625,8 @@ fun AntibioticBuilderScreen(
             selectedGenotypes = selectedGenotypes.toList(),
             allergyMode = allergyMode,
             gfr = gfr,
-            useReservePrimary = useReservePrimary
+            useReservePrimary = useReservePrimary,
+            weightKg = weightKg
         )
     }
 
@@ -659,12 +669,28 @@ fun AntibioticBuilderScreen(
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("1. Профиль пациента", fontWeight = FontWeight.Bold, fontSize = 13.5.sp * cardScale, color = primary)
-                    ClinicalSegmentedTrack(
-                        options = listOf("Взрослый", "Ребёнок"),
-                        selectedIndex = if (isPediatric) 1 else 0,
-                        onSelect = { isPediatric = it == 1 },
-                        cardScale = cardScale
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1.45f)) {
+                            ClinicalSegmentedTrack(
+                                options = listOf("Взрослый", "Ребёнок"),
+                                selectedIndex = if (isPediatric) 1 else 0,
+                                onSelect = { isPediatric = it == 1 },
+                                cardScale = cardScale
+                            )
+                        }
+                        IosLabeledDecimalInputField(
+                            label = "Вес (кг)",
+                            value = doseCalcState.weightText,
+                            onValueChange = { doseCalcState.weightText = it },
+                            placeholder = "75",
+                            cardScale = cardScale,
+                            modifier = Modifier.weight(0.75f)
+                        )
+                    }
                     ClinicalSegmentedTrack(
                         options = listOf("Амбулаторно", "Стационар"),
                         selectedIndex = if (isHospital) 1 else 0,
