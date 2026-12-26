@@ -411,10 +411,29 @@ internal fun PreopUnifiedAssessmentTab(
         if (medSteroid) add("• ГКС (> 5 мг преднизолона > 3 нед): продолжить + стресс-доза гидрокортизона 25–100 мг в/в.")
     }.joinToString("\n")
 
-    val fullSummary = "Предоперационный осмотр (Пост. МЗ РБ № 57)\n" +
-        "ASA $asaClass${if (isEmergency) "E" else ""} • МНОАР ${fmtAir(mnoarScore, 1)} ($mnoarGrade)" +
-        (if (!isChild) " • STOP-BANG $stopBang/8 • RCRI $rcriScore/6" else " • Ребёнок") + "\n\n" +
-        "Дыхательные пути:\n$airwayText\n\nПрепараты:\n$drugsText\n\nИнфузия и ОЦК:\n$fluidText"
+    val fullSummary = buildString {
+        append("Предоперационный осмотр (Пост. МЗ РБ № 57)\n")
+        append("Пол: ${if (isFemale) "Женский" else "Мужской"}")
+        age?.let { append(" • Возраст: ${fmtAir(it, if (it < 2) 1 else 0)} лет") }
+        weight?.let { append(" • Вес: ${fmtAir(it, 1)} кг") }
+        height?.let { append(" • Рост: ${fmtAir(it, 0)} см") }
+        bmi?.let { append(" • ИМТ: ${fmtAir(it, 1)}") }
+        append("\n")
+        append("Профиль: ${if (isChild) "Ребёнок (< 18 лет)" else "Взрослый"}")
+        if (isPregnant) append(" • Акушерство")
+        append("\n")
+        append("ASA $asaClass${if (isEmergency) "E" else ""} • МНОАР ${fmtAir(mnoarScore, 1)} б. ($mnoarGrade)")
+        if (!isChild) append(" • STOP-BANG $stopBang/8 • RCRI $rcriScore/6")
+        append("\n")
+        if (alerts.isNotEmpty()) {
+            append("\nТревоги:\n")
+            alerts.forEach { append("• $it\n") }
+        }
+        append("\nДыхательные пути и мониторинг:\n$airwayText\n")
+        append("\nПрепараты, дозы и ПАП:\n$drugsText\n")
+        append("\nИнфузия, ОЦК и допустимая кровопотеря:\n$fluidText\n")
+        append("\nРиски, нейроаксиальный блок и отмена терапии:\n$medsText")
+    }.trim()
 
     val primary = MaterialTheme.colorScheme.primary
     val errorColor = MaterialTheme.colorScheme.error
@@ -591,19 +610,7 @@ internal fun PreopUnifiedAssessmentTab(
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("Предоперационный осмотр", fullSummary))
-                                Toast.makeText(context, "Заключение скопировано", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Скопировать", fontSize = 12.5.sp * cardScale)
-                        }
+                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                         TextButton(onClick = { onOpenProtocolById("mz_9ff40b6e75d5") }) {
                             Text("Пост. № 57", fontSize = 12.5.sp * cardScale)
                         }
@@ -655,6 +662,20 @@ internal fun PreopUnifiedAssessmentTab(
                 cardScale = cardScale
             ) {
                 FormattedClinicalLines(medsText, cardScale, primary)
+            }
+        }
+        item {
+            OutlinedButton(
+                onClick = {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("Предоперационный осмотр", fullSummary))
+                    Toast.makeText(context, "Вся сводка осмотра скопирована", Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            ) {
+                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Скопировать всю сводку осмотра", fontSize = 13.5.sp * cardScale, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -759,9 +780,47 @@ internal fun IcuQuickInputTab(
         crCl?.let { add("CrCl ${fmtAir(it, 0)}") }
     }.joinToString(" • ").ifBlank { "Введите показатели выше — ключевые индексы рассчитаются автоматически." }
 
-    val fullSummary = "Быстрая оценка ОРИТ (Пост. № 99, № 100)\n$keyLine\n" +
-        (if (alerts.isNotEmpty()) "Тревоги:\n" + alerts.joinToString("\n") { "• $it" } + "\n" else "") +
-        "ИВЛ: PBW ${fmtAir(pbw, 1)} кг • Vt 6 мл/кг = ${fmtAir(pbw * 6.0, 0)} мл • PEEP ~ $peep см H₂O (FiO₂ ${fmtAir(fio2Pct, 0)}%)"
+    val ivlSummaryText = "Должная масса (PBW): ${fmtAir(pbw, 1)} кг\n" +
+        "Целевой Vt: 4 мл/кг = ${fmtAir(pbw * 4, 0)} • 6 мл/кг = ${fmtAir(pbw * 6, 0)} • 8 мл/кг = ${fmtAir(pbw * 8, 0)} мл\n" +
+        "PEEP по ARDSNet (FiO₂ ${fmtAir(fio2Pct, 0)}%): $peep см H₂O\n" +
+        (pf?.let { "Индекс P/F: ${fmtAir(it, 0)} мм рт. ст.\n" } ?: "") +
+        (sf?.let { "Индекс S/F: ${fmtAir(it, 0)}\n" } ?: "") +
+        "Цели безопасности: Pplat ≤ 30, ΔP < 15 см H₂O."
+
+    val pedsHemoLine = if (isChild && age != null) {
+        val (vitals, hypo, _) = pediatricVitalNorms(age)
+        "Нормы для возраста: $vitals\nПорог гипотензии: САД $hypo\n"
+    } else ""
+    val hemoSummaryText = pedsHemoLine +
+        "Норадреналин (1-я линия): 0,05–0,5 мкг/кг/мин (${fmtAir(w * 0.05, 1)}–${fmtAir(w * 0.5, 1)} мкг/мин)\n" +
+        "Септический шок: болюс сбалансированного кристаллоида (ориентир до 30 мл/кг), посевы, антибиотик в 1-й час, контроль лактата."
+
+    val renalSummaryText = "Базовая потребность: " + (if (isChild) "${fmtAir(hollidaySegar421(w), 0)} мл/ч (правило 4–2–1)" else "${fmtAir(w * 25.0, 0)} мл/сут (25 мл/кг)") + "\n" +
+        (diuMlKgH?.let { "Диурез: ${fmtAir(it, 2)} мл/кг/ч (${if (it < 0.5) "олигурия!" else if (diu!! > 3000) "полиурия" else "норма"})\n" } ?: "") +
+        (crCl?.let { "Клиренс креатинина (CG): ${fmtAir(it, 0)} мл/мин\n" } ?: "") +
+        "Коррекция Na⁺: не быстрее 8–10 ммоль/л/сут.\n" +
+        "Гиперкалиемия (≥ 6,0 или ЭКГ): глюконат Ca²⁺ 10% + инсулин/глюкоза."
+
+    val sedationSummaryText = "Оптимальная цель: поверхностная седация RASS 0..−1 (оценка через 15 мин, 1 ч, далее каждые 4–6 ч).\n" +
+        "Фентанил (инфузия): ${fmtAir(w * 0.5, 0)}–${fmtAir(w * 2.0, 0)} мкг/ч (0,5–2,0 мкг/кг/ч)\n" +
+        "Пропофол: ${fmtAir(w * 0.5, 1)}–${fmtAir(w * 3.0, 1)} мг/ч • Дексмедетомидин: ${fmtAir(w * 0.2, 0)}–${fmtAir(w * 0.7, 0)} мкг/ч\n" +
+        "Делирий: скрининг CAM-ICU 2 раза в смену (при RASS ≥ −3); избегать бензодиазепинов."
+
+    val fullSummary = buildString {
+        append("Быстрая оценка ОРИТ (Пост. МЗ РБ № 99, № 100)\n")
+        append("Пол: ${if (isFemale) "Женский" else "Мужской"}")
+        age?.let { append(" • Возраст: ${fmtAir(it, if (it < 2) 1 else 0)} лет") }
+        append(" • Вес: ${fmtAir(w, 1)} кг • Рост: ${fmtAir(h, 0)} см\n")
+        append("$keyLine\n")
+        if (alerts.isNotEmpty()) {
+            append("\nТревоги:\n")
+            alerts.forEach { append("• $it\n") }
+        }
+        append("\nИВЛ и оксигенация:\n$ivlSummaryText\n")
+        append("\nГемодинамика и шок:\n$hemoSummaryText\n")
+        append("\nИнфузия, электролиты и почки:\n$renalSummaryText\n")
+        append("\nСедация и неврология:\n$sedationSummaryText")
+    }.trim()
 
     val primary = MaterialTheme.colorScheme.primary
     val errorColor = MaterialTheme.colorScheme.error
@@ -890,19 +949,7 @@ internal fun IcuQuickInputTab(
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("Сводка ОРИТ", fullSummary))
-                                Toast.makeText(context, "Сводка ОРИТ скопирована", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Скопировать", fontSize = 12.5.sp * cardScale)
-                        }
+                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                         TextButton(onClick = { onOpenProtocolById("mz_038a30b36971") }) { Text("Пост. № 100", fontSize = 12.sp * cardScale) }
                     }
                 }
@@ -917,16 +964,7 @@ internal fun IcuQuickInputTab(
                 onToggle = { expandedBlock = if (expandedBlock == "ivl") null else "ivl" },
                 cardScale = cardScale
             ) {
-                FormattedClinicalLines(
-                    "Должная масса (PBW): ${fmtAir(pbw, 1)} кг\n" +
-                        "Целевой Vt: 4 мл/кг = ${fmtAir(pbw * 4, 0)} • 6 мл/кг = ${fmtAir(pbw * 6, 0)} • 8 мл/кг = ${fmtAir(pbw * 8, 0)} мл\n" +
-                        "PEEP по ARDSNet (FiO₂ ${fmtAir(fio2Pct, 0)}%): $peep см H₂O\n" +
-                        (pf?.let { "Индекс P/F: ${fmtAir(it, 0)} мм рт. ст.\n" } ?: "") +
-                        (sf?.let { "Индекс S/F: ${fmtAir(it, 0)}\n" } ?: "") +
-                        "Цели безопасности: Pplat ≤ 30, ΔP < 15 см H₂O.",
-                    cardScale,
-                    primary
-                )
+                FormattedClinicalLines(ivlSummaryText, cardScale, primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AssistChip(onClick = { onOpenCalculator("ivl_pbw_vt_peep") }, label = { Text("Параметры ИВЛ", fontSize = 11.5.sp * cardScale) })
                     AssistChip(onClick = { onOpenCalculator("oxygenation_indices_icu") }, label = { Text("Оксигенация", fontSize = 11.5.sp * cardScale) })
@@ -942,17 +980,7 @@ internal fun IcuQuickInputTab(
                 onToggle = { expandedBlock = if (expandedBlock == "hemo") null else "hemo" },
                 cardScale = cardScale
             ) {
-                val pedsLine = if (isChild && age != null) {
-                    val (vitals, hypo, _) = pediatricVitalNorms(age)
-                    "Нормы для возраста: $vitals\nПорог гипотензии: САД $hypo\n"
-                } else ""
-                FormattedClinicalLines(
-                    pedsLine +
-                        "Норадреналин (1-я линия): 0,05–0,5 мкг/кг/мин (${fmtAir(w * 0.05, 1)}–${fmtAir(w * 0.5, 1)} мкг/мин)\n" +
-                        "Септический шок: болюс сбалансированного кристаллоида (ориентир до 30 мл/кг), посевы, антибиотик в 1-й час, контроль лактата.",
-                    cardScale,
-                    primary
-                )
+                FormattedClinicalLines(hemoSummaryText, cardScale, primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AssistChip(onClick = { onOpenCalculator("infusomat_calculator") }, label = { Text("Инфузомат", fontSize = 11.5.sp * cardScale) })
                     AssistChip(onClick = { onOpenCalculator("fluid_bolus_shock_dehydration") }, label = { Text("Болюс при шоке", fontSize = 11.5.sp * cardScale) })
@@ -968,15 +996,7 @@ internal fun IcuQuickInputTab(
                 onToggle = { expandedBlock = if (expandedBlock == "renal") null else "renal" },
                 cardScale = cardScale
             ) {
-                FormattedClinicalLines(
-                    "Базовая потребность: " + (if (isChild) "${fmtAir(hollidaySegar421(w), 0)} мл/ч (правило 4–2–1)" else "${fmtAir(w * 25.0, 0)} мл/сут (25 мл/кг)") + "\n" +
-                        (diuMlKgH?.let { "Диурез: ${fmtAir(it, 2)} мл/кг/ч (${if (it < 0.5) "олигурия!" else if (diu!! > 3000) "полиурия" else "норма"})\n" } ?: "") +
-                        (crCl?.let { "Клиренс креатинина (CG): ${fmtAir(it, 0)} мл/мин\n" } ?: "") +
-                        "Коррекция Na⁺: не быстрее 8–10 ммоль/л/сут.\n" +
-                        "Гиперкалиемия (≥ 6,0 или ЭКГ): глюконат Ca²⁺ 10% + инсулин/глюкоза.",
-                    cardScale,
-                    primary
-                )
+                FormattedClinicalLines(renalSummaryText, cardScale, primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AssistChip(onClick = { onOpenCalculator("fluid_icu_balance") }, label = { Text("Баланс", fontSize = 11.5.sp * cardScale) })
                     AssistChip(onClick = { onOpenCalculator("abg_interpret") }, label = { Text("КЩС", fontSize = 11.5.sp * cardScale) })
@@ -993,18 +1013,25 @@ internal fun IcuQuickInputTab(
                 onToggle = { expandedBlock = if (expandedBlock == "sedation") null else "sedation" },
                 cardScale = cardScale
             ) {
-                FormattedClinicalLines(
-                    "Оптимальная цель: поверхностная седация RASS 0..−1 (оценка через 15 мин, 1 ч, далее каждые 4–6 ч).\n" +
-                        "Фентанил (инфузия): ${fmtAir(w * 0.5, 0)}–${fmtAir(w * 2.0, 0)} мкг/ч (0,5–2,0 мкг/кг/ч)\n" +
-                        "Пропофол: ${fmtAir(w * 0.5, 1)}–${fmtAir(w * 3.0, 1)} мг/ч • Дексмедетомидин: ${fmtAir(w * 0.2, 0)}–${fmtAir(w * 0.7, 0)} мкг/ч\n" +
-                        "Делирий: скрининг CAM-ICU 2 раза в смену (при RASS ≥ −3); избегать бензодиазепинов.",
-                    cardScale,
-                    primary
-                )
+                FormattedClinicalLines(sedationSummaryText, cardScale, primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AssistChip(onClick = { onOpenCalculator("rass_sedation_scale") }, label = { Text("RASS", fontSize = 11.5.sp * cardScale) })
                     AssistChip(onClick = { onOpenCalculator("cam_icu_delirium") }, label = { Text("CAM-ICU", fontSize = 11.5.sp * cardScale) })
                 }
+            }
+        }
+        item {
+            OutlinedButton(
+                onClick = {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("Сводка ОРИТ", fullSummary))
+                    Toast.makeText(context, "Вся сводка ОРИТ скопирована", Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            ) {
+                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Скопировать всю сводку ОРИТ", fontSize = 13.5.sp * cardScale, fontWeight = FontWeight.SemiBold)
             }
         }
     }
