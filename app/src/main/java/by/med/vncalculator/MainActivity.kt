@@ -1413,11 +1413,11 @@ fun VnMainScreen() {
                         ocrGalleryLauncher.launch("image/*")
                     },
                     onCancel = { ocrCropBitmap = null },
-                    onRecognize = { cropped, lang ->
+                    onRecognize = { cropped ->
                         ocrCropBitmap = null
                         ocrProcessing = true
                         scope.launch {
-                            val text = runCatching { OfflineOcrEngine.recognizeBitmap(context, cropped, lang) }
+                            val text = runCatching { OfflineOcrEngine.recognizeBitmap(context, cropped) }
                                 .getOrElse { "" }
                             cropped.recycle()
                             ocrProcessing = false

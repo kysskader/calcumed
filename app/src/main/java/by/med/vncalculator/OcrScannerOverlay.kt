@@ -55,6 +55,44 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
+internal fun normalizeGrayscaleIllumination(gray: IntArray, w: Int, h: Int): IntArray {
+    if (w <= 0 || h <= 0 || gray.size != w * h) return gray
+    val stride = w + 1
+    val integral = LongArray(stride * (h + 1))
+    for (y in 0 until h) {
+        var rowSum = 0L
+        val rowOff = y * w
+        val intRow = (y + 1) * stride
+        val prevIntRow = y * stride
+        for (x in 0 until w) {
+            rowSum += gray[rowOff + x]
+            integral[intRow + x + 1] = integral[prevIntRow + x + 1] + rowSum
+        }
+    }
+
+    val radius = max(18, min(w, h) / 24)
+    val out = IntArray(w * h)
+    for (y in 0 until h) {
+        val y0 = (y - radius).coerceAtLeast(0)
+        val y1 = (y + radius).coerceAtMost(h - 1)
+        val topOff = y0 * stride
+        val botOff = (y1 + 1) * stride
+        val rowOff = y * w
+        for (x in 0 until w) {
+            val x0 = (x - radius).coerceAtLeast(0)
+            val x1 = (x + radius).coerceAtMost(w - 1)
+            val count = (x1 - x0 + 1) * (y1 - y0 + 1)
+            val sum = integral[botOff + x1 + 1] - integral[topOff + x1 + 1] -
+                integral[botOff + x0] + integral[topOff + x0]
+            val localMean = (sum.toFloat() / count.coerceAtLeast(1)).coerceAtLeast(1f)
+            val ratio = gray[rowOff + x].toFloat() / localMean
+            // Softly normalize shadowed paper to white while keeping crisp dark ink & decimal dots
+            out[rowOff + x] = (((ratio - 0.65f) / (0.94f - 0.65f)) * 255f).toInt().coerceIn(0, 255)
+        }
+    }
+    return out
+}
+
 object OfflineOcrEngine {
     private val LANGUAGES = listOf("rus", "eng")
     private const val TESSDATA_VERSION = "tessdata_best_v1"
@@ -81,43 +119,47 @@ object OfflineOcrEngine {
     private fun preprocessForOcr(src: Bitmap): Bitmap {
         val maxSide = max(src.width, src.height)
         val scale = when {
-            maxSide > 2800 -> 2800f / maxSide
-            maxSide < 900 -> min(1.5f, 2200f / maxSide.coerceAtLeast(1))
+            maxSide > 2400 -> 2400f / maxSide
+            maxSide < 1000 -> min(1.5f, 2200f / maxSide.coerceAtLeast(1))
             else -> 1f
         }
         val targetW = max(1, (src.width * scale).toInt())
         val targetH = max(1, (src.height * scale).toInt())
         val scaled = if (scale != 1f) Bitmap.createScaledBitmap(src, targetW, targetH, true) else src
 
-        val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        val gray = ColorMatrix().apply { setSaturation(0f) }
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(gray)
-        }
-        canvas.drawBitmap(scaled, 0f, 0f, paint)
+        val argb = IntArray(targetW * targetH)
+        scaled.getPixels(argb, 0, targetW, 0, 0, targetW, targetH)
         if (scaled !== src) scaled.recycle()
-        return out
+
+        val gray = IntArray(targetW * targetH)
+        for (i in argb.indices) {
+            val c = argb[i]
+            val r = (c shr 16) and 0xFF
+            val g = (c shr 8) and 0xFF
+            val b = c and 0xFF
+            gray[i] = (r * 299 + g * 587 + b * 114) / 1000
+        }
+        val norm = normalizeGrayscaleIllumination(gray, targetW, targetH)
+        for (i in norm.indices) {
+            val v = norm[i]
+            argb[i] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+        }
+        return Bitmap.createBitmap(argb, targetW, targetH, Bitmap.Config.ARGB_8888)
     }
 
     suspend fun recognizeBitmap(
         context: Context,
-        bitmap: Bitmap,
-        langMode: String = "rus+eng"
+        bitmap: Bitmap
     ): String = withContext(Dispatchers.IO) {
         ensureTessdata(context)
         val prepared = preprocessForOcr(bitmap)
         val api = TessBaseAPI()
         try {
-            val ok = api.init(context.filesDir.absolutePath, langMode)
+            val ok = api.init(context.filesDir.absolutePath, "rus+eng")
             if (!ok) return@withContext ""
             api.setVariable("user_defined_dpi", "300")
             api.setVariable("preserve_interword_spaces", "1")
-            api.pageSegMode = if (langMode == "rus") {
-                TessBaseAPI.PageSegMode.PSM_AUTO
-            } else {
-                TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK
-            }
+            api.pageSegMode = TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK
             api.setImage(prepared)
             api.utF8Text ?: ""
         } finally {
@@ -138,14 +180,13 @@ fun OcrCropDialog(
     onRotate: () -> Unit,
     onPickGallery: () -> Unit,
     onCancel: () -> Unit,
-    onRecognize: (Bitmap, String) -> Unit
+    onRecognize: (Bitmap) -> Unit
 ) {
     // Normalized crop rect [0..1] in ACTUAL IMAGE coordinates (independent of letterbox padding)
     var left by remember(bitmap) { mutableFloatStateOf(0.03f) }
     var top by remember(bitmap) { mutableFloatStateOf(0.03f) }
     var right by remember(bitmap) { mutableFloatStateOf(0.97f) }
     var bottom by remember(bitmap) { mutableFloatStateOf(0.97f) }
-    var langIndex by remember { mutableIntStateOf(0) } // 0 = rus+eng (analyses), 1 = rus (plain text)
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
     var activeHandle by remember { mutableIntStateOf(0) } // 1=LT, 2=RT, 3=LB, 4=RB, 5=move
 
@@ -292,13 +333,6 @@ fun OcrCropDialog(
             }
 
             Spacer(Modifier.height(10.dp))
-            ClinicalSegmentedTrack(
-                options = listOf("Анализы (rus+eng)", "Текст (rus)"),
-                selectedIndex = langIndex,
-                onSelect = { langIndex = it },
-                cardScale = 0.95f
-            )
-            Spacer(Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
                     onClick = onCancel,
@@ -314,8 +348,7 @@ fun OcrCropDialog(
                         val w = ((right - left) * bitmap.width).toInt().coerceIn(1, bitmap.width - x)
                         val h = ((bottom - top) * bitmap.height).toInt().coerceIn(1, bitmap.height - y)
                         val cropped = Bitmap.createBitmap(bitmap, x, y, w, h)
-                        val lang = if (langIndex == 0) "rus+eng" else "rus"
-                        onRecognize(cropped, lang)
+                        onRecognize(cropped)
                     },
                     modifier = Modifier.weight(1.4f)
                 ) {

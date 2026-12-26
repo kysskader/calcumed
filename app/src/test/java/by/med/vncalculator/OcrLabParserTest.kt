@@ -173,4 +173,26 @@ class OcrLabParserTest {
         assertTrue(cleaned.contains("\n\nВ двух частях Часть 2"))
         assertFalse(cleaned.contains("|"))
     }
+
+    @Test
+    fun normalizeGrayscaleIllumination_recoversTextUnderShadow() {
+        val w = 120
+        val h = 120
+        val gray = IntArray(w * h) { idx ->
+            val x = idx % w
+            val y = idx / w
+            val inShadow = x < 60
+            val bg = if (inShadow) 115 else 235
+            val ink = if (inShadow) 45 else 90
+            val isInk = (x in 20..22 && y in 40..60) || (x in 90..92 && y in 40..60)
+            if (isInk) ink else bg
+        }
+        val norm = normalizeGrayscaleIllumination(gray, w, h)
+        // Shadowed ink & bright ink both become crisp dark ink
+        assertTrue("Expected shadowed ink < 40, got ${norm[50 * w + 21]}", norm[50 * w + 21] < 40)
+        assertTrue("Expected bright ink < 40, got ${norm[50 * w + 91]}", norm[50 * w + 91] < 40)
+        // Both shadowed paper & bright paper become clean white
+        assertTrue("Expected shadowed paper > 245, got ${norm[20 * w + 20]}", norm[20 * w + 20] > 245)
+        assertTrue("Expected bright paper > 245, got ${norm[20 * w + 90]}", norm[20 * w + 90] > 245)
+    }
 }
