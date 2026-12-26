@@ -6,6 +6,7 @@ import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -95,13 +96,74 @@ object PaddleOcrEngine {
         dict = File(dir, "dict.txt").readLines(Charsets.UTF_8)
     }
 
+    private fun rotateBitmap(src: Bitmap, degrees: Float): Bitmap {
+        val m = Matrix().apply { postRotate(degrees) }
+        return Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+    }
+
+    private fun sampleConfidence(bmp: Bitmap, boxes: List<DetBox>, flip180: Boolean = false): Float {
+        val samples = boxes.sortedByDescending { it.width * it.height }.take(4)
+        if (samples.isEmpty()) return 0f
+        var sum = 0f
+        var count = 0
+        for (box in samples) {
+            val left = box.left.coerceIn(0, bmp.width - 1)
+            val top = box.top.coerceIn(0, bmp.height - 1)
+            val w = (box.right - box.left).coerceAtLeast(1).coerceAtMost(bmp.width - left)
+            val h = (box.bottom - box.top).coerceAtLeast(1).coerceAtMost(bmp.height - top)
+            val raw = Bitmap.createBitmap(bmp, left, top, w, h)
+            val crop = if (flip180) {
+                rotateBitmap(raw, 180f).also { if (it !== raw) raw.recycle() }
+            } else raw
+            val (text, conf) = recognizeLine(crop)
+            crop.recycle()
+            if (text.isNotBlank()) {
+                sum += conf
+                count++
+            }
+        }
+        return if (count > 0) sum / count else 0f
+    }
+
     suspend fun recognizeBitmap(context: Context, bitmap: Bitmap): Pair<String, String> =
         withContext(Dispatchers.IO) {
+            var workBitmap: Bitmap = bitmap
             try {
                 ensureInitialized(context)
-                val boxes = detectTextBoxes(bitmap)
+                var boxes = detectTextBoxes(workBitmap)
                 if (boxes.isEmpty()) {
                     return@withContext "" to "PaddleOCR v5 • 0 строк"
+                }
+
+                var autoRotTag = ""
+                val verticalCount = boxes.count { it.height > it.width * 1.35f }
+                val horizontalCount = boxes.count { it.width > it.height * 1.35f }
+                if (boxes.size >= 2 && verticalCount > horizontalCount) {
+                    val rot90 = rotateBitmap(bitmap, 90f)
+                    val boxes90 = detectTextBoxes(rot90)
+                    val c90 = sampleConfidence(rot90, boxes90, flip180 = false)
+                    val c270 = sampleConfidence(rot90, boxes90, flip180 = true)
+                    if (c90 >= c270) {
+                        workBitmap = rot90
+                        boxes = boxes90
+                        autoRotTag = " • авто 90°"
+                    } else {
+                        rot90.recycle()
+                        val rot270 = rotateBitmap(bitmap, 270f)
+                        workBitmap = rot270
+                        boxes = detectTextBoxes(rot270)
+                        autoRotTag = " • авто 270°"
+                    }
+                } else {
+                    val c0 = sampleConfidence(workBitmap, boxes, flip180 = false)
+                    if (c0 < 0.78f) {
+                        val c180 = sampleConfidence(workBitmap, boxes, flip180 = true)
+                        if (c180 > c0 + 0.08f) {
+                            workBitmap = rotateBitmap(bitmap, 180f)
+                            boxes = detectTextBoxes(workBitmap)
+                            autoRotTag = " • авто 180°"
+                        }
+                    }
                 }
 
                 // Group detected boxes into horizontal rows sorted top-to-bottom, left-to-right
@@ -126,12 +188,14 @@ object PaddleOcrEngine {
                     for (box in row.sortedBy { it.left }) {
                         val cropW = (box.right - box.left).coerceAtLeast(1)
                         val cropH = (box.bottom - box.top).coerceAtLeast(1)
+                        val cropLeft = box.left.coerceIn(0, workBitmap.width - 1)
+                        val cropTop = box.top.coerceIn(0, workBitmap.height - 1)
                         val crop = Bitmap.createBitmap(
-                            bitmap,
-                            box.left.coerceIn(0, bitmap.width - 1),
-                            box.top.coerceIn(0, bitmap.height - 1),
-                            cropW.coerceAtMost(bitmap.width - box.left.coerceIn(0, bitmap.width - 1)),
-                            cropH.coerceAtMost(bitmap.height - box.top.coerceIn(0, bitmap.height - 1))
+                            workBitmap,
+                            cropLeft,
+                            cropTop,
+                            cropW.coerceAtMost(workBitmap.width - cropLeft),
+                            cropH.coerceAtMost(workBitmap.height - cropTop)
                         )
                         val (text, conf) = recognizeLine(crop)
                         crop.recycle()
@@ -145,9 +209,13 @@ object PaddleOcrEngine {
                 }
 
                 val fullText = outLines.joinToString("\n")
-                fullText to "PaddleOCR v5 • ${outLines.size} стр."
+                fullText to "PaddleOCR v5 • ${outLines.size} стр.$autoRotTag"
             } catch (e: Throwable) {
                 "" to "PaddleOCR ошибка: ${e.localizedMessage ?: e.javaClass.simpleName}"
+            } finally {
+                if (workBitmap !== bitmap) {
+                    runCatching { workBitmap.recycle() }
+                }
             }
         }
 

@@ -901,7 +901,23 @@ fun VnMainScreen() {
                     scope.launch {
                         val bmp = withContext(Dispatchers.IO) {
                             runCatching {
-                                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                                val raw = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                                    ?: return@runCatching null
+                                val exif = runCatching {
+                                    context.contentResolver.openInputStream(uri)?.use { ExifInterface(it) }
+                                }.getOrNull()
+                                val rot = when (exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                                    else -> 0f
+                                }
+                                if (rot != 0f) {
+                                    val m = Matrix().apply { postRotate(rot) }
+                                    val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+                                    if (rotated !== raw) raw.recycle()
+                                    rotated
+                                } else raw
                             }.getOrNull()
                         }
                         if (bmp != null) ocrCropBitmap = bmp

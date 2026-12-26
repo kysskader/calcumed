@@ -695,61 +695,6 @@ fun AntibioticsTab(
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp)
                 ) {
-                    if (!hasSearch || matchesQuery(searchQuery, "IVOS деэскалация перевод перорально per os 48 72")) {
-                        item(key = "rules_ivos_checklist") {
-                            var ivosGit by remember { mutableStateOf(false) }
-                            var ivosClin by remember { mutableStateOf(false) }
-                            var ivosHemo by remember { mutableStateOf(false) }
-                            var ivosOral by remember { mutableStateOf(false) }
-                            val ivosReady = ivosGit && ivosClin && ivosHemo && ivosOral
-                            val primaryC = MaterialTheme.colorScheme.primary
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (ivosReady) Color(0xFFE8F5E9) else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(
-                                    0.9.dp,
-                                    if (ivosReady) Color(0xFF2E7D32).copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-                                ),
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = "Деэскалация и IVOS-критерии (перевод с в/в на per os через 48–72 ч)",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.5.sp * cardScale,
-                                        color = if (ivosReady) Color(0xFF1B5E20) else primaryC
-                                    )
-                                    listOf(
-                                        Triple("Работающий ЖКТ (нет мальабсорбции, диареи, рвоты)", ivosGit) { v: Boolean -> ivosGit = v },
-                                        Triple("Положительная динамика (T° 36–38 °C, снижение СРБ и лейкоцитов)", ivosClin) { v: Boolean -> ivosClin = v },
-                                        Triple("Стабильная гемодинамика (без вазопрессоров)", ivosHemo) { v: Boolean -> ivosHemo = v },
-                                        Triple("Есть пероральный препарат с высокой биодоступностью (фторхинолоны, линезолид, метронидазол, клиндамицин, ко-тримоксазол, флуконазол)", ivosOral) { v: Boolean -> ivosOral = v }
-                                    ).forEach { (label, checked, setter) ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().clickable { setter(!checked) }.padding(vertical = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Checkbox(checked = checked, onCheckedChange = setter, modifier = Modifier.size(22.dp))
-                                            Text(label, fontSize = 12.6.sp * cardScale, lineHeight = 17.5.sp * cardScale, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                                        }
-                                    }
-                                    if (ivosReady) {
-                                        Text(
-                                            text = "Критерии IVOS выполнены — возможен перевод на пероральную терапию (Приказ № 522, п. 3).",
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 12.6.sp * cardScale,
-                                            color = Color(0xFF1B5E20),
-                                            modifier = Modifier.padding(top = 2.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
                     if (papMatches) {
                         item(key = "rules_pap") {
                             CollapsibleReferenceSection(
