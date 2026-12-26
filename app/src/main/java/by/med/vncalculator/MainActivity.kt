@@ -1417,16 +1417,14 @@ fun VnMainScreen() {
                         ocrCropBitmap = null
                         ocrProcessing = true
                         scope.launch {
-                            val hybrid = runCatching { OfflineOcrEngine.recognizeHybrid(context, cropped) }
-                                .getOrElse { HybridOcrOutput("", "") }
+                            val (text, note) = runCatching { PaddleOcrEngine.recognizeBitmap(context, cropped) }
+                                .getOrElse { "" to "PaddleOCR ошибка: ${it.localizedMessage ?: it.javaClass.simpleName}" }
                             cropped.recycle()
                             ocrProcessing = false
-                            ocrParseResult = parseHybridOcrText(
-                                hybrid.latinText,
-                                hybrid.cyrillicText,
-                                VnCalculatorEngine.medicalCalculatorsDb?.sharedIndicators ?: emptyMap(),
-                                engineNote = hybrid.statusNote
-                            )
+                            ocrParseResult = parseOcrLabText(
+                                text,
+                                VnCalculatorEngine.medicalCalculatorsDb?.sharedIndicators ?: emptyMap()
+                            ).copy(engineNote = note)
                         }
                     }
                 )
@@ -1443,7 +1441,7 @@ fun VnMainScreen() {
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
-                            Text("Обработка снимка (ML Kit + Tesseract)", style = MaterialTheme.typography.bodyMedium)
+                            Text("Обработка снимка (PaddleOCR v5)", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 )
