@@ -915,7 +915,12 @@ internal object MedicalCalculatorsV29Handlers {
                 val tot = r + c + l + cv + n + k
                 val base = d("baseline_sofa", 0.0)?.toInt() ?: 0
                 val delta = tot - base
-                MedicalCalcOutput("$tot", "баллов (ΔSOFA = $delta)", "Дых: $r • Коаг: $c • Печ: $l • Гем: $cv • ЦНС: $n • Поч: $k", if (delta >= 2) "Прирост ΔSOFA ≥ 2 — критерий органной дисфункции / сепсиса!" else "Органная дисфункция по Sepsis-3", delta >= 2)
+                val rec = when {
+                    delta >= 2 -> "Прирост ΔSOFA ≥ 2 подтверждает органную дисфункцию (критерий сепсиса Sepsis-3): посевы до АБ, лактат, старт АБ в 1-й час, инфузия 30 мл/кг кристаллоидов при гипотензии."
+                    tot >= 2 -> "Есть исходная органная дисфункция — оценить динамику ΔSOFA относительно базового уровня."
+                    else -> "Органной дисфункции по критериям Sepsis-3 не выявлено — продолжить наблюдение."
+                }
+                MedicalCalcOutput("$tot", "баллов (ΔSOFA = $delta)", "Дых:$r • Коаг:$c • Печ:$l • Гем:$cv • ЦНС:$n • Поч:$k\n$rec", if (delta >= 2) "Прирост ΔSOFA ≥ 2 — органная дисфункция / сепсис!" else "Органная дисфункция по Sepsis-3", delta >= 2)
             }
 
             "qsofa_score" -> {
@@ -941,8 +946,12 @@ internal object MedicalCalculatorsV29Handlers {
                 val cP = if (s("consciousness", "A") == "A") 0 else 3
                 val tP = when { t <= 35.0 -> 3; t >= 39.1 -> 2; t <= 36.0 || t >= 38.1 -> 1; else -> 0 }
                 val tot = rrP + spP + o2P + sbpP + hrP + cP + tP
-                val risk = when { tot >= 7 -> "ВЫСОКИЙ риск (экстренный вызов ОРИТ)"; tot >= 5 -> "СРЕДНИЙ риск (срочный осмотр)"; else -> "Низкий риск" }
-                MedicalCalcOutput("$tot", "баллов", "ЧД:$rrP SpO₂:$spP O₂:$o2P САД:$sbpP ЧСС:$hrP ACVPU:$cP t°:$tP", risk, tot >= 5)
+                val (risk, rec) = when {
+                    tot >= 7 -> "ВЫСОКИЙ риск (≥ 7)" to "Экстренный вызов реаниматолога (ОРИТ), непрерывный мониторинг, газы крови/лактат, кислородотерапия."
+                    tot >= 5 -> "СРЕДНИЙ риск (5–6)" to "Срочный осмотр врача в течение 1 часа, исключить сепсис/ТЭЛА/гипоксию, повторная оценка каждые 1 ч."
+                    else -> "Низкий риск (0–4)" to "Плановый мониторинг каждые 4–6 ч (при 3 б. по одному параметру — срочная оценка врачом)."
+                }
+                MedicalCalcOutput("$tot", "баллов (NEWS2)", "ЧД:$rrP SpO₂:$spP O₂:$o2P САД:$sbpP ЧСС:$hrP ACVPU:$cP t°:$tP\n$rec", risk, tot >= 5)
             }
 
             "coma_scales_gcs_four" -> {
@@ -1177,11 +1186,22 @@ internal object MedicalCalculatorsV29Handlers {
             }
 
             "nihss_universal" -> {
-                val pedInfant = s("tab_mode") == "ped_4m_2y"
+                val ageGroup = s("nihss_age_group", s("tab_mode", "adults"))
+                val pedInfant = ageGroup == "ped_4m_2y"
                 val keys = listOf("i1a", "i1b", "i1c", "i2", "i3", "i4", "i5l", "i5r", "i6l", "i6r", "i7", "i8", "i9", "i10", "i11")
                 val tot = keys.sumOf { k -> if (pedInfant && (k == "i1b" || k == "i1c")) 0 else s(k, "0").toIntOrNull() ?: 0 }
                 val sev = when { tot == 0 -> "Нет симптомов"; tot <= 4 -> "Лёгкий инсульт"; tot <= 15 -> "Умеренный инсульт"; tot <= 20 -> "Среднетяжёлый инсульт"; else -> "Тяжёлый инсульт" }
-                MedicalCalcOutput("$tot", "баллов (NIHSS)", if (pedInfant) "Шкала 4 мес–2 г (0–38)" else "Шкала 0–42", sev, tot >= 16)
+                val groupTxt = when (ageGroup) {
+                    "ped_4m_2y" -> "4 мес–2 года (0–38)"
+                    "ped_2_18" -> "2–18 лет (0–42)"
+                    else -> "Взрослые (0–42)"
+                }
+                val tactic = when {
+                    tot >= 16 -> "Высокий риск окклюзии крупной артерии — экстренная КТ/КТ-АГ, оценка ТЛТ/тромбэкстракции, контроль АД и дыхательных путей."
+                    tot >= 4 -> "При окне < 4,5 ч оценить показания к тромболизису (АД < 185/110 мм рт. ст.); КТ мозга и глюкоза."
+                    else -> "Исключить ВМК на КТ, решить вопрос об антитромботической терапии и вторичной профилактике."
+                }
+                MedicalCalcOutput("$tot", "баллов (NIHSS)", "Шкала: $groupTxt\n$tactic", sev, tot >= 16)
             }
 
             "mrs_rankin_scale" -> {
@@ -1208,7 +1228,9 @@ internal object MedicalCalculatorsV29Handlers {
 
             "has_bled_score" -> {
                 val tot = listOf("h_htn","a_renal","a_liver","s_stroke","b_bleed","l_inr","e_age","d_drugs","d_alcohol").count { b(it) }
-                MedicalCalcOutput("$tot", "баллов (0–9)", "Сумма модифицируемых и немодифицируемых факторов", if (tot >= 3) "Высокий риск кровотечений (≥ 3) — коррекция факторов и частый контроль" else "Низкий/умеренный риск кровотечений (0–2)", tot >= 3)
+                val rec = if (tot >= 3) "Высокий балл HAS-BLED НЕ отменяет ОАК сам по себе! Корректируйте модифицируемые факторы (АД < 160, отмена НПВС, контроль МНО/алкоголя) и наблюдайте пациента чаще."
+                else "Низкий/умеренный риск кровотечений — стандартный контроль при терапии антикоагулянтами."
+                MedicalCalcOutput("$tot", "баллов (0–9)", rec, if (tot >= 3) "Высокий риск кровотечений (≥ 3)" else "Низкий/умеренный риск кровотечений (0–2)", tot >= 3)
             }
 
             "ich_score" -> {
@@ -1387,7 +1409,32 @@ internal object MedicalCalculatorsV29Handlers {
                 val gcs = (d("gcs", 15.0) ?: 15.0).toInt().coerceIn(3, 15)
                 if (s("tab_mode", "apache2") == "apache2") {
                     val ageP = when { age >= 75 -> 6; age >= 65 -> 5; age >= 55 -> 3; age >= 45 -> 2; else -> 0 }
-                    val tot = (d("apache_aps_sum", 0.0)?.toInt() ?: 0) + ageP + (d("apache_chronic_pts", 0.0)?.toInt() ?: 0) + (15 - gcs)
+                    val t = d("temp_c", 36.8) ?: 36.8
+                    val tempP = when { t >= 41.0 || t <= 29.9 -> 4; t >= 39.0 || t <= 31.9 -> 3; t <= 33.9 -> 2; t >= 38.5 || t <= 35.9 -> 1; else -> 0 }
+                    val map = d("map_mmhg", 85.0) ?: 85.0
+                    val mapP = when { map >= 160.0 || map <= 49.0 -> 4; map >= 130.0 -> 3; map >= 110.0 || map <= 69.0 -> 2; else -> 0 }
+                    val hr = d("hr", 85.0) ?: 85.0
+                    val hrP = when { hr >= 180.0 || hr <= 39.0 -> 4; hr >= 140.0 || hr <= 54.0 -> 3; hr >= 110.0 || hr <= 69.0 -> 2; else -> 0 }
+                    val rr = d("rr", 16.0) ?: 16.0
+                    val rrP = when { rr >= 50.0 || rr <= 5.0 -> 4; rr >= 35.0 -> 3; rr <= 9.0 -> 2; rr >= 25.0 || rr <= 11.0 -> 1; else -> 0 }
+                    val oxyP = when (s("oxy_band", "norm")) { "pao2_lt_55", "aa_ge_500" -> 4; "pao2_55_60", "aa_350_499" -> 3; "aa_200_349" -> 2; "pao2_61_70" -> 1; else -> 0 }
+                    val ph = d("ph", 7.40) ?: 7.40
+                    val phP = when { ph >= 7.70 || ph < 7.15 -> 4; ph >= 7.60 || ph <= 7.24 -> 3; ph <= 7.32 -> 2; ph >= 7.50 -> 1; else -> 0 }
+                    val na = d("sodium", 140.0) ?: 140.0
+                    val naP = when { na >= 180.0 || na <= 110.0 -> 4; na >= 160.0 || na <= 119.0 -> 3; na >= 155.0 || na <= 129.0 -> 2; na >= 150.0 -> 1; else -> 0 }
+                    val kVal = d("potassium", 4.0) ?: 4.0
+                    val kP = when { kVal >= 7.0 || kVal < 2.5 -> 4; kVal >= 6.0 -> 3; kVal <= 2.9 -> 2; kVal >= 5.5 || kVal <= 3.4 -> 1; else -> 0 }
+                    val crRaw = d("creatinine_umol", 85.0) ?: 85.0
+                    val crBaseP = when { crRaw > 300.0 -> 4; crRaw >= 169.0 -> 3; crRaw >= 124.0 || crRaw < 53.0 -> 2; else -> 0 }
+                    val crP = if (b("has_aki")) crBaseP * 2 else crBaseP
+                    val ht = d("ht", 40.0) ?: 40.0
+                    val htP = when { ht >= 60.0 || ht < 20.0 -> 4; ht >= 50.0 || ht < 30.0 -> 2; ht >= 46.0 -> 1; else -> 0 }
+                    val wbc = d("wbc", 8.0) ?: 8.0
+                    val wbcP = when { wbc >= 40.0 || wbc < 1.0 -> 4; wbc >= 20.0 || wbc < 3.0 -> 2; wbc >= 15.0 -> 1; else -> 0 }
+                    val chrP = when (s("chronic_health", "none")) { "nonop_or_emerg" -> 5; "elective_postop" -> 2; else -> 0 }
+                    val gcsP = 15 - gcs
+                    val aps = tempP + mapP + hrP + rrP + oxyP + phP + naP + kP + crP + htP + wbcP + gcsP
+                    val tot = aps + ageP + chrP
                     val mort = when {
                         tot <= 4 -> "~4%"
                         tot <= 9 -> "~8%"
@@ -1398,10 +1445,12 @@ internal object MedicalCalculatorsV29Handlers {
                         tot <= 34 -> "~73%"
                         else -> "~85%"
                     }
+                    val rec = if (tot >= 20) "Высокий риск летальности — полная органоподдержка в ОРИТ, ежедневный пересчёт динамики."
+                    else "Динамический мониторинг в ОРИТ и коррекция отклонений по органным системам."
                     MedicalCalcOutput(
                         primaryValue = "$tot",
                         unit = "баллов (APACHE II)",
-                        details = "Возраст: +$ageP • ШКГ: +${15 - gcs} • Хрон.: +${d("apache_chronic_pts", 0.0)?.toInt() ?: 0}\nОценка тяжести (0–71): ежедневный контроль динамики в ОРИТ.",
+                        details = "APS: $aps (T°:$tempP АД:$mapP ЧСС:$hrP ЧД:$rrP O₂:$oxyP pH:$phP Na:$naP K:$kP Cr:$crP Ht:$htP WBC:$wbcP ШКГ:$gcsP)\nВозраст: +$ageP • Хрон. статус: +$chrP\n$rec",
                         interpretation = "Ожидаемая госпитальная летальность: $mort",
                         isWarning = tot >= 20
                     )

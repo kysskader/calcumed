@@ -757,4 +757,129 @@ class CalcumedCoreLogicTest {
         assertNotNull(abg)
         assertTrue(abg!!.details.contains("NaHCO₃"))
     }
+
+    @Test
+    fun testAll101CalculatorsLiveExecution() {
+        val cases = listOf<Pair<String, Map<String, String>>>(
+            "ckd_epi_mdrd" to mapOf("age_years" to "55", "sex" to "male", "creatinine_umol_l" to "90", "has_kidney_damage_markers" to "false", "weight_kg" to "75", "height_cm" to "175"),
+            "aki_jelliffe" to mapOf("age_years" to "55", "sex" to "male", "creatinine_umol_l" to "90", "weight_kg" to "75", "height_cm" to "175"),
+            "rehberg_tareev" to mapOf("urine_creatinine" to "10", "serum_creatinine" to "10", "urine_volume_ml" to "1500", "collection_minutes" to "1440"),
+            "renal_maintenance_dose_post93" to mapOf("patient_ccr" to "45", "loading_dose_mg" to "1000", "normal_ccr" to "100"),
+            "neurogenic_bladder_qol" to mapOf("q1" to "0", "q2" to "0", "q3" to "0", "q4" to "0", "q5" to "0", "q6" to "0", "q7" to "0", "q8" to "0"),
+            "fluid_phys_requirement" to mapOf("weight_kg" to "75", "age_years" to "55", "base_profile" to "icu_adult", "age_band" to "m1_y1", "temp_c" to "36.6"),
+            "fluid_icu_balance" to mapOf("weight_kg" to "75", "age_years" to "55", "diuresis_ml" to "1500", "base_profile" to "icu_adult", "age_band" to "m1_y1", "has_fever" to "false", "temp_c" to "36.6", "rr_min" to "18", "sweating_level" to "none", "unhumidified_ivl" to "false", "has_gi_losses" to "false", "gastric_loss_ml" to "0", "small_bowel_loss_ml" to "0", "diarrhea_level" to "none", "bile_loss_ml" to "0", "pancreatic_loss_ml" to "0", "polyuria_excess_ml" to "0", "other_losses_ml" to "0", "has_third_space" to "false", "third_space_level" to "none", "has_actual_intake" to "false", "actual_intake_ml" to "2000", "endogenous_water_ml" to "300", "hidden_volume_ml" to "0"),
+            "fluid_water_deficit" to mapOf("deficit_method" to "ht_randall", "weight_kg" to "75", "sex" to "male", "ht" to "48", "na_plasma" to "148"),
+            "fluid_dehydration_pct" to mapOf("calc_mode" to "by_weights", "patient_group" to "adult", "weight_before_kg" to "75", "weight_now_kg" to "67.5", "weight_kg" to "75", "dehydration_pct" to "7"),
+            "sodium_deficit_hyponatremia" to mapOf("weight_kg" to "75", "sex" to "male", "na_target" to "125", "na_current" to "120"),
+            "abg_interpret" to mapOf("ph" to "7.3", "paco2_mmhg" to "30", "hco3_mmol" to "14", "be_mmol" to "-10", "pao2_mmhg" to "85", "fio2_frac" to "0.21", "lactate" to "1.8", "weight_kg" to "75", "na" to "138", "cl" to "100", "albumin_g_l" to "40", "course" to "unknown"),
+            "anion_gap" to mapOf("hco3_mmol" to "14", "na" to "138", "cl" to "100", "albumin_g_l" to "40"),
+            "plasma_osmolarity_and_gap" to mapOf("na" to "138", "k" to "10", "glucose" to "18", "urea" to "10", "measured_osm" to "10"),
+            "body_weight_and_anthropometry" to mapOf("height_cm" to "175", "weight_kg" to "75", "sex" to "male", "adj_factor" to "0.4"),
+            "ufh_dosing_and_titration" to mapOf("pathology_mode" to "vte_post43", "weight_kg" to "75", "age_years" to "55", "syringe_ufh_iu" to "25000", "syringe_vol_ml" to "50", "tlt_drug" to "alteplase", "aptt_input_mode" to "none_start_only", "aptt_patient_sec" to "45", "aptt_control_sec" to "32", "aptt_ratio_direct" to "10", "current_rate_value" to "10", "current_rate_unit" to "ml_h"),
+            "burn_shock_prognosis" to mapOf("weight_kg" to "75", "age_years" to "35", "area_input_mode" to "direct", "direct_tbsa_pct" to "20", "age_group_lb" to "adult", "palm_sup" to "0", "palm_deep" to "0", "w_head_pct" to "0", "w_ant_trunk_pct" to "0", "w_post_trunk_pct" to "0", "w_arm_r_pct" to "0", "w_arm_l_pct" to "0", "w_leg_r_pct" to "0", "w_leg_l_pct" to "0", "w_perineum_pct" to "0", "lb_head_f" to "0", "lb_neck_f" to "0", "lb_trunk_ant_f" to "0", "lb_trunk_post_f" to "0", "lb_buttocks_f" to "0", "lb_gen_f" to "0", "lb_arms_f" to "0", "lb_thighs_f" to "0", "lb_legs_f" to "0", "lb_feet_f" to "0", "deep_burn_pct" to "0", "inhalation_severity" to "0", "electro_burn" to "false", "aggravating_factors_count" to "0"),
+            "burn_post_shock" to mapOf("weight_kg" to "75", "deep_burn_pct" to "0", "superficial_post_shock_pct" to "0"),
+            "burn_energy_adult" to mapOf("sex" to "male", "weight_kg" to "75", "height_cm" to "175", "age_years" to "55", "burn_pct" to "10", "calories_intake" to "10", "temp_c" to "37.0", "days_post_burn" to "1"),
+            "burn_energy_pediatric" to mapOf("sex" to "male", "weight_kg" to "75", "height_cm" to "175", "age_years" to "55", "stress_factor" to "1.3"),
+            "qtc_bazett_framingham_fridericia" to mapOf("qt_ms" to "10", "rr_sec" to "10"),
+            "lv_mass_and_index" to mapOf("ivsd_cm" to "10", "lvidd_cm" to "10", "pwd_cm" to "10", "height_m" to "1.75", "bsa_m2" to "10"),
+            "cornell_voltage_and_product" to mapOf("sv3_mm" to "10", "ravl_mm" to "10", "qrs_ms" to "90"),
+            "abi_ankle_brachial_index" to mapOf("ankle_sbp" to "110", "brachial_sbp" to "130"),
+            "meld_and_meld_lt" to mapOf("creatinine_mg_dl" to "1.1", "bilirubin_mg_dl" to "10", "inr" to "1.2"),
+            "maddrey_discriminant_function" to mapOf("pt_patient_sec" to "10", "pt_control_sec" to "10", "bilirubin_umol_l" to "20"),
+            "lille_model" to mapOf("age_years" to "55", "albumin_g_l" to "38", "bili_day0_umol_l" to "10", "bili_day7_umol_l" to "10", "creatinine_umol_l" to "10", "pt_sec" to "15"),
+            "liver_fibrosis_fib4_nfs" to mapOf("ast" to "45", "alt" to "38", "bmi" to "26", "age_years" to "55", "platelets" to "180", "dm_or_ifg" to "false", "albumin_g_dl" to "10"),
+            "liver_steatosis_hsi_fli" to mapOf("ast" to "45", "alt" to "38", "bmi" to "26", "sex" to "male", "dm_or_ifg" to "false", "tg_mg_dl" to "10", "ggt" to "10", "waist_cm" to "92"),
+            "liver_ald_vs_nafld_ani" to mapOf("ast" to "45", "alt" to "38", "bmi" to "26", "sex" to "male", "mcv" to "92"),
+            "albi_score_hcc" to mapOf("bilirubin_umol_l" to "20", "albumin_g_l" to "38"),
+            "cama_sarcopenia_arm" to mapOf("arm_circ_cm" to "28", "triceps_fold_mm" to "10", "sex" to "male"),
+            "bsa_mosteller_and_dubois" to mapOf("height_cm" to "175", "weight_kg" to "75"),
+            "vwf_dose_calculation" to mapOf("weight_kg" to "75", "target_vwf_pct" to "10", "baseline_vwf_pct" to "10", "age_under_6" to "false", "inhibitor_bu" to "10"),
+            "hemophilia_recovery_in_vivo" to mapOf("activity_after_pct" to "10", "activity_before_pct" to "10", "dose_iu_per_kg" to "10"),
+            "dic_sic_stage1" to mapOf("platelets" to "180", "inr" to "1.2", "sofa_total" to "10"),
+            "dic_isth_stage2" to mapOf("platelets" to "180", "has_underlying_disorder" to "true", "fibrin_marker_level" to "0", "pt_input_mode" to "diff_sec", "pt_prolongation_sec" to "0", "pt_patient_sec" to "10", "pt_control_sec" to "14", "fibrinogen" to "2.5", "clinical_phenotype" to "unspecified"),
+            "smoking_index_pack_years" to mapOf("cigs_per_day" to "10", "smoking_years" to "10"),
+            "respiratory_index_pf_ratio" to mapOf("pao2_mmhg" to "85", "fio2_frac" to "0.21"),
+            "acq5_asthma_control" to mapOf("q1" to "10", "q2" to "10", "q3" to "10", "q4" to "10", "q5" to "10"),
+            "insulin_start_sd1" to mapOf("weight_kg" to "75", "dose_per_kg" to "10"),
+            "albumin_corrected_calcium" to mapOf("ca_total_mmol" to "10", "albumin_g_l" to "38"),
+            "albumin_dose_pediatrics" to mapOf("albumin_g_l" to "38", "weight_kg" to "75"),
+            "rbc_transfusion_preterm" to mapOf("weight_kg" to "75", "hb_target" to "120", "hb_actual" to "10", "ht_target" to "10", "ht_actual" to "10", "ht_transf" to "10"),
+            "das28_rheumatoid_arthritis" to mapOf("tjc28" to "10", "sjc28" to "10", "esr_mm_h" to "20", "vas_mm" to "10"),
+            "sdai_pmr" to mapOf("vas_patient_cm" to "10", "vas_doctor_cm" to "10", "morning_stiffness_min" to "10", "arm_elevation" to "10", "esr_mm_h" to "20"),
+            "pasi_psoriasis_index" to mapOf("head_e" to "0", "head_i" to "0", "head_s" to "0", "head_area" to "0", "arms_e" to "0", "arms_i" to "0", "arms_s" to "0", "arms_area" to "0", "trunk_e" to "0", "trunk_i" to "0", "trunk_s" to "0", "trunk_area" to "0", "legs_e" to "0", "legs_i" to "0", "legs_s" to "0", "legs_area" to "0"),
+            "map_and_cpp" to mapOf("sbp" to "120", "dbp" to "80", "icp" to "10"),
+            "shock_index_algover" to mapOf("hr" to "90", "sbp" to "120"),
+            "infusomat_calculator" to mapOf("direction" to "dose_to_rate", "drug_preset_id" to "norepinephrine", "prep_mode" to "from_percent", "drug_amount" to "8", "stock_conc_pct" to "0.2", "ampoule_volume_ml" to "4", "final_volume_ml" to "50", "weight_kg" to "75", "dose_unit" to "mcg_kg_min", "dose_value" to "0.1", "rate_ml_h_input" to "2.0"),
+            "driving_pressure_ivl" to mapOf("pplat" to "10", "peep" to "10"),
+            "lipid_rescue_last" to mapOf("weight_kg" to "75"),
+            "anaphylaxis_epinephrine_fluid" to mapOf("weight_kg" to "75", "age_years" to "55"),
+            "fluid_bolus_shock_dehydration" to mapOf("patient_group" to "adult", "weight_kg" to "70", "clinical_context" to "septic_hypovolemic"),
+            "pediatric_cpr_emergency_calc" to mapOf("weight_kg" to "75", "age_years" to "55"),
+            "therapeutic_hypothermia_cold_saline" to mapOf("weight_kg" to "75"),
+            "cha2ds2_vasc" to mapOf("chf_lv_dysf" to "false", "hypertension" to "false", "age_band" to "lt_65", "diabetes" to "false", "stroke_tia_te" to "false", "vascular_disease" to "false", "is_female" to "false"),
+            "revised_geneva_pe" to mapOf("prior_vte" to "false", "hr_band" to "lt_75", "surgery_or_fracture_1m" to "false", "hemoptysis" to "false", "active_cancer" to "false", "unilateral_leg_pain" to "false", "leg_palpation_pain_or_edema" to "false", "age_gt_65" to "false"),
+            "pesi_spesi_pe" to mapOf("age_years" to "55", "is_male" to "false", "cancer" to "false", "chf" to "false", "chronic_lung" to "false", "hr_ge_110" to "false", "sbp_lt_100" to "false", "rr_ge_30" to "false", "temp_lt_36" to "false", "altered_mental" to "false", "spo2_lt_90" to "false", "hemodynamic_instability" to "false", "rv_dysfunction" to "false", "troponin_elevated" to "false"),
+            "padua_vte_score" to mapOf("active_cancer" to "false", "prior_vte" to "false", "immobilization_3d" to "false", "thrombophilia" to "false", "trauma_or_surgery_1m" to "false", "age_gt_70" to "false", "hf_or_rf" to "false", "ami_or_stroke" to "false", "acute_infection_or_rheum" to "false", "obesity_bmi_30" to "false", "hrt_or_oc" to "false"),
+            "improve_bleeding_score" to mapOf("gfr_band" to "ge_60", "age_band" to "le_40", "is_male" to "false", "active_cancer" to "false", "rheum_disease" to "false", "cvc" to "false", "in_icu" to "false", "inr_gt_1_5" to "false", "platelets_lt_50" to "false", "prior_bleed_3m" to "false", "active_gi_ulcer" to "false"),
+            "khorana_vte_score" to mapOf("cancer_site" to "other", "platelets" to "180", "hb_g_l" to "125", "esa_used" to "false", "wbc" to "9", "bmi" to "26"),
+            "four_ts_hit" to mapOf("thrombocytopenia" to "0", "timing" to "0", "thrombosis" to "0", "other_causes" to "0"),
+            "sofa_score" to mapOf("pf_ratio" to "280", "resp_support" to "false", "platelets" to "180", "bilirubin_umol_l" to "20", "cardio_grade" to "0", "gcs" to "15", "creatinine_umol_l" to "10", "urine_output_ml_day" to "1500", "baseline_sofa" to "0"),
+            "news2_score" to mapOf("rr" to "18", "spo2_scale" to "scale_1", "spo2" to "96", "on_oxygen" to "false", "sbp" to "120", "hr" to "90", "consciousness" to "A", "temp_c" to "37.2"),
+            "gcs_adult" to mapOf("patient_age_group" to "adult", "gcs_eye" to "4", "verbal_intubated" to "false", "gcs_verbal" to "5", "gcs_motor" to "6"),
+            "four_adult" to mapOf("four_eye" to "4", "four_motor" to "4", "four_brainstem" to "4", "four_resp" to "4"),
+            "rass_sedation_scale" to mapOf("rass_level" to "0"),
+            "aki_staging_post_93" to mapOf("scr_baseline" to "80", "scr_current" to "130", "rise_within_48h" to "true", "urine_ml_kg_h" to "0.6", "urine_hours" to "6", "rrt_initiated" to "false", "urea_mmol_l" to "10", "k_mmol_l" to "10", "be_mmol_l" to "10", "refractory_edema" to "false"),
+            "corrected_sodium_hyperglycemia" to mapOf("na_measured" to "132", "glucose" to "18"),
+            "potassium_deficit_kcl" to mapOf("k_actual" to "2.8", "k_target" to "4.0", "weight_kg" to "75", "include_daily_maint" to "false", "access_type" to "peripheral", "urgent_ecg_changes" to "false"),
+            "asa_physical_status" to mapOf("asa_class" to "1", "is_emergency" to "false", "surgery_grade" to "medium"),
+            "rcri_cardiac_risk" to mapOf("high_risk_surgery" to "false", "ihd" to "false", "chf" to "false", "stroke_tia" to "false", "renal_dysfunction" to "false", "insulin_dm" to "false", "low_mets" to "false"),
+            "stop_bang_osa" to mapOf("snoring" to "false", "tired" to "false", "observed" to "false", "pressure" to "false", "bmi_gt_35" to "false", "age_gt_50" to "false", "neck_gt_40" to "false", "is_male" to "false"),
+            "difficult_airway_score" to mapOf("mallampati" to "1", "mouth_opening_lt_4" to "false", "tmd_band" to "gt_6_5", "neck_mobility_band" to "gt_90", "jaw_protrusion_absent" to "false", "weight_band" to "lt_90", "clinical_anomaly" to "false", "osa_or_snoring" to "false", "prior_difficult_intubation" to "none", "full_stomach_or_dmv" to "false"),
+            "ett_and_guedel_sizes" to mapOf("patient_group" to "child", "age_years" to "5", "weight_kg" to "20"),
+            "mnoar_anesthesia_risk" to mapOf("patient_state" to "0.5", "surgery_volume" to "1.0", "anesthesia_type" to "1.5", "is_emergency" to "false"),
+            "modified_aldrete_score" to mapOf("activity" to "2", "respiration" to "2", "consciousness" to "2", "circulation" to "2", "spo2" to "2", "pain_nrs" to "10", "setting" to "ward_transfer"),
+            "ponv_apfel_post57" to mapOf("female" to "false", "nonsmoker" to "false", "history_ponv_motion" to "false", "postop_opioids" to "false", "high_risk_surgery" to "false", "age_lt_60" to "false"),
+            "nonverbal_pain_scale_post57" to mapOf("face" to "0", "body" to "0", "is_intubated" to "true", "vent_tolerance" to "0", "vocalization" to "0", "muscle_tension" to "0"),
+            "preop_fasting_and_meds_post57" to mapOf("solid_hours" to "8", "clear_liquid_hours" to "3", "is_emergency" to "false", "bleed_risk" to "moderate_high", "med_class" to "none", "inr" to "1.2", "gfr" to "10", "has_dm_decomp" to "false"),
+            "grace_acs_score" to mapOf("age_years" to "55", "hr" to "90", "sbp" to "120", "creatinine_mg_dl" to "1.1", "killip" to "1", "cardiac_arrest" to "false", "st_deviation" to "false", "elevated_markers" to "false"),
+            "timi_ua_nstemi" to mapOf("age_ge_65" to "false", "cad_rf_ge_3" to "false", "known_cad_50" to "false", "aspirin_7d" to "false", "severe_angina_24h" to "false", "st_deviation" to "false", "elevated_markers" to "false"),
+            "nihss_adult" to mapOf("nihss_age_group" to "adults", "i1a" to "0", "i1b" to "0", "i1c" to "0", "i2" to "0", "i3" to "0", "i4" to "0", "i5l" to "0", "i5r" to "0", "i6l" to "0", "i6r" to "0", "i7" to "0", "i8" to "0", "i9" to "0", "i10" to "0", "i11" to "0"),
+            "mrs_rankin_scale" to mapOf("mrs_grade" to "0", "context" to "pre_stroke"),
+            "aspects_pc_aspects" to mapOf("mode" to "anterior", "a_c" to "false", "a_l" to "false", "a_ic" to "false", "a_i" to "false", "a_m1" to "false", "a_m2" to "false", "a_m3" to "false", "a_m4" to "false", "a_m5" to "false", "a_m6" to "false", "p_t_l" to "false", "p_t_r" to "false", "p_ol_l" to "false", "p_ol_r" to "false", "p_c_l" to "false", "p_c_r" to "false", "p_midbrain" to "false", "p_pons" to "false"),
+            "abcd2_tia_score" to mapOf("age_gt_60" to "false", "bp_high" to "false", "clinical" to "0", "duration" to "0", "diabetes" to "false"),
+            "has_bled_score" to mapOf("h_htn" to "false", "a_renal" to "false", "a_liver" to "false", "s_stroke" to "false", "b_bleed" to "false", "l_inr" to "false", "e_age" to "false", "d_drugs" to "false", "d_alcohol" to "false"),
+            "ich_score" to mapOf("gcs" to "15", "vol_mode" to "direct", "ich_volume_ml" to "15", "a_cm" to "3", "b_cm" to "2", "c_slices_eff" to "4", "slice_thick_cm" to "0.5", "ivh" to "false", "infratentorial" to "false", "age_ge_80" to "false"),
+            "ais_thrombolysis_and_antithrombotic" to mapOf("weight_kg" to "75", "drug" to "alteplase", "infarct_size_cm" to "lt_2", "nihss" to "6", "glucose_mmol" to "10"),
+            "ica_stenosis_nascet_ecst" to mapOf("a_residual_mm" to "2", "b_distal_mm" to "5", "c_bulb_mm" to "8"),
+            "pediatric_stroke_anticoag_post127" to mapOf("drug_mode" to "enoxaparin", "weight_kg" to "75", "age_months" to "60", "anti_xa" to "10", "aptt_sec" to "10", "inr" to "1.2", "liver_dysf" to "false"),
+            "anc_absolute_neutrophils" to mapOf("wbc" to "9", "segs_pct" to "60", "bands_pct" to "0", "temp_c" to "37.2"),
+            "mascc_febrile_neutropenia" to mapOf("burden" to "5", "no_hypotension" to "true", "no_copd" to "true", "solid_or_no_fungal" to "true", "no_dehydration" to "true", "outpatient_onset" to "true", "age_lt_60" to "true"),
+            "anticoagulant_reversal_antidotes" to mapOf("anticoag" to "warfarin", "weight_kg" to "75", "inr" to "3.5", "ufh_dose_iu" to "5000", "lmwh_dose_mg" to "80", "hours_since_dose" to "1.0"),
+            "caprini_vte_score" to mapOf("age_band" to "lt_41", "surgery_type" to "none", "bmi_gt_25" to "false", "varicose_veins" to "false", "swollen_legs" to "false", "recent_major_surgery_1m" to "false", "sepsis_or_pneumonia_1m" to "false", "lung_disease_copd" to "false", "ami_or_chf_1m" to "false", "ibd_history" to "false", "bed_rest_medical" to "false", "immobilization_cast_1m" to "false", "bed_rest_gt_72h" to "false", "central_venous_access" to "false", "malignancy" to "false", "prior_vte" to "false", "family_history_vte" to "false", "thrombophilia" to "false", "stroke_1m" to "false", "multiple_trauma_1m" to "false", "spinal_cord_injury_1m" to "false"),
+            "wells_dvt" to mapOf("wells_mode" to "dvt", "prior_vte" to "false", "active_cancer" to "false", "immobilization_or_surgery" to "false", "dvt_paralysis_cast" to "false", "dvt_tenderness" to "false", "dvt_entire_leg_swollen" to "false", "dvt_calf_diff_3cm" to "false", "dvt_pitting_edema" to "false", "dvt_collateral_veins" to "false", "dvt_alt_diagnosis" to "false", "pe_dvt_signs" to "false", "pe_most_likely" to "false", "pe_hr_gt_100" to "false", "pe_hemoptysis" to "false"),
+            "child_pugh_score" to mapOf("bilirubin_umol_l" to "25", "albumin_g_l" to "36", "inr" to "1.2", "ascites" to "1", "encephalopathy" to "1"),
+            "meld_na_score" to mapOf("creatinine_mg_dl" to "1.0", "bilirubin_mg_dl" to "1.5", "inr" to "1.2", "na_mmol_l" to "135", "dialysis_twice_week" to "false"),
+            "blood_volume_and_abl" to mapOf("weight_kg" to "70", "patient_group" to "adult_male", "ht_initial" to "40", "ht_target" to "24"),
+            "apache2" to mapOf("age_years" to "55", "gcs" to "15", "temp_c" to "36.8", "map_mmhg" to "85", "hr" to "85", "rr" to "16", "oxy_band" to "norm", "ph" to "7.4", "sodium" to "140", "potassium" to "4.0", "creatinine_umol" to "85", "has_aki" to "false", "ht" to "40", "wbc" to "8", "chronic_health" to "none"),
+            "saps2" to mapOf("age_years" to "60", "gcs" to "15", "hr" to "85", "sbp" to "120", "temp_c" to "36.8", "pao2_fio2_vent" to "none", "urine_l_day" to "ge_1", "urea_mmol" to "6", "wbc" to "8", "potassium" to "4.0", "sodium" to "140", "hco3" to "24", "bilirubin_umol" to "12", "chronic_disease" to "none", "admission_type" to "medical")
+        )
+        val failures = mutableListOf<String>()
+        for ((id, inputs) in cases) {
+            val out = MedicalCalculatorsEngine.evaluateMedicalCalculator(id, inputs)
+            if (out == null) {
+                failures.add("$id -> NULL")
+            } else {
+                if (out.primaryValue.isBlank() || out.primaryValue.contains("NaN") || out.primaryValue.contains("Infinity")) {
+                    failures.add("$id -> BAD primaryValue: ${out.primaryValue}")
+                }
+                if (out.interpretation.isBlank()) {
+                    failures.add("$id -> BLANK interpretation")
+                }
+                if (out.details.isBlank()) {
+                    failures.add("$id -> BLANK details")
+                }
+            }
+        }
+        assertTrue("Failed calculators (${failures.size}/${cases.size}):\n" + failures.joinToString("\n"), failures.isEmpty())
+    }
 }
