@@ -1018,6 +1018,20 @@ private fun SharedIndicatorsBottomSheet(
     }
 }
 
+private val DOSE_DISCLAIMER_CALC_IDS = setOf(
+    "infusomat_calculator",
+    "ufh_dosing_and_titration",
+    "anticoagulant_antidotes",
+    "fluid_bolus_shock_dehydration",
+    "potassium_deficit_kcl",
+    "sodium_deficit_hyponatremia",
+    "free_water_deficit",
+    "fluid_icu_balance",
+    "fluid_deficit_percent",
+    "local_anesthetic_max_dose",
+    "armitage_caudal_block"
+)
+
 private val WEIGHT_LINK_CALCS = setOf(
     "infusomat_calculator",
     "ufh_dosing_and_titration",
@@ -1462,6 +1476,12 @@ private fun MedicalCalculatorDetailScreen(
                                                                 fontWeight = FontWeight.SemiBold,
                                                                 color = primaryColor
                                                             )
+                                                            TextButton(
+                                                                onClick = { openDrugInstructionRceth(context, activePreset.name) },
+                                                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                                                            ) {
+                                                                Text("Инструкция (rceth.by) ↗", fontSize = 11.2.sp * cardScale)
+                                                            }
                                                             IosInlineDropdownSelector(
                                                                 items = activePreset.quickDilutions,
                                                                 selectedItem = curDil,
@@ -1675,6 +1695,13 @@ private fun MedicalCalculatorDetailScreen(
                             Icon(Icons.Default.Share, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Скопировать результат", fontWeight = FontWeight.SemiBold)
+                        }
+                        if (calc.id in DOSE_DISCLAIMER_CALC_IDS) {
+                            Text(
+                                text = DOSE_DOCTOR_DISCLAIMER,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp * cardScale),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }

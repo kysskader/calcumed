@@ -567,7 +567,8 @@ fun AntibioticBuilderScreen(
         useReservePrimary = autoReserveRecommended
     }
 
-    val gfr = remember(isPediatric, doseCalcState.scrText, doseCalcState.ageText, doseCalcState.heightText, doseCalcState.isFemale) {
+    val gfr = remember(isPediatric, showInlineGfrCalc, doseCalcState.scrText, doseCalcState.ageText, doseCalcState.heightText, doseCalcState.isFemale) {
+        if (!showInlineGfrCalc) return@remember null
         val cr = doseCalcState.scrText.replace(',', '.').toDoubleOrNull()
         if (isPediatric) {
             val h = doseCalcState.heightText.replace(',', '.').toDoubleOrNull()
@@ -631,6 +632,30 @@ fun AntibioticBuilderScreen(
     }
 
     val hasSelection = selectedAreas.isNotEmpty() || selectedGenotypes.isNotEmpty()
+    val matchedNosologies = remember(db.nosologies, selectedAreas.toList(), isPediatric) {
+        if (selectedAreas.isEmpty()) emptyList()
+        else {
+            val areaKeywords = mapOf(
+                "ent" to listOf("лор", "отит", "синусит", "тонзиллит", "фарингит", "ангин"),
+                "cap" to listOf("пневмон", "бронхит", "дыхат", "респиратор"),
+                "uti" to listOf("моче", "цистит", "пиелонефр", "имп"),
+                "iai" to listOf("абдомин", "перитон", "холецист", "панкреат", "аппенд", "брюш", "кишеч"),
+                "ssti" to listOf("кожи", "мягких", "флегмон", "рожа", "абсцесс", "парапрокт", "ране"),
+                "bone" to listOf("остеомиел", "артрит", "кост", "сустав"),
+                "cns" to listOf("менинг", "энцефал", "цнс"),
+                "gyn" to listOf("гинекол", "эндометр", "сальпинг", "малого таза", "акушер"),
+                "sepsis" to listOf("сепсис", "септич", "бактерием"),
+                "febrile" to listOf("нейтропен", "фебриль"),
+                "endo" to listOf("эндокард", "катетер", "авф")
+            )
+            val kws = selectedAreas.flatMap { areaKeywords[it].orEmpty() }
+            db.nosologies.filter { n ->
+                val hay = "${n.category} ${n.name}".lowercase()
+                kws.any { it in hay }
+            }.take(8)
+        }
+    }
+
     val copyText = remember(result, selectedAreas.toList(), isPediatric, isHospital, allergyMode, egfrNote) {
         formatSimplifiedAbxCopyText(result, selectedAreas.toList(), isPediatric, isHospital, allergyMode, egfrNote)
     }
@@ -1032,15 +1057,58 @@ fun AntibioticBuilderScreen(
                 }
             }
 
+            // Result 6b: Matching nosologies from clinical protocols (antibiotics_522.json)
+            if (matchedNosologies.isNotEmpty()) {
+                item {
+                    var nosologiesExpanded by remember { mutableStateOf(false) }
+                    IosAccordionCard(
+                        title = "Схемы из клинических протоколов (${matchedNosologies.size})",
+                        expanded = nosologiesExpanded,
+                        onToggle = { nosologiesExpanded = !nosologiesExpanded },
+                        animMode = AppSettings.animationMode,
+                        cardScale = cardScale,
+                        compact = true
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            matchedNosologies.forEach { n ->
+                                val firstVar = n.variants.firstOrNull()
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(n.name, fontWeight = FontWeight.SemiBold, fontSize = 12.6.sp * cardScale, color = primary)
+                                        if (firstVar != null && firstVar.empiricalFirstLine.isNotBlank()) {
+                                            Text("1-я линия: ${firstVar.empiricalFirstLine}", fontSize = 12.sp * cardScale, color = MaterialTheme.colorScheme.onSurface)
+                                        }
+                                        if (firstVar != null && firstVar.betaLactamAllergyOrAlternative.isNotBlank()) {
+                                            Text("Альтернатива: ${firstVar.betaLactamAllergyOrAlternative}", fontSize = 11.6.sp * cardScale, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Bottom copy button
             item {
-                OutlinedButton(
-                    onClick = { copyAssignmentText(context, "Схема АБТ", copyText) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Скопировать всю схему", fontSize = 12.8.sp * cardScale)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = { copyAssignmentText(context, "Схема АБТ", copyText) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Скопировать всю схему", fontSize = 12.8.sp * cardScale)
+                    }
+                    Text(
+                        text = DOSE_DOCTOR_DISCLAIMER,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp * cardScale),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

@@ -343,6 +343,7 @@ fun VnMainScreen() {
     val doseCalcState = remember { DoseCalculatorUiState(VnCalculatorEngine.antibioticsDb?.drugs?.firstOrNull()) }
     val vteUiState = remember { VteUiState() }
     val medCalcState = remember { MedicalCalculatorsUiState() }
+    val icuQuickState = remember { IcuQuickInputUiState() }
     val sharedIndicatorsState = remember { SharedIndicatorsState() }
     LaunchedEffect(
         doseCalcState.weightText,
@@ -1225,6 +1226,7 @@ fun VnMainScreen() {
                             doseCalcState = doseCalcState,
                             vteUiState = vteUiState,
                             medCalcState = medCalcState,
+                            icuQuickState = icuQuickState,
                             sharedIndicatorsState = sharedIndicatorsState,
                             clinicalProtocolsState = clinicalProtocolsState,
                             abxSubMode = abxSubMode,
@@ -2464,6 +2466,7 @@ private fun SectionContent(
     doseCalcState: DoseCalculatorUiState,
     vteUiState: VteUiState,
     medCalcState: MedicalCalculatorsUiState,
+    icuQuickState: IcuQuickInputUiState = remember { IcuQuickInputUiState() },
     sharedIndicatorsState: SharedIndicatorsState = remember { SharedIndicatorsState() },
     clinicalProtocolsState: ClinicalProtocolsUiState,
     abxSubMode: AbxSubMode,
@@ -2695,6 +2698,7 @@ private fun SectionContent(
             resetToken = airResetToken,
             cardScale = cardScale,
             sharedState = sharedIndicatorsState,
+            icuQuickState = icuQuickState,
             onOpenCalculator = onOpenCalculatorById,
             onOpenProtocolById = onOpenProtocolById
         )

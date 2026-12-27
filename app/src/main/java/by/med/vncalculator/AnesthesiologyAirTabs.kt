@@ -665,19 +665,72 @@ internal fun PreopUnifiedAssessmentTab(
             }
         }
         item {
-            OutlinedButton(
-                onClick = {
-                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("Предоперационный осмотр", fullSummary))
-                    Toast.makeText(context, "Вся сводка осмотра скопирована", Toast.LENGTH_SHORT).show()
-                },
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-            ) {
-                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Скопировать всю сводку осмотра", fontSize = 13.5.sp * cardScale, fontWeight = FontWeight.SemiBold)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("Предоперационный осмотр", fullSummary))
+                        Toast.makeText(context, "Вся сводка осмотра скопирована", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                ) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Скопировать всю сводку осмотра", fontSize = 13.5.sp * cardScale, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(
+                    onClick = { onOpenProtocolById("mz_9ff40b6e75d5") },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "Открыть клинический протокол (Постановление МЗ РБ № 57) →",
+                        fontSize = 12.sp * cardScale
+                    )
+                }
+                Text(
+                    text = DOSE_DOCTOR_DISCLAIMER,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp * cardScale),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
+    }
+}
+
+class IcuQuickInputUiState {
+    var initializedFromShared by mutableStateOf(false)
+    var isFemale by mutableStateOf(false)
+    var ageText by mutableStateOf("")
+    var weightText by mutableStateOf("75")
+    var heightText by mutableStateOf("175")
+    var sbpText by mutableStateOf("")
+    var dbpText by mutableStateOf("")
+    var hrText by mutableStateOf("")
+    var rrText by mutableStateOf("")
+    var spo2Text by mutableStateOf("")
+    var pao2Text by mutableStateOf("")
+    var fio2Text by mutableStateOf("40")
+    var tempText by mutableStateOf("36.8")
+    var gcsText by mutableStateOf("15")
+    var rassText by mutableStateOf("0")
+    var diuText by mutableStateOf("")
+    var crText by mutableStateOf("")
+    var hbText by mutableStateOf("")
+    var naText by mutableStateOf("")
+    var kText by mutableStateOf("")
+    var lacText by mutableStateOf("")
+    var phText by mutableStateOf("")
+    var hco3Text by mutableStateOf("")
+    var expandedBlock by mutableStateOf<String?>("ivl")
+
+    fun syncInitialFromShared(sharedState: SharedIndicatorsState) {
+        if (initializedFromShared) return
+        initializedFromShared = true
+        sharedState.entries["sex"]?.rawValue?.let { isFemale = it == "female" }
+        sharedState.entries["age_years"]?.rawValue?.takeIf { it.isNotBlank() }?.let { ageText = it }
+        sharedState.entries["weight_kg"]?.rawValue?.takeIf { it.isNotBlank() }?.let { weightText = it }
+        sharedState.entries["height_cm"]?.rawValue?.takeIf { it.isNotBlank() }?.let { heightText = it }
+        sharedState.entries["creatinine_serum"]?.rawValue?.takeIf { it.isNotBlank() }?.let { crText = it }
     }
 }
 
@@ -686,35 +739,37 @@ internal fun PreopUnifiedAssessmentTab(
 internal fun IcuQuickInputTab(
     cardScale: Float,
     sharedState: SharedIndicatorsState,
+    state: IcuQuickInputUiState = remember { IcuQuickInputUiState() },
     onOpenCalculator: (String) -> Unit,
     onOpenProtocolById: (String) -> Unit
 ) {
     val context = LocalContext.current
     val db = VnCalculatorEngine.medicalCalculatorsDb
-    var isFemale by remember { mutableStateOf(sharedState.entries["sex"]?.rawValue == "female") }
-    var ageText by remember { mutableStateOf(sharedState.entries["age_years"]?.rawValue ?: "") }
-    var weightText by remember { mutableStateOf(sharedState.entries["weight_kg"]?.rawValue ?: "75") }
-    var heightText by remember { mutableStateOf(sharedState.entries["height_cm"]?.rawValue ?: "175") }
-    var sbpText by remember { mutableStateOf("") }
-    var dbpText by remember { mutableStateOf("") }
-    var hrText by remember { mutableStateOf("") }
-    var rrText by remember { mutableStateOf("") }
-    var spo2Text by remember { mutableStateOf("") }
-    var pao2Text by remember { mutableStateOf("") }
-    var fio2Text by remember { mutableStateOf("40") }
-    var tempText by remember { mutableStateOf("36.8") }
-    var gcsText by remember { mutableStateOf("15") }
-    var rassText by remember { mutableStateOf("0") }
-    var diuText by remember { mutableStateOf("") }
-    var crText by remember { mutableStateOf(sharedState.entries["creatinine_serum"]?.rawValue ?: "") }
-    var hbText by remember { mutableStateOf("") }
-    var naText by remember { mutableStateOf("") }
-    var kText by remember { mutableStateOf("") }
-    var lacText by remember { mutableStateOf("") }
-    var phText by remember { mutableStateOf("") }
-    var hco3Text by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { state.syncInitialFromShared(sharedState) }
 
-    var expandedBlock by remember { mutableStateOf<String?>("ivl") }
+    var isFemale by state::isFemale
+    var ageText by state::ageText
+    var weightText by state::weightText
+    var heightText by state::heightText
+    var sbpText by state::sbpText
+    var dbpText by state::dbpText
+    var hrText by state::hrText
+    var rrText by state::rrText
+    var spo2Text by state::spo2Text
+    var pao2Text by state::pao2Text
+    var fio2Text by state::fio2Text
+    var tempText by state::tempText
+    var gcsText by state::gcsText
+    var rassText by state::rassText
+    var diuText by state::diuText
+    var crText by state::crText
+    var hbText by state::hbText
+    var naText by state::naText
+    var kText by state::kText
+    var lacText by state::lacText
+    var phText by state::phText
+    var hco3Text by state::hco3Text
+    var expandedBlock by state::expandedBlock
 
     val age = ageText.replace(',', '.').toDoubleOrNull()
     val w = weightText.replace(',', '.').toDoubleOrNull()?.coerceIn(2.0, 250.0) ?: 75.0
@@ -744,9 +799,13 @@ internal fun IcuQuickInputTab(
     val shockIdx = if (hr != null && sbp != null && sbp > 0) hr / sbp else null
     val pf = if (pao2 != null) pao2 / (fio2Pct / 100.0) else null
     val sf = if (spo2 != null) spo2 / (fio2Pct / 100.0) else null
-    val pbw = max(25.0, (if (isFemale) 45.5 else 50.0) + 0.91 * (h - 152.4))
+    val useActualWeightForVt = isChild || h < 152.0
+    val pbw = if (useActualWeightForVt) w else max(35.0, (if (isFemale) 45.5 else 50.0) + 0.91 * (h - 152.4))
     val diuMlKgH = if (diu != null && w > 0) diu / 24.0 / w else null
-    val crCl = if (!isChild && age != null && cr != null && cr > 0) ((140.0 - age) * w * (if (isFemale) 0.85 else 1.0)) / (0.814 * cr) else null
+    val crCl = if (!isChild && age != null && age < 130.0 && cr != null && cr > 0) {
+        ((140.0 - age) * w * (if (isFemale) 0.85 else 1.0)) / (0.814 * cr)
+    } else null
+    val pedSchwartzGfr = if (isChild && cr != null && cr > 0) (36.5 * h) / cr else null
 
     val peep = when {
         fio2Pct <= 30 -> "5"
@@ -760,16 +819,38 @@ internal fun IcuQuickInputTab(
     }
 
     val alerts = buildList {
-        if (map != null && map < 65.0 && !isChild) add("Гипотензия: САД ${fmtAir(map, 0)} мм рт. ст. (< 65) — оценка шока, болюс/вазопрессор!")
-        if (shockIdx != null && shockIdx > 1.0) add("Шок-индекс ${fmtAir(shockIdx, 2)} (> 1,0) — высокий риск гиповолемии/кровотечения.")
-        if (pf != null && pf <= 200.0) add("Гипоксемия P/F = ${fmtAir(pf, 0)} (${if (pf <= 100) "тяжёлый ОРДС" else "умеренный ОРДС"})!")
-        if (lac != null && lac > 2.0) add("Лактат ${fmtAir(lac, 1)} ммоль/л (${if (lac >= 4.0) "тяжёлая гипоперфузия!" else "повышен"}). ")
-        if (k != null && (k < 3.0 || k >= 5.5)) add("Опасный K⁺ = ${fmtAir(k, 1)} ммоль/л — ЭКГ-мониторинг и экстренная коррекция!")
-        if (na != null && (na < 130.0 || na > 150.0)) add("Натрий ${fmtAir(na, 0)} ммоль/л — коррекция не быстрее 8–10 ммоль/л/сут.")
-        if (ph != null && ph < 7.25) add("Выраженная ацидемия: pH ${fmtAir(ph, 2)}!")
-        if (diuMlKgH != null && diuMlKgH < 0.5) add("Олигурия (${fmtAir(diuMlKgH, 2)} мл/кг/ч) — риск ОПП / гипоперфузии!")
-        if (hb != null && hb < 70.0) add("Тяжёлая анемия Hb ${fmtAir(hb, 0)} г/л — показана трансфузия эритроцитов.")
-        if (gcs != null && gcs <= 8) add("ШКГ $gcs (≤ 8) — показана защита дыхательных путей / интубация!")
+        if (map != null && map < 65.0 && !isChild) {
+            add("Гипотензия: САД ${fmtAir(map, 0)} мм рт. ст. (< 65)\n• Болюс сбалансированного кристаллоида ${fmtAir(w * 10, 0)}–${fmtAir(w * 20, 0)} мл (10–20 мл/кг) под контролем ответа.\n• При рефрактерности — норадреналин 0,05–0,5 мкг/кг/мин (${fmtAir(w * 0.05, 1)}–${fmtAir(w * 0.5, 1)} мкг/мин), цель САД ≥ 65 мм рт. ст.")
+        }
+        if (shockIdx != null && shockIdx > 1.0) {
+            add("Шок-индекс ${fmtAir(shockIdx, 2)} (> 1,0)\n• Высокий риск гиповолемии / кровопотери: 2 венозных доступа, группа крови/кросс-матч, лактат, FAST-УЗИ.")
+        }
+        if (pf != null && pf <= 200.0) {
+            add("Гипоксемия: P/F = ${fmtAir(pf, 0)} (${if (pf <= 100) "тяжёлый ОРДС" else "умеренный ОРДС"})\n• Протективная ИВЛ: Vt 6 мл/кг = ${fmtAir(pbw * 6, 0)} мл, PEEP $peep см H₂O, Pplat ≤ 30, ΔP < 15 см H₂O; при P/F < 150 — прон-позиция.")
+        }
+        if (lac != null && lac > 2.0) {
+            add("Гиперлактатемия: ${fmtAir(lac, 1)} ммоль/л${if (lac >= 4.0) " (тяжёлая гипоперфузия)" else ""}\n• Оценка перфузии и источника сепсиса/ишемии, контроль лактата в динамике через 2–4 ч (цель — клиренс ≥ 10–20%).")
+        }
+        if (k != null && k >= 5.5) {
+            add("Гиперкалиемия K⁺ = ${fmtAir(k, 1)} ммоль/л\n• ЭКГ-мониторинг; при K⁺ ≥ 6,0 или изменениях ЭКГ: кальция глюконат 10% 10 мл в/в за 2–3 мин, затем инсулин 10 ЕД + глюкоза 40% 60 мл (или 10% 250 мл) в/в, сальбутамол небулайзер.")
+        } else if (k != null && k < 3.0) {
+            add("Гипокалиемия K⁺ = ${fmtAir(k, 1)} ммоль/л\n• ЭКГ-мониторинг; восполнение KCl (макс. скорость в периферию 10 ммоль/ч, в ЦВК 20 ммоль/ч), проверить и восполнить Mg²⁺.")
+        }
+        if (na != null && (na < 130.0 || na > 150.0)) {
+            add("Диснатриемия Na⁺ = ${fmtAir(na, 0)} ммоль/л\n• Темп коррекции не быстрее 8–10 ммоль/л за 24 ч (профилактика осмотической демиелинизации / отёка мозга), контроль Na⁺ каждые 4–6 ч.")
+        }
+        if (ph != null && ph < 7.25) {
+            add("Выраженная ацидемия: pH ${fmtAir(ph, 2)}\n• Оценить PaCO₂ и анионную разницу (лактат, кетоны, ОПП); NaHCO₃ показан только при тяжёлом метаболическом ацидозе (pH < 7,1–7,15) и адекватной вентиляции.")
+        }
+        if (diuMlKgH != null && diuMlKgH < 0.5) {
+            add("Олигурия: ${fmtAir(diuMlKgH, 2)} мл/кг/ч (< 0,5)\n• Исключить обструкцию катетера, оценить волемию и САД, отменить нефротоксины, пересчитать дозы антибиотиков по СКФ.")
+        }
+        if (hb != null && hb < 70.0) {
+            add("Тяжёлая анемия: Hb ${fmtAir(hb, 0)} г/л\n• Рассмотреть трансфузию эритроцитной массы (порог < 70 г/л, при ОКС/активном кровотечении < 80–90 г/л), поиск источника кровопотери.")
+        }
+        if (gcs != null && gcs <= 8) {
+            add("Угнетение сознания: ШКГ $gcs (≤ 8)\n• Показана защита дыхательных путей (интубация трахеи), контроль гликемии, КТ головного мозга по показаниям.")
+        }
     }
 
     val keyLine = buildList {
@@ -778,9 +859,10 @@ internal fun IcuQuickInputTab(
         pf?.let { add("P/F ${fmtAir(it, 0)}") }
         diuMlKgH?.let { add("Диурез ${fmtAir(it, 2)} мл/кг/ч") }
         crCl?.let { add("CrCl ${fmtAir(it, 0)}") }
+        pedSchwartzGfr?.let { add("рСКФ ${fmtAir(it, 0)}") }
     }.joinToString(" • ").ifBlank { "Введите показатели выше — ключевые индексы рассчитаются автоматически." }
 
-    val ivlSummaryText = "Должная масса (PBW): ${fmtAir(pbw, 1)} кг\n" +
+    val ivlSummaryText = (if (useActualWeightForVt) "Масса для расчёта Vt: ${fmtAir(pbw, 1)} кг\n" else "Должная масса (PBW): ${fmtAir(pbw, 1)} кг\n") +
         "Целевой Vt: 4 мл/кг = ${fmtAir(pbw * 4, 0)} • 6 мл/кг = ${fmtAir(pbw * 6, 0)} • 8 мл/кг = ${fmtAir(pbw * 8, 0)} мл\n" +
         "PEEP по ARDSNet (FiO₂ ${fmtAir(fio2Pct, 0)}%): $peep см H₂O\n" +
         (pf?.let { "Индекс P/F: ${fmtAir(it, 0)} мм рт. ст.\n" } ?: "") +
@@ -798,6 +880,7 @@ internal fun IcuQuickInputTab(
     val renalSummaryText = "Базовая потребность: " + (if (isChild) "${fmtAir(hollidaySegar421(w), 0)} мл/ч (правило 4–2–1)" else "${fmtAir(w * 25.0, 0)} мл/сут (25 мл/кг)") + "\n" +
         (diuMlKgH?.let { "Диурез: ${fmtAir(it, 2)} мл/кг/ч (${if (it < 0.5) "олигурия!" else if (diu!! > 3000) "полиурия" else "норма"})\n" } ?: "") +
         (crCl?.let { "Клиренс креатинина (CG): ${fmtAir(it, 0)} мл/мин\n" } ?: "") +
+        (pedSchwartzGfr?.let { "рСКФ (Schwartz): ${fmtAir(it, 0)} мл/мин/1,73 м²\n" } ?: "") +
         "Коррекция Na⁺: не быстрее 8–10 ммоль/л/сут.\n" +
         "Гиперкалиемия (≥ 6,0 или ЭКГ): глюконат Ca²⁺ 10% + инсулин/глюкоза."
 
@@ -1021,17 +1104,24 @@ internal fun IcuQuickInputTab(
             }
         }
         item {
-            OutlinedButton(
-                onClick = {
-                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("Сводка ОРИТ", fullSummary))
-                    Toast.makeText(context, "Вся сводка ОРИТ скопирована", Toast.LENGTH_SHORT).show()
-                },
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-            ) {
-                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Скопировать всю сводку ОРИТ", fontSize = 13.5.sp * cardScale, fontWeight = FontWeight.SemiBold)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("Сводка ОРИТ", fullSummary))
+                        Toast.makeText(context, "Вся сводка ОРИТ скопирована", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                ) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Скопировать всю сводку ОРИТ", fontSize = 13.5.sp * cardScale, fontWeight = FontWeight.SemiBold)
+                }
+                Text(
+                    text = DOSE_DOCTOR_DISCLAIMER,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp * cardScale),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

@@ -653,38 +653,42 @@ fun Onco389Screen(
                     }
                 }
 
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp)
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(dmCategories) { cat ->
-                        val isSelected = !hasSearch && selectedDmCategory == cat
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                            border = if (isSelected) null else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.noRippleClickable {
-                                selectedDmCategory = cat
-                                if (hasSearch) onSearchQueryChange("")
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
+                    ) {
+                        items(dmCategories) { cat ->
+                            val isSelected = !hasSearch && selectedDmCategory == cat
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                border = if (isSelected) null else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.noRippleClickable {
+                                    selectedDmCategory = cat
+                                    if (hasSearch) onSearchQueryChange("")
+                                }
+                            ) {
+                                Text(
+                                    text = cat,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp * cardScale),
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                )
                             }
-                        ) {
-                            Text(
-                                text = cat,
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp * cardScale),
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                            )
                         }
                     }
-                }
 
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(0.dp),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
-                ) {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
+                    ) {
                     itemsIndexed(filteredDm, key = { _, it -> "dm_${it.id}" }) { index, dm ->
                         var expanded by remember(dm.id, hasSearch) { mutableStateOf(hasSearch) }
                         OncoCleanAccordionCard(
@@ -811,6 +815,7 @@ fun Onco389Screen(
                                 modifier = Modifier.padding(vertical = 8.dp)
                             )
                         }
+                    }
                     }
                 }
             }

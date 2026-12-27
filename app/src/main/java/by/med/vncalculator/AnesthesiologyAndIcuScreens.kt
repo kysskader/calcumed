@@ -473,6 +473,7 @@ fun IcuResuscitationScreen(
     resetToken: Int,
     cardScale: Float,
     sharedState: SharedIndicatorsState,
+    icuQuickState: IcuQuickInputUiState = remember { IcuQuickInputUiState() },
     onOpenCalculator: (String) -> Unit,
     onOpenProtocolById: (String) -> Unit
 ) {
@@ -512,6 +513,7 @@ fun IcuResuscitationScreen(
                 0 -> IcuQuickInputTab(
                     cardScale = cardScale,
                     sharedState = sharedState,
+                    state = icuQuickState,
                     onOpenCalculator = onOpenCalculator,
                     onOpenProtocolById = onOpenProtocolById
                 )

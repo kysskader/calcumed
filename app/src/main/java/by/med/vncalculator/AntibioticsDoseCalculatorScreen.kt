@@ -46,6 +46,32 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 
+internal const val DOSE_DOCTOR_DISCLAIMER = "Окончательное решение в выборе препарата и дозы принимает лечащий врач."
+
+internal fun openDrugInstructionRceth(context: android.content.Context, drugName: String) {
+    val cleanInn = drugName
+        .substringBefore('(')
+        .substringBefore('/')
+        .replace(Regex("""\b\d+(?:[.,]\d+)?\s*(?:мг|г|мкг|мл|ед|%)\b""", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("""\s+"""), " ")
+        .trim()
+    if (cleanInn.isNotBlank()) {
+        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("МНН", cleanInn))
+        android.widget.Toast.makeText(context, "МНН «$cleanInn» скопировано — вставьте в поиск rceth.by", android.widget.Toast.LENGTH_SHORT).show()
+    }
+    runCatching {
+        context.startActivity(
+            android.content.Intent(
+                android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://www.rceth.by/Refbank/reestr_lekarstvennih_sredstv")
+            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.onFailure {
+        android.widget.Toast.makeText(context, "Не удалось открыть браузер", android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
 @Stable
 class DoseCalculatorUiState(initialDrug: DrugCalculatorEntry? = null) {
     var renalCalcMode by mutableStateOf(RenalCalcMode.CKD)
@@ -935,6 +961,24 @@ fun AntibioticsDoseCalculatorSection(
                             Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Скопировать назначение")
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = DOSE_DOCTOR_DISCLAIMER,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp * cardScale),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f).padding(end = 6.dp)
+                            )
+                            TextButton(
+                                onClick = { openDrugInstructionRceth(context, selectedDrug.name) },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text("Инструкция ↗", fontSize = 11.5.sp * cardScale)
+                            }
                         }
 
                         HorizontalDivider(

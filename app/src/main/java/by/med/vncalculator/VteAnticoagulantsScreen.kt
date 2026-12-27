@@ -873,12 +873,13 @@ private fun VteDosesSection(
 
         if (selectedDrug != null) {
             item(key = "vte_dose_result") {
+                val appliedCrCl = if (gfrPanelExpanded) effectiveCrCl else null
                 val calc = calculateVteDrugDose(
                     drug = selectedDrug,
                     isTherapeutic = vteState.isTherapeutic,
                     weightKg = weightKg,
                     ageYears = ageYears,
-                    crClMlMin = effectiveCrCl
+                    crClMlMin = appliedCrCl
                 )
 
                 Surface(
@@ -898,7 +899,27 @@ private fun VteDosesSection(
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         Text(selectedDrug.name, style = titleStyle, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
-                        Text(selectedDrug.group, style = bodyStyle, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = DOSE_DOCTOR_DISCLAIMER,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp * cardScale),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f).padding(end = 6.dp)
+                            )
+                            TextButton(
+                                onClick = { openDrugInstructionRceth(context, selectedDrug.name) },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text("Инструкция ↗", fontSize = 11.5.sp * cardScale)
+                            }
+                        }
+                        Text(
+                            selectedDrug.group, style = bodyStyle, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
 
                         ClinicalReadoutPanel(
                             accentColor = MaterialTheme.colorScheme.primary,
