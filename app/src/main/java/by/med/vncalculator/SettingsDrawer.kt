@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
@@ -67,7 +68,8 @@ fun SettingsDrawerContent(
     appVersionName: String,
     channelUrl: String = DEFAULT_APP_TELEGRAM_URL,
     onClose: () -> Unit,
-    onOpenAboutPage: () -> Unit
+    onOpenAboutPage: () -> Unit,
+    onOpenScanner: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -105,6 +107,9 @@ fun SettingsDrawerContent(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
+            IconButton(onClick = onOpenScanner) {
+                Icon(Icons.Default.CameraAlt, contentDescription = "Сканер")
+            }
             IconButton(onClick = { shareCalcumedApp(context, appVersionName, channelUrl) }) {
                 Icon(Icons.Default.Share, contentDescription = "Поделиться")
             }
@@ -528,6 +533,7 @@ fun SettingsDrawerContent(
 
         // 2. Экраны и нижняя панель
         var startScreenExpanded by remember { mutableStateOf(false) }
+        var screensToggleExpanded by remember { mutableStateOf(false) }
         val pinnedSections = AppSettings.pinnedSections.toList()
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
@@ -536,6 +542,60 @@ fun SettingsDrawerContent(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
+
+            // Включение/отключение экранов
+            SettingsCardSurface(expanded = screensToggleExpanded) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { screensToggleExpanded = !screensToggleExpanded }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("Видимость экранов", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            val activeCount = AppSection.entries.count { AppSettings.isSectionEnabled(it) }
+                            Text(
+                                text = "Активно разделов: $activeCount из ${AppSection.entries.size}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = if (screensToggleExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (screensToggleExpanded) "Свернуть" else "Развернуть",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    ExpandableSettingsBlock(visible = screensToggleExpanded, animMode = animMode) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
+                            AppSection.entries.forEach { sec ->
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                                val enabled = AppSettings.isSectionEnabled(sec)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = sec.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    Switch(
+                                        checked = enabled,
+                                        onCheckedChange = { AppSettings.setSectionEnabled(context, sec, it) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             // Отдельный пункт: Профиль работы (Поликлиника / Стационар)
             SettingsCardSurface {
@@ -746,8 +806,8 @@ fun SettingsDrawerContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text("Сверка сроков из № 1657 в калькуляторе", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        Text("Переход из справочника № 1657 на калькулятор с карточкой сверки", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Сверка ориентировочных сроков в калькуляторе", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text("Переход из справочника сроков ВН на калькулятор с карточкой сверки", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = AppSettings.enable1657Comparison, onCheckedChange = { AppSettings.updateEnable1657Comparison(context, it) })
                 }
@@ -901,6 +961,38 @@ fun SettingsDrawerContent(
                         onCheckedChange = { AppSettings.updatePcBridgeAutoCopy(context, it) }
                     )
                 }
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(
+                        text = "Плавающая кнопка OCR-сканера",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Камера в правом нижнем углу на клинических экранах (оффлайн, rus+eng)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = AppSettings.showOcrScannerFab,
+                    onCheckedChange = { AppSettings.updateShowOcrScannerFab(context, it) }
+                )
             }
         }
 

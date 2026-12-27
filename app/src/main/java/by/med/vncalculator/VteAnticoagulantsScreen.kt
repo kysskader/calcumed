@@ -204,6 +204,22 @@ fun VteAnticoagulantsTab(
 }
 
 @Composable
+internal fun CapriniFullScaleContent(
+    vteState: VteUiState,
+    cardScale: Float
+) {
+    val db = VnCalculatorEngine.vteDb ?: return
+    val compact = AppSettings.compactCards
+    LaunchedEffect(Unit) {
+        vteState.selectedScale = VteScaleType.CAPRINI
+    }
+    if (vteState.selectedScale != VteScaleType.CAPRINI) {
+        vteState.selectedScale = VteScaleType.CAPRINI
+    }
+    VteScalesSection(db = db, state = vteState, cardScale = cardScale, compact = compact)
+}
+
+@Composable
 private fun VteScalesSection(
     db: VteAnticoagulantsDb,
     state: VteUiState,
@@ -621,8 +637,10 @@ private fun VteDosesSection(
     val context = LocalContext.current
     val animMode = AppSettings.animationMode
     var drugDropdownExpanded by remember { mutableStateOf(false) }
+    var gfrPanelExpanded by remember { mutableStateOf(false) }
 
     val weightKg = doseCalcState.weightText.replace(',', '.').toDoubleOrNull()?.coerceIn(20.0, 250.0)
+    val heightCm = doseCalcState.heightText.replace(',', '.').toDoubleOrNull()?.coerceIn(100.0, 230.0)
     val ageYears = doseCalcState.ageText.replace(',', '.').toDoubleOrNull()?.coerceIn(18.0, 120.0)
     val scrVal = doseCalcState.scrText.replace(',', '.').toDoubleOrNull()
 
@@ -635,8 +653,23 @@ private fun VteDosesSection(
             )
         } else null
     }
+    val jelliffeGfr = remember(scrVal, ageYears, weightKg, heightCm, doseCalcState.isFemale) {
+        if (scrVal != null && ageYears != null) {
+            calculateJelliffeAki(
+                scrMicromolPerL = scrVal,
+                ageYears = ageYears,
+                weightKg = weightKg,
+                heightCm = heightCm,
+                isFemale = doseCalcState.isFemale
+            )
+        } else null
+    }
+    val deindexedGfr = remember(ckdEpiGfr, weightKg, heightCm) {
+        calculateDeindexedGfr(ckdEpiGfr, weightKg, heightCm)
+    }
+    val activeCalcGfr = if (doseCalcState.renalCalcMode == RenalCalcMode.AKI) jelliffeGfr else ckdEpiGfr
     val manualGfr = doseCalcState.gfrManualText.replace(',', '.').toDoubleOrNull()?.coerceIn(1.0, 250.0)
-    val effectiveCrCl = ckdEpiGfr ?: manualGfr
+    val effectiveCrCl = activeCalcGfr ?: manualGfr
 
     val selectedDrug = db.drugs.firstOrNull { it.id == vteState.selectedDrugId } ?: db.drugs.firstOrNull()
 
@@ -694,77 +727,130 @@ private fun VteDosesSection(
                             modifier = Modifier.weight(1f)
                         )
                         VteCompactNumberField(
-                            label = "Возраст",
+                            label = "Возраст (лет)",
                             value = doseCalcState.ageText,
                             onValueChange = { doseCalcState.ageText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
                             cardScale = cardScale,
                             modifier = Modifier.weight(1f)
                         )
-                        ModulePillToggle(
-                            text = "М",
-                            selected = !doseCalcState.isFemale,
-                            onClick = { doseCalcState.isFemale = false },
-                            cardScale = cardScale
-                        )
-                        ModulePillToggle(
-                            text = "Ж",
-                            selected = doseCalcState.isFemale,
-                            onClick = { doseCalcState.isFemale = true },
-                            cardScale = cardScale
-                        )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    val modeLabel = if (doseCalcState.renalCalcMode == RenalCalcMode.AKI) "ОПП (Jelliffe)" else "CKD-EPI 2021"
+                    IosAccordionCard(
+                        title = "Расчёт СКФ / ОПП",
+                        expanded = gfrPanelExpanded,
+                        onToggle = { gfrPanelExpanded = !gfrPanelExpanded },
+                        animMode = animMode,
+                        cardScale = cardScale,
+                        compact = true
                     ) {
-                        VteCompactNumberField(
-                            label = "Креатинин (мкмоль/л)",
-                            value = doseCalcState.scrText,
-                            onValueChange = {
-                                doseCalcState.scrText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }
-                                if (doseCalcState.scrText.isNotBlank()) {
-                                    val s = doseCalcState.scrText.replace(',', '.').toDoubleOrNull()
-                                    val a = doseCalcState.ageText.replace(',', '.').toDoubleOrNull()
-                                    if (s != null && a != null) {
-                                        calculateCkdEpi2021(s, a, doseCalcState.isFemale)?.let { g ->
-                                            doseCalcState.gfrManualText = String.format(Locale.US, "%.1f", g)
-                                            doseCalcState.isGfrAutoFilled = true
-                                        }
-                                    }
-                                } else if (doseCalcState.isGfrAutoFilled) {
-                                    doseCalcState.gfrManualText = ""
-                                    doseCalcState.isGfrAutoFilled = false
-                                }
-                            },
-                            cardScale = cardScale,
-                            modifier = Modifier.weight(1f)
-                        )
-                        VteCompactNumberField(
-                            label = "рСКФ (мл/мин)",
-                            value = if (ckdEpiGfr != null) formatDoseNumber(ckdEpiGfr) else doseCalcState.gfrManualText,
-                            onValueChange = {
-                                doseCalcState.gfrManualText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }
-                                doseCalcState.isGfrAutoFilled = false
-                                doseCalcState.scrText = ""
-                            },
-                            cardScale = cardScale,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ModulePillToggle(
+                                    text = "CKD-EPI 2021 (ХБП)",
+                                    selected = doseCalcState.renalCalcMode == RenalCalcMode.CKD,
+                                    onClick = { doseCalcState.renalCalcMode = RenalCalcMode.CKD },
+                                    cardScale = cardScale,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                ModulePillToggle(
+                                    text = "Jelliffe (ОПП)",
+                                    selected = doseCalcState.renalCalcMode == RenalCalcMode.AKI,
+                                    onClick = { doseCalcState.renalCalcMode = RenalCalcMode.AKI },
+                                    cardScale = cardScale,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
 
-                    if (effectiveCrCl != null) {
-                        val renalInfo = if (ckdEpiGfr != null) {
-                            "рСКФ (CKD-EPI 2021): ${formatDoseNumber(ckdEpiGfr)} мл/мин/1.73 м²"
-                        } else {
-                            "Введённая рСКФ: ${formatDoseNumber(effectiveCrCl)} мл/мин"
+                            VteCompactNumberField(
+                                label = "Рост (см, для деиндексированной рСКФ)",
+                                value = doseCalcState.heightText,
+                                onValueChange = { doseCalcState.heightText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                                cardScale = cardScale,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Bottom
+                            ) {
+                                ModulePillToggle(
+                                    text = "Муж",
+                                    selected = !doseCalcState.isFemale,
+                                    onClick = { doseCalcState.isFemale = false },
+                                    cardScale = cardScale
+                                )
+                                ModulePillToggle(
+                                    text = "Жен",
+                                    selected = doseCalcState.isFemale,
+                                    onClick = { doseCalcState.isFemale = true },
+                                    cardScale = cardScale
+                                )
+                                VteCompactNumberField(
+                                    label = "Креатинин (мкмоль/л)",
+                                    value = doseCalcState.scrText,
+                                    onValueChange = {
+                                        doseCalcState.scrText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }
+                                        if (doseCalcState.scrText.isNotBlank()) {
+                                            val s = doseCalcState.scrText.replace(',', '.').toDoubleOrNull()
+                                            val a = doseCalcState.ageText.replace(',', '.').toDoubleOrNull()
+                                            if (s != null && a != null) {
+                                                val calc = if (doseCalcState.renalCalcMode == RenalCalcMode.AKI) {
+                                                    calculateJelliffeAki(s, a, weightKg, heightCm, doseCalcState.isFemale)
+                                                } else {
+                                                    calculateCkdEpi2021(s, a, doseCalcState.isFemale)
+                                                }
+                                                calc?.let { g ->
+                                                    doseCalcState.gfrManualText = String.format(Locale.US, "%.1f", g)
+                                                    doseCalcState.isGfrAutoFilled = true
+                                                }
+                                            }
+                                        } else if (doseCalcState.isGfrAutoFilled) {
+                                            doseCalcState.gfrManualText = ""
+                                            doseCalcState.isGfrAutoFilled = false
+                                        }
+                                    },
+                                    cardScale = cardScale,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            VteCompactNumberField(
+                                label = "рСКФ вручную (мл/мин)",
+                                value = if (activeCalcGfr != null) formatDoseNumber(activeCalcGfr) else doseCalcState.gfrManualText,
+                                onValueChange = {
+                                    doseCalcState.gfrManualText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }
+                                    doseCalcState.isGfrAutoFilled = false
+                                    doseCalcState.scrText = ""
+                                },
+                                cardScale = cardScale,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            if (effectiveCrCl != null) {
+                                val stage = when {
+                                    effectiveCrCl >= 90 -> "С1 / норма (≥ 90)"
+                                    effectiveCrCl >= 60 -> "С2 (60–89)"
+                                    effectiveCrCl >= 45 -> "С3а (45–59)"
+                                    effectiveCrCl >= 30 -> "С3б (30–44)"
+                                    effectiveCrCl >= 15 -> "С4 (15–29)"
+                                    else -> "С5 (< 15)"
+                                }
+                                val deidxText = if (doseCalcState.renalCalcMode == RenalCalcMode.CKD && deindexedGfr != null) {
+                                    " • Деиндекс.: ${formatDoseNumber(deindexedGfr)} мл/мин"
+                                } else ""
+                                Text(
+                                    text = "$modeLabel: ${formatDoseNumber(effectiveCrCl)} мл/мин$deidxText • $stage\nСинхронизировано с разделом «СКФ и дозы».",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.2.sp * cardScale, lineHeight = 15.5.sp * cardScale),
+                                    color = if (effectiveCrCl < 30) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
-                        Text(
-                            text = "$renalInfo (синхронизировано с «Калькулятором СКФ»)",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp * cardScale),
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium
-                        )
                     }
 
                     val sortedVteDrugs = remember(db.drugs) { db.drugs.sortedBy { it.name.lowercase() } }
@@ -787,12 +873,13 @@ private fun VteDosesSection(
 
         if (selectedDrug != null) {
             item(key = "vte_dose_result") {
+                val appliedCrCl = if (gfrPanelExpanded) effectiveCrCl else null
                 val calc = calculateVteDrugDose(
                     drug = selectedDrug,
                     isTherapeutic = vteState.isTherapeutic,
                     weightKg = weightKg,
                     ageYears = ageYears,
-                    crClMlMin = effectiveCrCl
+                    crClMlMin = appliedCrCl
                 )
 
                 Surface(
@@ -812,7 +899,32 @@ private fun VteDosesSection(
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         Text(selectedDrug.name, style = titleStyle, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
-                        Text(selectedDrug.group, style = bodyStyle, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val vteInstrUrl = remember(selectedDrug.id, selectedDrug.name) {
+                            getDrugInstructionUrl(context, selectedDrug.id, selectedDrug.name)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = DOSE_DOCTOR_DISCLAIMER,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp * cardScale),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f).padding(end = 6.dp)
+                            )
+                            if (vteInstrUrl != null) {
+                                TextButton(
+                                    onClick = { openDrugInstructionUrl(context, vteInstrUrl) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Инструкция ↗", fontSize = 11.5.sp * cardScale)
+                                }
+                            }
+                        }
+                        Text(
+                            selectedDrug.group, style = bodyStyle, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
 
                         ClinicalReadoutPanel(
                             accentColor = MaterialTheme.colorScheme.primary,

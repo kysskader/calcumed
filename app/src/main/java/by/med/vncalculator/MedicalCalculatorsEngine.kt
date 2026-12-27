@@ -17,24 +17,121 @@ data class MedicalCalcInput(
     val unit: String,
     val type: String, // "number", "enum", "boolean"
     val enumValues: List<String> = emptyList(),
+    val valueLabels: Map<String, String> = emptyMap(),
+    val defaultValue: String? = null,
+    val help: String = "",
+    val visibleIf: String = "",
+    val optional: Boolean = false,
+    val sharedKey: String = "",
+    val unitRef: String = "",
     val min: Double? = null,
     val max: Double? = null
+)
+
+data class MedicalCalcTab(
+    val id: String,
+    val label: String,
+    val description: String = ""
+)
+
+data class UnitOptionDef(
+    val key: String,
+    val label: String,
+    val factorToBase: Double,
+    val precision: Int,
+    val isReciprocal60: Boolean = false
+)
+
+data class UnitGroupDef(
+    val id: String,
+    val name: String,
+    val baseUnitKey: String,
+    val units: List<UnitOptionDef>
+) {
+    fun findUnitByKey(key: String?): UnitOptionDef? =
+        if (key.isNullOrBlank()) null else units.firstOrNull { it.key == key }
+
+    fun findUnitByLabel(label: String): UnitOptionDef? {
+        val norm = label.trim().lowercase()
+        if (norm.isEmpty()) return units.firstOrNull { it.key == baseUnitKey } ?: units.firstOrNull()
+        return units.firstOrNull { it.label.trim().lowercase() == norm }
+            ?: units.firstOrNull { norm.contains(it.label.trim().lowercase()) || it.label.trim().lowercase().contains(norm) }
+            ?: units.firstOrNull { it.key == baseUnitKey }
+            ?: units.firstOrNull()
+    }
+
+    fun convert(value: Double, fromKey: String, toKey: String): Double {
+        if (fromKey == toKey) return value
+        val from = findUnitByKey(fromKey) ?: return value
+        val to = findUnitByKey(toKey) ?: return value
+        val baseVal = if (from.isReciprocal60) {
+            if (value == 0.0) 0.0 else 60.0 / value
+        } else value * from.factorToBase
+        return if (to.isReciprocal60) {
+            if (baseVal == 0.0) 0.0 else 60.0 / baseVal
+        } else {
+            if (to.factorToBase == 0.0) baseVal else baseVal / to.factorToBase
+        }
+    }
+}
+
+data class SharedIndicatorDef(
+    val key: String,
+    val label: String,
+    val unit: String,
+    val unitRef: String = "",
+    val aliases: List<String> = emptyList()
+)
+
+data class InfusomatDilution(
+    val label: String,
+    val amount: Double,
+    val volMl: Double,
+    val pct: Double = 0.0,
+    val ampMl: Double = 0.0
+)
+
+data class InfusomatPresetDef(
+    val id: String,
+    val name: String,
+    val defaultAmount: Double,
+    val amountKind: String,
+    val defaultVolMl: Double,
+    val doseUnit: String,
+    val rangeText: String,
+    val diluent: String,
+    val defaultPct: Double = 0.0,
+    val defaultAmpMl: Double = 0.0,
+    val defaultDose: Double = 0.0,
+    val quickDilutions: List<InfusomatDilution> = emptyList()
 )
 
 data class MedicalCalculatorDef(
     val id: String,
     val name: String,
+    val shortName: String = "",
+    val iconKey: String = "",
+    val cardSubtitle: String = "",
     val specialty: String,
     val categoryId: String,
     val population: String,
     val sourceProtocol: String,
     val description: String,
+    val whenToUse: String = "",
+    val clinicalPearls: String = "",
+    val limitations: String = "",
+    val relatedCalculators: List<String> = emptyList(),
+    val defaultTab: String = "",
+    val tabs: List<MedicalCalcTab> = emptyList(),
     val inputs: List<MedicalCalcInput>,
+    val drugPresets: List<InfusomatPresetDef> = emptyList(),
     val formulaText: String,
     val resultUnit: String,
     val interpretationLines: List<String>,
     val referenceGuide: String
-)
+) {
+    val displayShortName: String get() = shortName.ifBlank { name }
+}
 
 data class UnitConverterDef(
     val id: String,
@@ -48,7 +145,9 @@ data class MedicalCalculatorsDb(
     val version: String,
     val specialties: List<MedicalCalcSpecialty>,
     val formulas: List<MedicalCalculatorDef>,
-    val converters: List<UnitConverterDef>
+    val converters: List<UnitConverterDef>,
+    val unitGroups: Map<String, UnitGroupDef> = emptyMap(),
+    val sharedIndicators: Map<String, SharedIndicatorDef> = emptyMap()
 )
 
 data class MedicalCalcOutput(
@@ -69,10 +168,20 @@ object MedicalCalculatorsEngine {
                 val el = raw.opt(i)
                 when (el) {
                     is JSONObject -> {
-                        val range = el.optString("range", el.optString("threshold", "")).trim()
-                        val meaning = el.optString("meaning", el.optString("label", el.optString("interpretation", el.optString("note", "")))).trim()
-                        if (range.isNotBlank() && meaning.isNotBlank()) "$range — $meaning"
-                        else range.ifBlank { meaning }
+                        val head = el.optString("label", el.optString("range", el.optString("threshold", ""))).trim()
+                        val meaning = el.optString("meaning", el.optString("interpretation", el.optString("note", ""))).trim()
+                        val action = el.optString("clinical_action", "").trim()
+                        buildString {
+                            if (head.isNotBlank()) append(head)
+                            if (meaning.isNotBlank() && !meaning.equals(head, ignoreCase = true)) {
+                                if (isNotEmpty()) append(" — ")
+                                append(meaning)
+                            }
+                            if (action.isNotBlank()) {
+                                if (isNotEmpty()) append("\n   → ")
+                                append(action)
+                            }
+                        }
                     }
                     else -> el?.toString()?.trim().orEmpty()
                 }
@@ -103,7 +212,7 @@ object MedicalCalculatorsEngine {
             MedicalCalcSpecialty(
                 id = o.optString("id", "spec_$i"),
                 name = o.optString("name", ""),
-                formulaCount = o.optInt("formula_count", 0)
+                formulaCount = o.optInt("formulas_count", o.optInt("formula_count", 0))
             )
         }
         val fArr = root.optJSONArray("formulas") ?: JSONArray()
@@ -114,16 +223,39 @@ object MedicalCalculatorsEngine {
                 val io = iArr.getJSONObject(j)
                 val vArr = io.optJSONArray("values")
                 val vals = if (vArr != null) List(vArr.length()) { k -> vArr.opt(k)?.toString().orEmpty() } else emptyList()
+                val vlObj = io.optJSONObject("value_labels")
+                val valueLabels = buildMap {
+                    if (vlObj != null) {
+                        vlObj.keys().forEach { k -> put(k, vlObj.optString(k, k)) }
+                    }
+                }
+                val defRaw = if (io.has("default") && !io.isNull("default")) io.opt("default")?.toString() else null
                 MedicalCalcInput(
                     key = io.optString("key", "p_$j"),
                     label = io.optString("label", io.optString("key", "")),
                     unit = io.optString("unit", ""),
                     type = io.optString("type", "number"),
                     enumValues = vals,
+                    valueLabels = valueLabels,
+                    defaultValue = defRaw,
+                    help = io.optString("help", ""),
+                    visibleIf = io.optString("visible_if", ""),
+                    optional = io.optBoolean("optional", false),
+                    sharedKey = io.optString("shared_key", ""),
+                    unitRef = io.optString("unit_ref", ""),
                     min = if (io.has("min") && !io.isNull("min")) io.optDouble("min") else null,
                     max = if (io.has("max") && !io.isNull("max")) io.optDouble("max") else null
                 )
             }
+            val tabsArr = o.optJSONArray("tabs")
+            val tabs = if (tabsArr != null) List(tabsArr.length()) { t ->
+                val to = tabsArr.getJSONObject(t)
+                MedicalCalcTab(
+                    id = to.optString("id", ""),
+                    label = to.optString("label", ""),
+                    description = to.optString("description", "")
+                )
+            } else emptyList()
             val refRaw = o.opt("reference_guide")
             val refStr = when (refRaw) {
                 is String -> refRaw
@@ -131,22 +263,68 @@ object MedicalCalculatorsEngine {
                 is JSONObject -> refRaw.keys().asSequence().joinToString("\n") { k -> "$k: ${refRaw.optString(k, "")}" }
                 else -> ""
             }
+            val presetsArr = o.optJSONArray("drug_presets")
+            val drugPresets = if (presetsArr != null) List(presetsArr.length()) { p ->
+                val po = presetsArr.getJSONObject(p)
+                val qdArr = po.optJSONArray("quick_dilutions")
+                val qdList = if (qdArr != null) List(qdArr.length()) { q ->
+                    val qo = qdArr.getJSONObject(q)
+                    InfusomatDilution(
+                        label = qo.optString("label", ""),
+                        amount = qo.optDouble("amount", 0.0),
+                        volMl = qo.optDouble("vol_ml", 50.0),
+                        pct = qo.optDouble("pct", 0.0),
+                        ampMl = qo.optDouble("amp_ml", 0.0)
+                    )
+                } else emptyList()
+                InfusomatPresetDef(
+                    id = po.optString("id", ""),
+                    name = po.optString("name", ""),
+                    defaultAmount = po.optDouble("default_amount", 0.0),
+                    amountKind = po.optString("amount_kind", "mg"),
+                    defaultVolMl = po.optDouble("default_vol_ml", 50.0),
+                    doseUnit = po.optString("dose_unit", "mcg_kg_min"),
+                    rangeText = po.optString("range_text", ""),
+                    diluent = po.optString("diluent", ""),
+                    defaultPct = po.optDouble("default_pct", 0.0),
+                    defaultAmpMl = po.optDouble("default_amp_ml", 0.0),
+                    defaultDose = po.optDouble("default_dose", po.optDouble("min_dose", 0.0)),
+                    quickDilutions = qdList
+                )
+            } else emptyList()
+            val relArr = o.optJSONArray("related_calculators")
+            val relatedCalcs = if (relArr != null) List(relArr.length()) { r -> relArr.optString(r, "") }.filter { it.isNotBlank() } else emptyList()
+            fun JSONObject.flexField(key: String): String = when (val raw = opt(key)) {
+                is String -> raw.trim()
+                is JSONArray -> List(raw.length()) { k -> raw.optString(k, "").trim() }.filter { it.isNotBlank() }.joinToString("\n• ", prefix = "• ")
+                else -> ""
+            }
             MedicalCalculatorDef(
                 id = o.optString("id", "calc_$i"),
                 name = o.optString("name", ""),
+                shortName = o.optString("short_name", ""),
+                iconKey = o.optString("icon_key", ""),
+                cardSubtitle = o.optString("card_subtitle", ""),
                 specialty = o.optString("specialty", "Прочее"),
                 categoryId = o.optString("category_id", "icu_resuscitation").ifBlank { "icu_resuscitation" },
                 population = o.optString("population", "adults"),
                 sourceProtocol = o.optString("source_protocol", ""),
                 description = o.optString("description", ""),
+                whenToUse = o.flexField("when_to_use"),
+                clinicalPearls = o.flexField("clinical_pearls"),
+                limitations = o.flexField("limitations"),
+                relatedCalculators = relatedCalcs,
+                defaultTab = o.optString("default_tab", ""),
+                tabs = tabs,
                 inputs = inputs,
+                drugPresets = drugPresets,
                 formulaText = o.optString("formula_text", ""),
                 resultUnit = o.optString("result_unit", ""),
                 interpretationLines = o.optInterpretationLines(),
                 referenceGuide = refStr
             )
         }
-        val cArr = root.optJSONArray("unit_converters") ?: JSONArray()
+        val cArr = root.optJSONArray("unit_conversions") ?: root.optJSONArray("unit_converters") ?: JSONArray()
         val converters = List(cArr.length()) { i ->
             val o = cArr.getJSONObject(i)
             val id = o.optString("id", "conv_$i")
@@ -159,11 +337,67 @@ object MedicalCalculatorsEngine {
                 reverseLabel = rl
             )
         }
+        val ugObj = root.optJSONObject("unit_conversions")
+        val unitGroups = buildMap {
+            if (ugObj != null) {
+                ugObj.keys().forEach { gId ->
+                    val go = ugObj.optJSONObject(gId) ?: return@forEach
+                    val baseKey = go.optString("base_unit", "")
+                    val unitsObj = go.optJSONObject("units") ?: return@forEach
+                    val opts = mutableListOf<UnitOptionDef>()
+                    unitsObj.keys().forEach { uKey ->
+                        val uo = unitsObj.optJSONObject(uKey) ?: return@forEach
+                        val isRecip = uo.optString("to_base", "").contains("60.0 / x")
+                        opts.add(
+                            UnitOptionDef(
+                                key = uKey,
+                                label = uo.optString("label", uKey),
+                                factorToBase = uo.optDouble("factor_to_base", 1.0),
+                                precision = uo.optInt("precision", 2),
+                                isReciprocal60 = isRecip
+                            )
+                        )
+                    }
+                    if (opts.isNotEmpty()) {
+                        put(gId, UnitGroupDef(gId, go.optString("name", gId), baseKey, opts))
+                    }
+                }
+            }
+        }
+        val sdObj = meta?.optJSONObject("shared_indicators_dictionary")
+        val sharedIndicators = buildMap {
+            if (sdObj != null) {
+                sdObj.keys().forEach { sKey ->
+                    val so = sdObj.optJSONObject(sKey) ?: return@forEach
+                    val aliasesArr = so.optJSONArray("aliases")
+                    val aliases = buildList {
+                        if (aliasesArr != null) {
+                            for (ai in 0 until aliasesArr.length()) {
+                                val a = aliasesArr.optString(ai).trim()
+                                if (a.isNotEmpty()) add(a)
+                            }
+                        }
+                    }
+                    put(
+                        sKey,
+                        SharedIndicatorDef(
+                            key = sKey,
+                            label = so.optString("label", sKey),
+                            unit = so.optString("unit", ""),
+                            unitRef = so.optString("unit_ref", ""),
+                            aliases = aliases
+                        )
+                    )
+                }
+            }
+        }
         MedicalCalculatorsDb(
             version = meta?.optString("version", "2.1") ?: "2.1",
             specialties = specialties,
             formulas = formulas,
-            converters = converters
+            converters = converters,
+            unitGroups = unitGroups,
+            sharedIndicators = sharedIndicators
         )
     }.getOrNull()
 
@@ -283,15 +517,35 @@ object MedicalCalculatorsEngine {
                 val norm = v.num("normal_ccr") ?: 100.0
                 if (norm <= 0) return null
                 val maint = load * (0.33 + 0.67 * (ccr / norm).coerceIn(0.0, 1.5))
-                MedicalCalcOutput(fmt(maint, 0), "мг каждые 12 ч", "Первая (нагрузочная) доза остаётся полной: ${fmt(load, 0)} мг", "Ориентировочная поддерживающая доза по Пост. № 93", ccr < 30)
+                MedicalCalcOutput(fmt(maint, 0), "мг каждые 12 ч", "Первая (нагрузочная) доза остаётся полной: ${fmt(load, 0)} мг", "Ориентировочная поддерживающая доза", ccr < 30)
             }
             "neurogenic_bladder_qol" -> {
-                val d1 = v.num("d1_sum") ?: return null
-                val d2 = v.num("d2_sum") ?: return null
-                val d3 = v.num("d3_sum") ?: return null
-                val d4 = v.num("d4_sum") ?: return null
-                val total = (d1 + d2 + d3 + d4) / 4.0
-                MedicalCalcOutput(fmt(total, 2), "балла", "Сумма доменов: ${fmt(d1 + d2 + d3 + d4, 1)}", if (total >= 3.0) "Выраженное снижение качества жизни" else "Умеренное/низкое влияние на КЖ", total >= 3.0)
+                val qs = (1..8).map { v.num("q$it") }
+                if (qs.all { it != null }) {
+                    val d1 = (qs[0]!! + qs[1]!!)
+                    val d2 = (qs[2]!! + qs[3]!!)
+                    val d3 = (qs[4]!! + qs[5]!!)
+                    val d4 = (qs[6]!! + qs[7]!!)
+                    val total = (d1 + d2 + d3 + d4) / 4.0
+                    MedicalCalcOutput(
+                        primaryValue = fmt(total, 2),
+                        unit = "балла (0–8)",
+                        details = "Ограничения: ${fmt(d1, 0)}/8 • Эмоции: ${fmt(d2, 0)}/8\nСоциум: ${fmt(d3, 0)}/8 • Дискомфорт и сон: ${fmt(d4, 0)}/8",
+                        interpretation = when {
+                            total <= 1.5 -> "Норма или минимальное снижение качества жизни"
+                            total < 3.0 -> "Умеренное влияние на качество жизни"
+                            else -> "Выраженное снижение качества жизни — пересмотр терапии!"
+                        },
+                        isWarning = total >= 3.0
+                    )
+                } else {
+                    val d1 = v.num("d1_sum") ?: return null
+                    val d2 = v.num("d2_sum") ?: return null
+                    val d3 = v.num("d3_sum") ?: return null
+                    val d4 = v.num("d4_sum") ?: return null
+                    val total = (d1 + d2 + d3 + d4) / 4.0
+                    MedicalCalcOutput(fmt(total, 2), "балла", "Сумма доменов: ${fmt(d1 + d2 + d3 + d4, 1)}", if (total >= 3.0) "Выраженное снижение качества жизни" else "Умеренное/низкое влияние на КЖ", total >= 3.0)
+                }
             }
             "water_deficit_randall_no_bleeding" -> {
                 val ht = v.num("ht") ?: return null
@@ -856,9 +1110,39 @@ object MedicalCalculatorsEngine {
             }
             "fluid_bolus_shock_dehydration" -> {
                 val w = v.num("weight_kg") ?: return null
-                val isChild = v.str("is_child", "0") == "1"
-                val bolus = if (isChild) w * 20.0 else min(w * 30.0, 2000.0)
-                MedicalCalcOutput(fmt(bolus, 0), "мл кристаллоидов", if (isChild) "20 мл/кг за 10–20 мин (контроль перфузии)" else "До 30 мл/кг (ориентир при септическом шоке)", "Переоценка гемодинамики после каждого болюса", true)
+                val isChild = v.str("patient_group", if (v.str("is_child", "0") == "1") "child" else "adult") == "child"
+                val ctx = v.str("clinical_context", "septic_hypovolemic")
+                when {
+                    ctx == "cardiogenic_caution" -> MedicalCalcOutput(
+                        primaryValue = if (isChild) fmt(w * 5.0, 0) else "250",
+                        unit = "мл (пробный болюс)",
+                        details = "Вводить осторожно за 15–30 мин с аускультацией лёгких и оценкой АД/ЧСС/SpO₂.\nПри отсутствии ответа или появлении хрипов — остановить болюс, начать инотропы/вазопрессоры.",
+                        interpretation = "Кардиогенный шок / ХСН — риск отёка лёгких!",
+                        isWarning = true
+                    )
+                    ctx == "dka" -> MedicalCalcOutput(
+                        primaryValue = fmt(if (isChild) w * 10.0 else min(w * 15.0, 1000.0), 0),
+                        unit = "мл NaCl 0,9%",
+                        details = if (isChild) "Ввести медленно за 60 мин (не быстрее!). Далее физиологическая потребность + дефицит за 48 ч; инсулин не ранее 1 ч инфузии."
+                        else "За 1-й час в/в капельно; далее коррекция электролитов (K⁺!), инсулинотерапия и контроль гликемии каждый час.",
+                        interpretation = "Регидратация при ДКА (осторожно — риск отёка мозга у детей!)",
+                        isWarning = true
+                    )
+                    isChild -> MedicalCalcOutput(
+                        primaryValue = fmt(w * 10.0, 0) + "–" + fmt(w * 20.0, 0),
+                        unit = "мл кристаллоидов",
+                        details = "Ввести за 15–20 мин (10–20 мл/кг). Переоценить перфузию, ЧСС, АД, капиллярное наполнение, печень и лёгкие.\nПовторять до 40–60 мл/кг при сохранении шока.",
+                        interpretation = "Шок / тяжёлая дегидратация у ребёнка",
+                        isWarning = true
+                    )
+                    else -> MedicalCalcOutput(
+                        primaryValue = fmt(min(w * 30.0, 2000.0), 0),
+                        unit = "мл кристаллоидов",
+                        details = "Ориентир 20–30 мл/кг сбалансированных кристаллоидов в/в в первые 1–3 ч.\nПереоценивать гемодинамику после каждого болюса по 250–500 мл (лактат, диурез, САД ≥ 65 мм рт. ст.).",
+                        interpretation = "Септический / гиповолемический шок у взрослого",
+                        isWarning = true
+                    )
+                }
             }
             "physiological_fluid_requirement_and_fever" -> {
                 val w = v.num("weight_kg") ?: return null
@@ -876,10 +1160,35 @@ object MedicalCalculatorsEngine {
             }
             "pediatric_cpr_emergency_calc" -> {
                 val w = v.num("weight_kg") ?: return null
-                val defib = min(w * 4.0, 200.0)
-                val epi = min(w * 0.01, 1.0)
-                val amio = min(w * 5.0, 300.0)
-                MedicalCalcOutput(fmt(defib, 0), "Дж (дефибрилляция)", "Адреналин: ${fmt(epi, 2)} мг (1:10 000 = ${fmt(epi * 10, 1)} мл) • Амиодарон: ${fmt(amio, 0)} мг", "Постановление МЗ РБ № 118 (экстренные дозы детям)", true)
+                fun fmtSyringe(ml: Double): String = when {
+                    ml < 1.0 -> fmt(ml, 2)
+                    ml <= 5.0 -> fmt(ml, 1)
+                    else -> fmt(kotlin.math.round(ml * 2.0) / 2.0, 1)
+                }
+                val defib4 = min(w * 4.0, 200.0)
+                val defib8 = min(w * 8.0, 200.0)
+                val epiMg = min(w * 0.01, 1.0)
+                val epiMl10k = epiMg / 0.1 // разведение 1:10 000 (0,1 мг/мл)
+                val amioMg = min(w * 5.0, 300.0)
+                val amioMl = amioMg / 50.0 // 50 мг/мл
+                val atroMg = min(w * 0.02, 0.5)
+                val atroMl = atroMg / 1.0 // 0,1% (1 мг/мл)
+                val adenStartMg = min(w * 0.05, 6.0)
+                val adenStartMl = adenStartMg / 3.0 // 3 мг/мл
+                val adenStepMg = min(w * 0.05, 6.0)
+                MedicalCalcOutput(
+                    primaryValue = "${fmt(defib4, 0)} Дж",
+                    unit = "ЭИТ (4 Дж/кг; макс. до ${fmt(defib8, 0)} Дж)",
+                    details = "Дефибрилляция (Пост. № 118, гл. 3): 4 Дж/кг (${fmt(defib4, 0)} Дж); при отсутствии эффекта после 5 разрядов допускается до 8 Дж/кг (${fmt(defib8, 0)} Дж, макс. 200 Дж)\n" +
+                        "Эпинефрин (гидротартрат 1,8/1,82 мг/мл или гидрохлорид 1 мг/мл) → развести до 1:10 000 (0,1 мг/мл): ${fmt(epiMg, 2)} мг (${fmtSyringe(epiMl10k)} мл в/в, в/к)\n" +
+                        "Амиодарон (50 мг/мл): ${fmt(amioMg, 0)} мг (${fmtSyringe(amioMl)} мл)\n" +
+                        "Атропин 0,1% (1 мг/мл — только при ваготонической брадикардии / холинергич. токсичности / ФОС): ${fmt(atroMg, 2)} мг (${fmtSyringe(atroMl)} мл, повтор через 5 мин)\n" +
+                        "Аденозин (3 мг/мл, СВТ, Пост. № 118 гл. 4): старт 50 мкг/кг = ${fmt(adenStartMg, 2)} мг (${fmtSyringe(adenStartMl)} мл), +${fmt(adenStepMg, 2)} мг каждые 2 мин\n" +
+                        "Кальция хлорид 10% (строго ЦВК!): ${fmt(min(w * 20.0, 1000.0), 0)} мг • MgSO₄ 25%: ${fmt(min(w * 25.0, 2000.0), 0)} мг\n" +
+                        "Болюс кристаллоида: ${fmt(w * 10.0, 0)}–${fmt(w * 20.0, 0)} мл",
+                    interpretation = "Экстренные дозы детям (Пост. МЗ РБ № 118, вес ${fmt(w, 1)} кг)",
+                    isWarning = true
+                )
             }
             "ufh_bolus_and_infusion_start" -> {
                 val w = v.num("weight_kg") ?: return null
@@ -893,7 +1202,110 @@ object MedicalCalculatorsEngine {
                 val vol = w * 30.0
                 MedicalCalcOutput(fmt(vol, 0), "мл (4°C NaCl 0,9%)", "30 мл/кг охлаждённого кристаллоида", "Целевая температура 32–36°C под контролем гемодинамики", false)
             }
-            else -> null
+            else -> MedicalCalculatorsV29Handlers.calculate(calcId, v)
+        }
+    }
+
+    /**
+     * Простой рекурсивный парсер для выражений `visible_if` из medical_calculators_v2.9.json
+     * (поддерживает ||, &&, !, ==, !=, скобки, строковые литералы '...', булевы ключи).
+     */
+    fun evaluateVisibleIf(expr: String, values: Map<String, String>): Boolean {
+        val cleaned = expr.trim()
+        if (cleaned.isEmpty()) return true
+        return try {
+            VisibleIfParser(cleaned, values).parse()
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private class VisibleIfParser(private val s: String, private val values: Map<String, String>) {
+        private var pos = 0
+
+        fun parse(): Boolean {
+            val res = parseOr()
+            skipWs()
+            return res
+        }
+
+        private fun skipWs() {
+            while (pos < s.length && s[pos].isWhitespace()) pos++
+        }
+
+        private fun match(tok: String): Boolean {
+            skipWs()
+            if (s.startsWith(tok, pos)) {
+                pos += tok.length
+                return true
+            }
+            return false
+        }
+
+        private fun parseOr(): Boolean {
+            var left = parseAnd()
+            while (match("||")) {
+                val right = parseAnd()
+                left = left || right
+            }
+            return left
+        }
+
+        private fun parseAnd(): Boolean {
+            var left = parseNot()
+            while (match("&&")) {
+                val right = parseNot()
+                left = left && right
+            }
+            return left
+        }
+
+        private fun parseNot(): Boolean {
+            return if (match("!")) !parseNot() else parsePrimary()
+        }
+
+        private fun parsePrimary(): Boolean {
+            skipWs()
+            if (match("(")) {
+                val res = parseOr()
+                match(")")
+                return res
+            }
+            val ident = readIdent()
+            if (ident.isEmpty()) return true
+            skipWs()
+            val curVal = values[ident]?.trim().orEmpty()
+            return when {
+                match("==") -> {
+                    val lit = readLiteral()
+                    curVal.equals(lit, ignoreCase = true)
+                }
+                match("!=") -> {
+                    val lit = readLiteral()
+                    !curVal.equals(lit, ignoreCase = true)
+                }
+                else -> curVal.equals("true", ignoreCase = true) || curVal == "1" || curVal.equals("да", ignoreCase = true)
+            }
+        }
+
+        private fun readIdent(): String {
+            skipWs()
+            val start = pos
+            while (pos < s.length && (s[pos].isLetterOrDigit() || s[pos] == '_')) pos++
+            return s.substring(start, pos)
+        }
+
+        private fun readLiteral(): String {
+            skipWs()
+            if (pos < s.length && (s[pos] == '\'' || s[pos] == '"')) {
+                val q = s[pos++]
+                val start = pos
+                while (pos < s.length && s[pos] != q) pos++
+                val res = s.substring(start, pos)
+                if (pos < s.length) pos++
+                return res
+            }
+            return readIdent()
         }
     }
 }

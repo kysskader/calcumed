@@ -213,7 +213,8 @@ object DirectoryJsonParsers {
                 setting = obj.optString("setting", ""),
                 sourceProtocol = obj.optString("source_protocol", ""),
                 probablePathogens = obj.optJSONArray("probable_pathogens")?.toStringList().orEmpty(),
-                variants = variants
+                variants = variants,
+                keywords = obj.optJSONArray("keywords")?.toStringList().orEmpty()
             )
         }
 

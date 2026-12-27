@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -20,8 +21,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -29,13 +32,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -200,8 +206,25 @@ fun ClinicalSegmentedTrack(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     cardScale: Float = AppSettings.cardFontSize.cardTextScaleFactor,
+    pagerPosition: Float? = null,
     modifier: Modifier = Modifier
 ) {
+    val count = options.size.coerceAtLeast(1)
+    val clampedTarget = selectedIndex.coerceIn(0, count - 1).toFloat()
+    val animatedPos by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = clampedTarget,
+        animationSpec = if (AppSettings.animationMode == AnimationMode.OFF) {
+            androidx.compose.animation.core.snap()
+        } else {
+            androidx.compose.animation.core.spring(
+                dampingRatio = 0.85f,
+                stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+            )
+        },
+        label = "segmented_indicator_pos"
+    )
+    val activePos = (pagerPosition ?: animatedPos).coerceIn(0f, (count - 1).toFloat())
+
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -209,34 +232,53 @@ fun ClinicalSegmentedTrack(
         shadowElevation = 0.dp,
         modifier = modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            verticalAlignment = Alignment.CenterVertically
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(3.dp)
         ) {
-            options.forEachIndexed { idx, label ->
-                val selected = idx == selectedIndex
-                Surface(
-                    shape = RoundedCornerShape(9.dp),
-                    color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
-                    border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 38.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .clickable { onSelect(idx) }
-                ) {
+            val gap = 3.dp
+            val segmentWidth = (maxWidth - gap * (count - 1)) / count
+            val indicatorOffsetX = (segmentWidth + gap) * activePos
+
+            Surface(
+                shape = RoundedCornerShape(9.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .offset(x = indicatorOffsetX)
+                    .width(segmentWidth)
+                    .height(38.dp)
+            ) {}
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                options.forEachIndexed { idx, label ->
+                    val fractionActive = (1f - kotlin.math.abs(activePos - idx)).coerceIn(0f, 1f)
+                    val selected = fractionActive > 0.5f
                     Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 38.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .clickable { onSelect(idx) }
+                            .padding(horizontal = 6.dp, vertical = 7.dp)
                     ) {
                         Text(
                             text = label,
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp * cardScale),
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.2.sp * cardScale),
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = androidx.compose.ui.graphics.lerp(
+                                MaterialTheme.colorScheme.onSurfaceVariant,
+                                MaterialTheme.colorScheme.onSurface,
+                                fractionActive
+                            ),
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -633,7 +675,8 @@ fun <T> IosInlineDropdownSelector(
     maxDropdownHeight: Dp = 260.dp,
     animMode: AnimationMode = AppSettings.animationMode,
     cardScale: Float = AppSettings.cardFontSize.cardTextScaleFactor,
-    itemKey: ((T) -> Any)? = null
+    itemKey: ((T) -> Any)? = null,
+    searchable: Boolean = false
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
     val borderColor = rememberIosCardBorderColor(expanded, accentColor, animMode)
@@ -642,6 +685,17 @@ fun <T> IosInlineDropdownSelector(
         animationSpec = if (animMode == AnimationMode.OFF) snap() else tween(animMode.durationMs, easing = FastOutSlowInEasing),
         label = "ios_dropdown_chevron"
     )
+    var searchQuery by remember { mutableStateOf("") }
+    LaunchedEffect(expanded) {
+        if (!expanded) searchQuery = ""
+    }
+    val filteredItems = remember(items, searchQuery, searchable) {
+        if (!searchable || searchQuery.isBlank()) items
+        else {
+            val q = searchQuery.trim().lowercase()
+            items.filter { itemLabel(it).lowercase().contains(q) }
+        }
+    }
 
     Surface(
         shape = RoundedCornerShape(if (nested) 12.dp else 14.dp),
@@ -686,13 +740,70 @@ fun <T> IosInlineDropdownSelector(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
                     )
+                    if (searchable) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(9.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = "Поиск...",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp * cardScale),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 13.sp * cardScale,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Очистить",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp).clickable { searchQuery = "" }
+                                )
+                            }
+                        }
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        )
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = maxDropdownHeight)
                             .verticalScroll(rememberScrollState())
                     ) {
-                        items.forEachIndexed { index, item ->
+                        if (filteredItems.isEmpty()) {
+                            Text(
+                                text = "Ничего не найдено",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp * cardScale),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                            )
+                        }
+                        filteredItems.forEachIndexed { index, item ->
                             val k = itemKey?.invoke(item) ?: index
                             key(k) {
                                 if (index > 0) {

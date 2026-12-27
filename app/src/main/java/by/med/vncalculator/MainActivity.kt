@@ -1,39 +1,60 @@
 package by.med.vncalculator
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -65,6 +86,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -83,13 +107,18 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.roundToInt
 
 private const val APP_CHANNEL_URL = DEFAULT_APP_TELEGRAM_URL
-private const val APP_VERSION_NAME = "2.1"
+private const val APP_VERSION_NAME = "2.2"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -269,6 +298,17 @@ fun VnMainScreen() {
     val scope = rememberCoroutineScope()
     val pinnedSections = AppSettings.pinnedSections.toList()
     var currentSection by rememberSaveable { mutableStateOf(AppSettings.startSection) }
+    var returnToSection by remember { mutableStateOf<AppSection?>(null) }
+    val sectionHistory = remember { mutableStateListOf<AppSection>() }
+    val navigateToSection: (AppSection) -> Unit = { target ->
+        if (target != currentSection) {
+            if (sectionHistory.lastOrNull() != currentSection) {
+                sectionHistory.add(currentSection)
+                if (sectionHistory.size > 20) sectionHistory.removeAt(0)
+            }
+            currentSection = target
+        }
+    }
     val panelProgress = remember { Animatable(0f) }
     val isPanelExpanded = panelProgress.value > 0.1f
     val animDuration = if (AppSettings.animationMode == AnimationMode.OFF) 0 else 240
@@ -292,14 +332,28 @@ fun VnMainScreen() {
     var searchOncoQuery by remember { mutableStateOf("") }
     var searchAbxQuery by remember { mutableStateOf("") }
     var expanded1201Key by remember { mutableStateOf<String?>(null) }
+    var airResetToken by remember { mutableIntStateOf(0) }
+    var showAbxBuilder by remember { mutableStateOf(false) }
     var count1657 by remember { mutableIntStateOf(VnCalculatorEngine.order1657Directory.size) }
     var count1201 by remember { mutableIntStateOf(VnCalculatorEngine.order1201Directory.size) }
     var showAboutPage by remember { mutableStateOf(false) }
+    var showWhatsNew by remember { mutableStateOf(false) }
     var showPcBridgeDialog by remember { mutableStateOf(false) }
     val vnCalcState = remember { VnCalculatorUiState() }
     val doseCalcState = remember { DoseCalculatorUiState(VnCalculatorEngine.antibioticsDb?.drugs?.firstOrNull()) }
     val vteUiState = remember { VteUiState() }
     val medCalcState = remember { MedicalCalculatorsUiState() }
+    val icuQuickState = remember { IcuQuickInputUiState() }
+    val sharedIndicatorsState = remember { SharedIndicatorsState() }
+    LaunchedEffect(
+        doseCalcState.weightText,
+        doseCalcState.heightText,
+        doseCalcState.ageText,
+        doseCalcState.isFemale,
+        doseCalcState.scrText
+    ) {
+        sharedIndicatorsState.syncFromDoseCalc(doseCalcState, VnCalculatorEngine.medicalCalculatorsDb)
+    }
     val clinicalProtocolsState = remember { ClinicalProtocolsUiState() }
 
     var remoteBlockState by remember {
@@ -351,11 +405,41 @@ fun VnMainScreen() {
             showAboutPage -> showAboutPage = false
             isPanelExpanded -> animatePanelTo(0f)
             drawerState.isOpen -> scope.launch { drawerState.close() }
+            returnToSection != null && currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.isProtocolFullscreen -> {
+                clinicalProtocolsState.isProtocolFullscreen = false
+            }
+            returnToSection != null && currentSection == AppSection.CLINICAL_PROTOCOLS -> {
+                val backTo = returnToSection!!
+                clinicalProtocolsState.openedProtocol = null
+                returnToSection = null
+                currentSection = backTo
+            }
+            returnToSection != null && currentSection == AppSection.VTE_SCALES && medCalcState.backStack.isNotEmpty() -> {
+                medCalcState.closeSubScreen()
+            }
+            returnToSection != null && currentSection == AppSection.VTE_SCALES -> {
+                val backTo = returnToSection!!
+                medCalcState.closeSubScreen()
+                returnToSection = null
+                currentSection = backTo
+            }
+            returnToSection != null && currentSection in setOf(AppSection.ORDER_1657, AppSection.ORDER_1201, AppSection.ANTIBIOTICS) -> {
+                val backTo = returnToSection!!
+                when (currentSection) {
+                    AppSection.ORDER_1657 -> search1657Query = ""
+                    AppSection.ORDER_1201 -> search1201Query = ""
+                    AppSection.ANTIBIOTICS -> searchAbxQuery = ""
+                    else -> {}
+                }
+                returnToSection = null
+                currentSection = backTo
+            }
             currentSection == AppSection.ORDER_1201 && expanded1201Key != null -> expanded1201Key = null
             currentSection == AppSection.ORDER_1657 && search1657Query.isNotBlank() -> search1657Query = ""
             currentSection == AppSection.VN_MEMO && searchVnMemoQuery.isNotBlank() -> searchVnMemoQuery = ""
             currentSection == AppSection.ORDER_1201 && search1201Query.isNotBlank() -> search1201Query = ""
             currentSection == AppSection.ONCO_389 && searchOncoQuery.isNotBlank() -> searchOncoQuery = ""
+            currentSection == AppSection.ANTIBIOTICS && showAbxBuilder -> showAbxBuilder = false
             currentSection == AppSection.ANTIBIOTICS && searchAbxQuery.isNotBlank() -> searchAbxQuery = ""
             currentSection == AppSection.VTE_SCALES && medCalcState.hasSubScreenOpen() -> medCalcState.closeSubScreen()
             currentSection == AppSection.VTE_SCALES && medCalcState.searchQuery.isNotBlank() -> medCalcState.searchQuery = ""
@@ -365,6 +449,9 @@ fun VnMainScreen() {
             currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.searchQuery.isNotBlank() -> clinicalProtocolsState.searchQuery = ""
             currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.showFavoritesOnly -> clinicalProtocolsState.showFavoritesOnly = false
             currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.selectedSpecialty != null -> clinicalProtocolsState.selectedSpecialty = null
+            sectionHistory.isNotEmpty() -> {
+                currentSection = sectionHistory.removeAt(sectionHistory.lastIndex)
+            }
             currentSection != startSection -> currentSection = startSection
             else -> (context as? ComponentActivity)?.finish()
         }
@@ -372,18 +459,19 @@ fun VnMainScreen() {
 
     val hasSmartBackAction = AppSettings.smartBackNavigation && (
         currentSection != startSection ||
+            sectionHistory.isNotEmpty() ||
             (currentSection == AppSection.ORDER_1201 && expanded1201Key != null) ||
             (currentSection == AppSection.ORDER_1657 && search1657Query.isNotBlank()) ||
             (currentSection == AppSection.VN_MEMO && searchVnMemoQuery.isNotBlank()) ||
             (currentSection == AppSection.ORDER_1201 && search1201Query.isNotBlank()) ||
             (currentSection == AppSection.ONCO_389 && searchOncoQuery.isNotBlank()) ||
-            (currentSection == AppSection.ANTIBIOTICS && searchAbxQuery.isNotBlank()) ||
+            (currentSection == AppSection.ANTIBIOTICS && (showAbxBuilder || searchAbxQuery.isNotBlank())) ||
             (currentSection == AppSection.VTE_SCALES && (medCalcState.hasSubScreenOpen() || medCalcState.searchQuery.isNotBlank())) ||
             (currentSection == AppSection.VTE_ANTICOAG && vteAnticoagMode == VteSubMode.PERIOP && vteUiState.periopSearch.isNotBlank()) ||
             (currentSection == AppSection.CLINICAL_PROTOCOLS && (clinicalProtocolsState.openedProtocol != null || clinicalProtocolsState.searchQuery.isNotBlank() || clinicalProtocolsState.showFavoritesOnly || clinicalProtocolsState.selectedSpecialty != null))
     )
 
-    BackHandler(enabled = showAboutPage || isPanelExpanded || drawerState.isOpen || hasSmartBackAction) {
+    BackHandler(enabled = showAboutPage || isPanelExpanded || drawerState.isOpen || returnToSection != null || hasSmartBackAction) {
         handleSmartBack()
     }
 
@@ -670,6 +758,10 @@ fun VnMainScreen() {
         )
     }
 
+    if (!AppSettings.hasAcceptedLegalDisclaimer) {
+        LegalWelcomeGate(onAccept = { AppSettings.acceptLegalDisclaimer(context) })
+        return
+    }
     if (!AppSettings.hasChosenWorkProfile) {
         AlertDialog(
             onDismissRequest = { },
@@ -751,19 +843,36 @@ fun VnMainScreen() {
         )
     }
 
+    if (showWhatsNew || AppSettings.lastSeenWhatsNewVersion != WHATS_NEW_VERSION) {
+        WhatsNewCarouselScreen(
+            onFinish = {
+                AppSettings.markWhatsNewSeen(context, WHATS_NEW_VERSION)
+                showWhatsNew = false
+            }
+        )
+        return
+    }
+
     if (showAboutPage) {
         AboutAndAuthorPage(
             appVersionName = APP_VERSION_NAME,
             channelUrl = APP_CHANNEL_URL,
             count1657 = count1657,
             count1201 = count1201,
-            onBack = { showAboutPage = false }
+            onBack = { showAboutPage = false },
+            onOpenWhatsNew = {
+                showAboutPage = false
+                showWhatsNew = true
+            }
         )
         return
     }
 
+    var pendingOcrTrigger by remember { mutableStateOf(false) }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
+        gesturesEnabled = false,
         drawerContent = {
             ModalDrawerSheet(modifier = Modifier.fillMaxSize(), drawerShape = RoundedCornerShape(0.dp)) {
                 SettingsDrawerContent(
@@ -773,6 +882,10 @@ fun VnMainScreen() {
                     onOpenAboutPage = {
                         scope.launch { drawerState.close() }
                         showAboutPage = true
+                    },
+                    onOpenScanner = {
+                        scope.launch { drawerState.close() }
+                        pendingOcrTrigger = true
                     }
                 )
             }
@@ -789,6 +902,116 @@ fun VnMainScreen() {
             LaunchedEffect(clinicalProtocolsState.openedProtocol) {
                 if (clinicalProtocolsState.openedProtocol == null) {
                     clinicalProtocolsState.isProtocolFullscreen = false
+                }
+            }
+
+            var ocrTempFile by remember { mutableStateOf<File?>(null) }
+            var ocrCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
+            val ocrQueuedPages = remember { mutableStateListOf<Bitmap>() }
+            var ocrProcessing by remember { mutableStateOf(false) }
+            var ocrProgressNote by remember { mutableStateOf("Локально · PaddleOCR v5") }
+            var ocrParseResult by remember { mutableStateOf<OcrParseResult?>(null) }
+
+            val ocrGalleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+                if (uri != null) {
+                    scope.launch {
+                        val bmp = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val raw = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                                    ?: return@runCatching null
+                                val exif = runCatching {
+                                    context.contentResolver.openInputStream(uri)?.use { ExifInterface(it) }
+                                }.getOrNull()
+                                val rot = when (exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                                    else -> 0f
+                                }
+                                if (rot != 0f) {
+                                    val m = Matrix().apply { postRotate(rot) }
+                                    val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+                                    if (rotated !== raw) raw.recycle()
+                                    rotated
+                                } else raw
+                            }.getOrNull()
+                        }
+                        if (bmp != null) ocrCropBitmap = bmp
+                        else {
+                            if (ocrCropBitmap == null && ocrQueuedPages.isNotEmpty()) {
+                                ocrCropBitmap = ocrQueuedPages.removeAt(ocrQueuedPages.lastIndex)
+                            }
+                            Toast.makeText(context, "Не удалось открыть фото", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } else if (ocrCropBitmap == null && ocrQueuedPages.isNotEmpty()) {
+                    ocrCropBitmap = ocrQueuedPages.removeAt(ocrQueuedPages.lastIndex)
+                }
+            }
+
+            val ocrCameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok: Boolean ->
+                val f = ocrTempFile
+                if (ok && f != null && f.exists()) {
+                    scope.launch {
+                        val bmp = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val raw = BitmapFactory.decodeFile(f.absolutePath) ?: return@runCatching null
+                                val exif = runCatching { ExifInterface(f.absolutePath) }.getOrNull()
+                                val rot = when (exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                                    else -> 0f
+                                }
+                                if (rot != 0f) {
+                                    val m = Matrix().apply { postRotate(rot) }
+                                    val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+                                    if (rotated !== raw) raw.recycle()
+                                    rotated
+                                } else raw
+                            }.getOrNull()
+                        }
+                        runCatching { f.delete() }
+                        ocrTempFile = null
+                        if (bmp != null) ocrCropBitmap = bmp
+                        else {
+                            if (ocrCropBitmap == null && ocrQueuedPages.isNotEmpty()) {
+                                ocrCropBitmap = ocrQueuedPages.removeAt(ocrQueuedPages.lastIndex)
+                            }
+                            Toast.makeText(context, "Не удалось прочитать снимок", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } else {
+                    runCatching { f?.delete() }
+                    ocrTempFile = null
+                    if (ocrCropBitmap == null && ocrQueuedPages.isNotEmpty()) {
+                        ocrCropBitmap = ocrQueuedPages.removeAt(ocrQueuedPages.lastIndex)
+                    }
+                }
+            }
+
+            fun launchOcrCamera() {
+                val dir = File(context.cacheDir, "ocr").apply { mkdirs() }
+                val file = File(dir, "scan_${System.currentTimeMillis()}.jpg")
+                ocrTempFile = file
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                ocrCameraLauncher.launch(uri)
+            }
+
+            val ocrPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                if (granted) launchOcrCamera()
+                else Toast.makeText(context, "Нужно разрешение на камеру (долгое нажатие — галерея)", Toast.LENGTH_SHORT).show()
+            }
+
+            fun startOcrCapture() {
+                val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                if (hasPerm) launchOcrCamera() else ocrPermLauncher.launch(Manifest.permission.CAMERA)
+            }
+
+            LaunchedEffect(pendingOcrTrigger) {
+                if (pendingOcrTrigger) {
+                    pendingOcrTrigger = false
+                    startOcrCapture()
                 }
             }
 
@@ -809,21 +1032,25 @@ fun VnMainScreen() {
                                         AppSection.ORDER_1657 -> "Сроки ВН"
                                         AppSection.VN_MEMO -> "Памятка ВН и ВКК"
                                         AppSection.ORDER_1201 -> "Динамическое наблюдение"
+                                        AppSection.FAVORITES -> "Избранное"
                                         AppSection.ONCO_389 -> "Онкология"
                                         AppSection.ANTIBIOTICS -> "Антибиотики"
                                         AppSection.DOSE_CALC -> "Калькулятор СКФ и доз АБ"
                                         AppSection.VTE_SCALES -> "Калькуляторы и шкалы"
                                         AppSection.VTE_ANTICOAG -> "Антикоагулянты и мост"
                                         AppSection.CLINICAL_PROTOCOLS -> "Клинические протоколы"
+                                        AppSection.ANESTHESIOLOGY -> "Анестезиология"
+                                        AppSection.ICU_RESUSCITATION -> "Реанимация (ОРИТ)"
                                     },
                                     style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.5.sp, letterSpacing = (-0.3).sp),
                                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
                                 val subtitleText = when (currentSection) {
                                     AppSection.VN_CALC -> ""
-                                    AppSection.ORDER_1657 -> "Приказ МЗ РБ № 1657 • суммарно • $count1657"
-                                    AppSection.VN_MEMO -> "Постановления № 1/1 и № 104 • оформление ВН и ВКК"
-                                    AppSection.ORDER_1201 -> "Приказ МЗ РБ № 1201 от 12.09.2022 • $count1201"
+                                    AppSection.ORDER_1657 -> "Ориентировочные сроки ВН • $count1657"
+                                    AppSection.VN_MEMO -> "Правила оформления ВН и ВКК"
+                                    AppSection.ORDER_1201 -> "Динамическое наблюдение • $count1201"
+                                    AppSection.FAVORITES -> "Сохранённые записи • ${AppSettings.favoriteKeys.size}"
                                     AppSection.ONCO_389 -> "Скрининг • Диагностический минимум"
                                     AppSection.ANTIBIOTICS -> {
                                         val abxVer = VnCalculatorEngine.antibioticsDb?.version.orEmpty()
@@ -833,15 +1060,17 @@ fun VnMainScreen() {
                                             AbxSubMode.RULES -> "Справка: правила назначения и препараты резерва"
                                             else -> "Эмпирическая терапия по нозологиям"
                                         }
-                                        "$subTitle • № 522$verPart"
+                                        "$subTitle$verPart"
                                     }
                                     AppSection.DOSE_CALC -> "CKD-EPI 2021, ОПП и подбор доз препаратов"
-                                    AppSection.VTE_SCALES -> "64 расчёта и 4 шкалы ВТЭО"
+                                    AppSection.VTE_SCALES -> "${VnCalculatorEngine.medicalCalculatorsDb?.formulas?.size ?: 89} расчётов и шкал"
                                     AppSection.VTE_ANTICOAG -> when (vteAnticoagMode) {
-                                        VteSubMode.PERIOP -> "Периоперационная отмена и мост-терапия • № 17, № 55, № 57"
-                                        else -> "Расчёт доз НМГ и ПОАК с учётом СКФ • Постановление № 17"
+                                        VteSubMode.PERIOP -> "Периоперационная отмена и мост-терапия"
+                                        else -> "Расчёт доз НМГ и ПОАК с учётом СКФ"
                                     }
                                     AppSection.CLINICAL_PROTOCOLS -> "МЗ РБ • по специальностям • ${clinicalProtocolsState.totalProtocolCount}"
+                                    AppSection.ANESTHESIOLOGY -> "Предоперационный осмотр и чек-листы"
+                                    AppSection.ICU_RESUSCITATION -> "Интенсивная терапия и критические состояния"
                                 }
                                 if (subtitleText.isNotBlank()) {
                                     Text(
@@ -852,6 +1081,24 @@ fun VnMainScreen() {
                             }
                         },
                         actions = {
+                            if (currentSection == AppSection.ANTIBIOTICS) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (showAbxBuilder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                                    modifier = Modifier
+                                        .padding(end = 8.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { showAbxBuilder = !showAbxBuilder }
+                                ) {
+                                    Text(
+                                        text = if (showAbxBuilder) "Закрыть" else "Подбор",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (showAbxBuilder) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
                             if (currentSection == AppSection.CLINICAL_PROTOCOLS && clinicalProtocolsState.openedProtocol == null) {
                                 val protoFavCount = remember(AppSettings.favoriteKeys.toList()) {
                                     AppSettings.favoriteKeys.count { it.startsWith("clinical_proto_") }
@@ -897,14 +1144,7 @@ fun VnMainScreen() {
                                     }
                                 }
                             }
-                            IconButton(onClick = { showPcBridgeDialog = true }) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_monitor_smartphone),
-                                    contentDescription = "Отправить на ПК",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            if (currentSection == AppSection.VN_CALC) {
+                            if (currentSection == AppSection.VN_CALC || currentSection == AppSection.ORDER_1657) {
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
@@ -943,9 +1183,35 @@ fun VnMainScreen() {
                 }
             ) { paddingValues ->
                 val animMode = AppSettings.animationMode
+                var ocrFabVisible by remember { mutableStateOf(true) }
+
+                LaunchedEffect(currentSection) { ocrFabVisible = true }
+
+                val ocrNestedScroll = remember {
+                    object : NestedScrollConnection {
+                        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                            if (available.y < -12f) ocrFabVisible = false
+                            else if (available.y > 8f) ocrFabVisible = true
+                            return Offset.Zero
+                        }
+                    }
+                }
+
+                val showOcrFabOnSection = AppSettings.showOcrScannerFab &&
+                    currentSection in setOf(
+                        AppSection.VTE_SCALES,
+                        AppSection.DOSE_CALC,
+                        AppSection.ANTIBIOTICS,
+                        AppSection.ANESTHESIOLOGY,
+                        AppSection.ICU_RESUSCITATION,
+                        AppSection.VTE_ANTICOAG,
+                        AppSection.ONCO_389
+                    )
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .nestedScroll(ocrNestedScroll)
                         .padding(
                             top = paddingValues.calculateTopPadding(),
                             bottom = if (isProtocolFullscreenActive) navBarInset else collapsedHeight
@@ -960,6 +1226,8 @@ fun VnMainScreen() {
                             doseCalcState = doseCalcState,
                             vteUiState = vteUiState,
                             medCalcState = medCalcState,
+                            icuQuickState = icuQuickState,
+                            sharedIndicatorsState = sharedIndicatorsState,
                             clinicalProtocolsState = clinicalProtocolsState,
                             abxSubMode = abxSubMode,
                             onAbxSubModeChange = { abxSubMode = it },
@@ -969,7 +1237,7 @@ fun VnMainScreen() {
                             onDismiss1657Ref = { active1657Ref = null },
                             onCompare1657InCalc = { ref ->
                                 active1657Ref = ref
-                                currentSection = AppSection.VN_CALC
+                                navigateToSection(AppSection.VN_CALC)
                             },
                             search1657Query = search1657Query,
                             onSearch1657QueryChange = { search1657Query = it },
@@ -984,7 +1252,7 @@ fun VnMainScreen() {
                             onOpenRulesWithQuery = { q ->
                                 searchAbxQuery = q
                                 abxSubMode = AbxSubMode.RULES
-                                currentSection = AppSection.ANTIBIOTICS
+                                navigateToSection(AppSection.ANTIBIOTICS)
                             },
                             expanded1201Key = expanded1201Key,
                             onExpanded1201KeyChange = { expanded1201Key = it },
@@ -992,13 +1260,68 @@ fun VnMainScreen() {
                             onCount1201Change = { count1201 = it },
                             onNavigateTo1657 = {
                                 search1657Query = it
-                                currentSection = AppSection.ORDER_1657
+                                navigateToSection(AppSection.ORDER_1657)
                             },
                             onOpenHasBled = {
-                                vteUiState.selectedScale = VteScaleType.HAS_BLED
                                 medCalcState.closeSubScreen()
-                                medCalcState.showVteScales = true
-                                currentSection = AppSection.VTE_SCALES
+                                medCalcState.activeCalculatorId = "has_bled_score"
+                                navigateToSection(AppSection.VTE_SCALES)
+                            },
+                            onOpenClinicalProtocols = { q ->
+                                clinicalProtocolsState.openedProtocol = null
+                                clinicalProtocolsState.showFavoritesOnly = false
+                                clinicalProtocolsState.selectedSpecialty = null
+                                clinicalProtocolsState.searchQuery = q
+                                navigateToSection(AppSection.CLINICAL_PROTOCOLS)
+                            },
+                            onOpenProtocolById = { pid ->
+                                scope.launch {
+                                    val repo = ClinicalProtocolsRepository(context)
+                                    val summary = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        runCatching { repo.getProtocolSummary(pid) }.getOrNull()
+                                    }
+                                    if (summary != null) {
+                                        clinicalProtocolsState.openedProtocol = summary
+                                        returnToSection = currentSection
+                                        navigateToSection(AppSection.CLINICAL_PROTOCOLS)
+                                    }
+                                }
+                            },
+                            onOpenCalculatorById = { calcId ->
+                                medCalcState.closeSubScreen()
+                                medCalcState.activeCalculatorId = calcId
+                                returnToSection = currentSection
+                                navigateToSection(AppSection.VTE_SCALES)
+                            },
+                            airResetToken = airResetToken,
+                            showAbxBuilder = showAbxBuilder,
+                            onShowAbxBuilderChange = { showAbxBuilder = it },
+                            onOpenDoseCalc = {
+                                showAbxBuilder = false
+                                navigateToSection(AppSection.DOSE_CALC)
+                            },
+                            onOpen1201 = { q ->
+                                search1201Query = q
+                                returnToSection = currentSection
+                                navigateToSection(AppSection.ORDER_1201)
+                            },
+                            onOpenAntibiotic = { q ->
+                                searchAbxQuery = q
+                                abxSubMode = AbxSubMode.NOSOLOGIES
+                                returnToSection = currentSection
+                                navigateToSection(AppSection.ANTIBIOTICS)
+                            },
+                            onOpen1657FromFavorites = { q ->
+                                search1657Query = q
+                                returnToSection = currentSection
+                                navigateToSection(AppSection.ORDER_1657)
+                            },
+                            onReturnToFavorites = returnToSection?.let { backSec ->
+                                {
+                                    returnToSection = null
+                                    if (sectionHistory.lastOrNull() == backSec) sectionHistory.removeAt(sectionHistory.lastIndex)
+                                    currentSection = backSec
+                                }
                             }
                         )
                     }
@@ -1008,6 +1331,39 @@ fun VnMainScreen() {
                         }
                     } else {
                         renderSection(currentSection)
+                    }
+
+                    // Плавающая кнопка оффлайн OCR-сканера (короткое нажатие — камера, долгое — галерея)
+                    AnimatedVisibility(
+                        visible = showOcrFabOnSection && ocrFabVisible && panelProgress.value < 0.05f,
+                        enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.8f),
+                        exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.8f),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 16.dp, bottom = 14.dp)
+                    ) {
+                        @OptIn(ExperimentalFoundationApi::class)
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .combinedClickable(
+                                    onClick = { startOcrCapture() },
+                                    onLongClick = { ocrGalleryLauncher.launch("image/*") }
+                                )
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.CameraAlt,
+                                    contentDescription = "Сканер анализов и текста (долгое нажатие — галерея)",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
                     }
 
                     // Подсказка о свайпе вверх при запуске
@@ -1067,7 +1423,38 @@ fun VnMainScreen() {
                         animatePanelTo(target)
                     },
                     onSelectSection = { sec ->
-                        currentSection = sec
+                        if (sec == currentSection) {
+                            when (sec) {
+                                AppSection.VTE_SCALES -> medCalcState.clearToRoot()
+                                AppSection.CLINICAL_PROTOCOLS -> {
+                                    clinicalProtocolsState.isProtocolFullscreen = false
+                                    clinicalProtocolsState.openedProtocol = null
+                                    clinicalProtocolsState.selectedSpecialty = null
+                                    clinicalProtocolsState.searchQuery = ""
+                                    clinicalProtocolsState.showFavoritesOnly = false
+                                }
+                                AppSection.ANTIBIOTICS -> {
+                                    showAbxBuilder = false
+                                    searchAbxQuery = ""
+                                    abxSubMode = AbxSubMode.NOSOLOGIES
+                                }
+                                AppSection.ORDER_1657 -> search1657Query = ""
+                                AppSection.VN_MEMO -> searchVnMemoQuery = ""
+                                AppSection.ORDER_1201 -> {
+                                    expanded1201Key = null
+                                    search1201Query = ""
+                                }
+                                AppSection.ONCO_389 -> searchOncoQuery = ""
+                                AppSection.VTE_ANTICOAG -> {
+                                    vteUiState.periopSearch = ""
+                                    vteAnticoagMode = VteSubMode.DOSES
+                                }
+                                AppSection.ANESTHESIOLOGY, AppSection.ICU_RESUSCITATION -> airResetToken++
+                                else -> {}
+                            }
+                        }
+                        returnToSection = null
+                        navigateToSection(sec)
                         showSwipeHint = false
                         if (panelProgress.value > 0f) animatePanelTo(0f)
                     },
@@ -1078,6 +1465,124 @@ fun VnMainScreen() {
                         animatePanelTo(0f)
                         scope.launch { drawerState.open() }
                     }
+                )
+            }
+
+            // Полноэкранный слой обрезки OCR поверх верхней и нижней панелей (гарантирует отступы от системной навигации)
+            ocrCropBitmap?.let { bmp ->
+                OcrCropDialog(
+                    bitmap = bmp,
+                    queuedPages = ocrQueuedPages,
+                    onAddPageCamera = { cropped ->
+                        ocrQueuedPages.add(cropped)
+                        ocrCropBitmap = null
+                        startOcrCapture()
+                    },
+                    onAddPageGallery = { cropped ->
+                        ocrQueuedPages.add(cropped)
+                        ocrCropBitmap = null
+                        ocrGalleryLauncher.launch("image/*")
+                    },
+                    onRemoveQueuedPage = { idx ->
+                        if (idx in ocrQueuedPages.indices) {
+                            ocrQueuedPages.removeAt(idx).recycle()
+                        }
+                    },
+                    onRotate = { ocrCropBitmap = rotateBitmap90(bmp) },
+                    onPickGallery = {
+                        ocrCropBitmap = null
+                        ocrGalleryLauncher.launch("image/*")
+                    },
+                    onCancel = {
+                        ocrCropBitmap = null
+                        ocrQueuedPages.forEach { it.recycle() }
+                        ocrQueuedPages.clear()
+                    },
+                    onRecognize = { cropped ->
+                        val allPages = ocrQueuedPages.toList() + cropped
+                        ocrQueuedPages.clear()
+                        ocrCropBitmap = null
+                        ocrProcessing = true
+                        scope.launch {
+                            val pageTexts = mutableListOf<String>()
+                            var lastNote = ""
+                            allPages.forEachIndexed { idx, page ->
+                                ocrProgressNote = if (allPages.size > 1) {
+                                    "Страница ${idx + 1} из ${allPages.size} · PaddleOCR v5"
+                                } else {
+                                    "Локально · PaddleOCR v5"
+                                }
+                                val (t, note) = runCatching { PaddleOcrEngine.recognizeBitmap(context, page) }
+                                    .getOrElse { "" to "PaddleOCR ошибка: ${it.localizedMessage ?: it.javaClass.simpleName}" }
+                                page.recycle()
+                                if (t.isNotBlank()) pageTexts.add(t.trim())
+                                lastNote = note
+                            }
+                            val combinedText = if (allPages.size == 1) {
+                                pageTexts.firstOrNull().orEmpty()
+                            } else {
+                                pageTexts.mapIndexed { i, t -> "--- Страница ${i + 1} ---\n\n$t" }.joinToString("\n\n")
+                            }
+                            val finalNote = if (allPages.size > 1) "PaddleOCR v5 • ${allPages.size} стр." else lastNote
+                            ocrProcessing = false
+                            ocrParseResult = parseOcrLabText(
+                                combinedText,
+                                VnCalculatorEngine.medicalCalculatorsDb?.sharedIndicators ?: emptyMap()
+                            ).copy(engineNote = finalNote)
+                        }
+                    }
+                )
+            }
+
+            if (ocrProcessing) {
+                Dialog(onDismissRequest = {}) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(26.dp),
+                                strokeWidth = 2.8.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    "Распознавание…",
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    ocrProgressNote,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            ocrParseResult?.let { res ->
+                OcrResultDialog(
+                    parseResult = res,
+                    sharedIndicatorsState = sharedIndicatorsState,
+                    doseCalcState = doseCalcState,
+                    cardScale = AppSettings.cardFontSize.cardTextScaleFactor,
+                    onRescanCamera = {
+                        ocrParseResult = null
+                        startOcrCapture()
+                    },
+                    onPickGallery = {
+                        ocrParseResult = null
+                        ocrGalleryLauncher.launch("image/*")
+                    },
+                    onDismiss = { ocrParseResult = null }
                 )
             }
         }
@@ -1171,10 +1676,13 @@ private fun UnifiedSwipeableBottomPanel(
     var dragPointerRoot by remember { mutableStateOf(Offset.Zero) }
     var overlayRootOffset by remember { mutableStateOf(Offset.Zero) }
     val slotBounds = remember { mutableStateMapOf<Int, Rect>() }
+    val gridCardBounds = remember { mutableStateMapOf<AppSection, Rect>() }
     var gridBounds by remember { mutableStateOf<Rect?>(null) }
     var hoveredSlotIndex by remember { mutableStateOf<Int?>(null) }
+    var hoveredGridSection by remember { mutableStateOf<AppSection?>(null) }
     var dragStartProgress by remember { mutableFloatStateOf(0f) }
     var infoDialogSection by remember { mutableStateOf<AppSection?>(null) }
+    val panelContext = androidx.compose.ui.platform.LocalContext.current
 
     if (infoDialogSection != null) {
         val info = infoDialogSection!!
@@ -1258,8 +1766,20 @@ private fun UnifiedSwipeableBottomPanel(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { infoDialogSection = null }) {
-                    Text("Закрыть")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val canDisable = AppSection.entries.count { AppSettings.isSectionEnabled(it) } > 1
+                    TextButton(
+                        enabled = canDisable,
+                        onClick = {
+                            AppSettings.setSectionEnabled(panelContext, info, false)
+                            infoDialogSection = null
+                        }
+                    ) {
+                        Text("Отключить экран", color = if (canDisable) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = { infoDialogSection = null }) {
+                        Text("Закрыть")
+                    }
                 }
             }
         )
@@ -1312,11 +1832,26 @@ private fun UnifiedSwipeableBottomPanel(
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
                 }
+                fromIdx == null -> {
+                    val targetSec = gridCardBounds.entries.firstOrNull { (s, r) -> s != dragged && r.contains(dropPos) }?.key
+                    if (targetSec != null) {
+                        val order = AppSettings.sectionOrder.toMutableList()
+                        val fromOrder = order.indexOf(dragged)
+                        val toOrder = order.indexOf(targetSec)
+                        if (fromOrder >= 0 && toOrder >= 0 && fromOrder != toOrder) {
+                            val item = order.removeAt(fromOrder)
+                            order.add(toOrder, item)
+                            AppSettings.updateSectionOrder(panelContext, order)
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                    }
+                }
             }
         }
         draggedSection = null
         dragFromPinnedIndex = null
         hoveredSlotIndex = null
+        hoveredGridSection = null
     }
 
     val verticalSwipeModifier = Modifier.pointerInput(maxTravelPx) {
@@ -1328,19 +1863,19 @@ private fun UnifiedSwipeableBottomPanel(
                 val cur = panelProgress.value
                 val delta = cur - dragStartProgress
                 val target = when {
-                    delta > 0.12f -> 1f
-                    delta < -0.12f -> 0f
-                    cur >= 0.5f -> 1f
+                    delta > 0.06f -> 1f
+                    delta < -0.06f -> 0f
+                    cur >= 0.45f -> 1f
                     else -> 0f
                 }
                 onAnimateTo(target)
             },
             onDragCancel = {
-                onAnimateTo(if (panelProgress.value >= 0.5f) 1f else 0f)
+                onAnimateTo(if (panelProgress.value >= 0.45f) 1f else 0f)
             },
             onVerticalDrag = { _, dragAmount ->
                 scope.launch {
-                    val next = (panelProgress.value - dragAmount / maxTravelPx).coerceIn(0f, 1f)
+                    val next = (panelProgress.value - (dragAmount * 1.6f) / maxTravelPx).coerceIn(0f, 1f)
                     panelProgress.snapTo(next)
                 }
             }
@@ -1414,9 +1949,9 @@ private fun UnifiedSwipeableBottomPanel(
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(36.dp)
-                                .height(3.5.dp)
-                                .clip(RoundedCornerShape(2.dp))
+                                .width(52.dp)
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp))
                                 .background(MaterialTheme.colorScheme.outlineVariant)
                         )
                     }
@@ -1488,35 +2023,29 @@ private fun UnifiedSwipeableBottomPanel(
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (slotSec != null) {
-                                    val isDarkDock = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-                                    val iconTint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    val animatedTileBg by androidx.compose.animation.animateColorAsState(
+                                        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                        animationSpec = tween(durationMillis = 220),
+                                        label = "dock_tile_bg"
+                                    )
+                                    val animatedIconTint by androidx.compose.animation.animateColorAsState(
+                                        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        animationSpec = tween(durationMillis = 220),
+                                        label = "dock_icon_tint"
+                                    )
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .width(24.dp)
-                                                .height(2.5.dp)
-                                                .clip(RoundedCornerShape(2.dp))
-                                                .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        Box(
-                                            modifier = Modifier
                                                 .width(42.dp)
-                                                .height(28.dp)
+                                                .height(30.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(
-                                                    if (isSelected) {
-                                                        MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkDock) 0.20f else 0.11f)
-                                                    } else {
-                                                        Color.Transparent
-                                                    }
-                                                ),
+                                                .background(animatedTileBg),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            CompositionLocalProvider(LocalContentColor provides iconTint) {
+                                            CompositionLocalProvider(LocalContentColor provides animatedIconTint) {
                                                 SectionIcon(section = slotSec, selected = isSelected)
                                             }
                                         }
@@ -1595,7 +2124,8 @@ private fun UnifiedSwipeableBottomPanel(
                             .padding(start = 14.dp, end = 14.dp, bottom = 18.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        AppSection.entries.chunked(2).forEach { pair ->
+                        val visibleSections = AppSettings.sectionOrder.filter { AppSettings.isSectionEnabled(it) }
+                        visibleSections.chunked(2).forEach { pair ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1604,19 +2134,27 @@ private fun UnifiedSwipeableBottomPanel(
                                     val isCurrent = currentSection == sec
                                     val isPinned = sec in pinnedSections
                                     val isBeingDragged = draggedSection == sec && dragFromPinnedIndex == null
+                                    val isHoveredGrid = hoveredGridSection == sec && draggedSection != sec
                                     var cardRect by remember(sec) { mutableStateOf(Rect.Zero) }
                                     Surface(
                                         shape = RoundedCornerShape(18.dp),
-                                        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surface,
+                                        color = when {
+                                            isHoveredGrid -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                            isCurrent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                            else -> MaterialTheme.colorScheme.surface
+                                        },
                                         tonalElevation = if (isCurrent) 2.dp else 1.dp,
                                         border = BorderStroke(
-                                            if (isCurrent) 1.5.dp else 1.dp,
-                                            if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                            if (isCurrent || isHoveredGrid) 1.5.dp else 1.dp,
+                                            if (isCurrent || isHoveredGrid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
                                             .graphicsLayer { alpha = if (isBeingDragged) 0.35f else 1f }
-                                            .onGloballyPositioned { cardRect = it.boundsInRoot() }
+                                            .onGloballyPositioned {
+                                                cardRect = it.boundsInRoot()
+                                                gridCardBounds[sec] = cardRect
+                                            }
                                             .clip(RoundedCornerShape(18.dp))
                                             .clickable { onSelectSection(sec) }
                                             .pointerInput(sec) {
@@ -1631,6 +2169,7 @@ private fun UnifiedSwipeableBottomPanel(
                                                         change.consume()
                                                         dragPointerRoot += dragAmount
                                                         hoveredSlotIndex = slotBounds.entries.firstOrNull { (_, r) -> r.contains(dragPointerRoot) }?.key
+                                                        hoveredGridSection = gridCardBounds.entries.firstOrNull { (s, r) -> s != sec && r.contains(dragPointerRoot) }?.key
                                                     },
                                                     onDragEnd = { finishDrag() },
                                                     onDragCancel = { finishDrag() }
@@ -1773,17 +2312,148 @@ private fun SectionIcon(section: AppSection, selected: Boolean) {
         AppSection.ORDER_1657 -> R.drawable.ic_sec_order_1657
         AppSection.VN_MEMO -> R.drawable.ic_sec_vn_memo
         AppSection.ORDER_1201 -> R.drawable.ic_sec_order_1201
+        AppSection.FAVORITES -> R.drawable.ic_sec_favorites
         AppSection.ONCO_389 -> R.drawable.ic_sec_onco_389
         AppSection.ANTIBIOTICS -> R.drawable.ic_sec_antibiotics
         AppSection.DOSE_CALC -> R.drawable.ic_sec_dose_calc
         AppSection.VTE_SCALES -> R.drawable.ic_sec_vte_scales
         AppSection.VTE_ANTICOAG -> R.drawable.ic_sec_vte_anticoag
         AppSection.CLINICAL_PROTOCOLS -> R.drawable.ic_sec_clinical_protocols
+        AppSection.ANESTHESIOLOGY -> R.drawable.ic_sec_anesthesiology
+        AppSection.ICU_RESUSCITATION -> R.drawable.ic_sec_icu
+    }
+    var wasSelected by remember(section) { mutableStateOf(selected) }
+    val scale = remember(section) { Animatable(1f) }
+    val rotation = remember(section) { Animatable(0f) }
+    val offsetY = remember(section) { Animatable(0f) }
+    LaunchedEffect(section, selected) {
+        if (selected && !wasSelected && AppSettings.animationMode != AnimationMode.OFF) {
+            when (section) {
+                AppSection.FAVORITES -> {
+                    launch {
+                        scale.animateTo(
+                            1f,
+                            keyframes {
+                                durationMillis = 360
+                                1.24f at 110
+                                0.96f at 230
+                            }
+                        )
+                    }
+                    launch {
+                        rotation.snapTo(0f)
+                        rotation.animateTo(
+                            360f,
+                            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+                        )
+                        rotation.snapTo(0f)
+                    }
+                }
+                AppSection.VN_CALC -> {
+                    launch { offsetY.snapTo(-5f); offsetY.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium)) }
+                    launch { scale.snapTo(1.16f); scale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium)) }
+                }
+                AppSection.ANTIBIOTICS -> {
+                    launch {
+                        rotation.animateTo(
+                            0f,
+                            keyframes {
+                                durationMillis = 320
+                                -18f at 80
+                                11f at 180
+                                -4f at 250
+                            }
+                        )
+                    }
+                    launch { scale.snapTo(1.16f); scale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)) }
+                }
+                AppSection.DOSE_CALC -> {
+                    launch {
+                        rotation.animateTo(
+                            0f,
+                            keyframes {
+                                durationMillis = 340
+                                -22f at 90
+                                16f at 200
+                                -5f at 270
+                            }
+                        )
+                    }
+                    launch { scale.snapTo(1.14f); scale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)) }
+                }
+                AppSection.VTE_SCALES -> {
+                    launch {
+                        rotation.animateTo(
+                            0f,
+                            keyframes {
+                                durationMillis = 360
+                                -14f at 75
+                                12f at 165
+                                -6f at 255
+                            }
+                        )
+                    }
+                    launch { scale.snapTo(1.12f); scale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)) }
+                }
+                AppSection.VTE_ANTICOAG -> {
+                    launch {
+                        offsetY.animateTo(
+                            0f,
+                            keyframes {
+                                durationMillis = 320
+                                -5f at 90
+                                2.5f at 200
+                            }
+                        )
+                    }
+                    launch { scale.snapTo(1.18f); scale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium)) }
+                }
+                AppSection.ONCO_389 -> {
+                    launch {
+                        scale.animateTo(
+                            1f,
+                            keyframes {
+                                durationMillis = 380
+                                1.2f at 85
+                                0.94f at 170
+                                1.11f at 255
+                            }
+                        )
+                    }
+                }
+                AppSection.ORDER_1657,
+                AppSection.VN_MEMO,
+                AppSection.ORDER_1201,
+                AppSection.CLINICAL_PROTOCOLS,
+                AppSection.ANESTHESIOLOGY,
+                AppSection.ICU_RESUSCITATION -> {
+                    launch {
+                        rotation.animateTo(
+                            0f,
+                            keyframes {
+                                durationMillis = 300
+                                -11f at 80
+                                6f at 190
+                            }
+                        )
+                    }
+                    launch { scale.snapTo(1.13f); scale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)) }
+                }
+            }
+        }
+        wasSelected = selected
     }
     Icon(
         painter = painterResource(id = iconRes),
         contentDescription = null,
-        modifier = Modifier.size(if (selected) 23.dp else 22.dp)
+        modifier = Modifier
+            .size(if (selected) 23.dp else 22.dp)
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+                rotationZ = rotation.value
+                translationY = offsetY.value * density
+            }
     )
 }
 
@@ -1796,6 +2466,8 @@ private fun SectionContent(
     doseCalcState: DoseCalculatorUiState,
     vteUiState: VteUiState,
     medCalcState: MedicalCalculatorsUiState,
+    icuQuickState: IcuQuickInputUiState = remember { IcuQuickInputUiState() },
+    sharedIndicatorsState: SharedIndicatorsState = remember { SharedIndicatorsState() },
     clinicalProtocolsState: ClinicalProtocolsUiState,
     abxSubMode: AbxSubMode,
     onAbxSubModeChange: (AbxSubMode) -> Unit,
@@ -1820,7 +2492,18 @@ private fun SectionContent(
     onCount1657Change: (Int) -> Unit,
     onCount1201Change: (Int) -> Unit,
     onNavigateTo1657: (String) -> Unit,
-    onOpenHasBled: () -> Unit
+    onOpenHasBled: () -> Unit,
+    onOpenClinicalProtocols: (String) -> Unit = {},
+    onOpenProtocolById: (String) -> Unit = {},
+    onOpenCalculatorById: (String) -> Unit = {},
+    onOpen1201: (String) -> Unit = {},
+    onOpenAntibiotic: (String) -> Unit = {},
+    onOpen1657FromFavorites: (String) -> Unit = {},
+    airResetToken: Int = 0,
+    showAbxBuilder: Boolean = false,
+    onShowAbxBuilderChange: (Boolean) -> Unit = {},
+    onOpenDoseCalc: () -> Unit = {},
+    onReturnToFavorites: (() -> Unit)? = null
 ) {
     val cardScale = AppSettings.cardFontSize.cardTextScaleFactor
     when (section) {
@@ -1849,28 +2532,74 @@ private fun SectionContent(
             onFilteredCountChange = onCount1201Change,
             onNavigateTo1657 = onNavigateTo1657
         )
+        AppSection.FAVORITES -> FavoritesScreen(
+            onOpenProtocol = onOpenProtocolById,
+            onOpenCalculator = onOpenCalculatorById,
+            onOpen1657 = onOpen1657FromFavorites,
+            onOpen1201 = onOpen1201,
+            onOpenAntibiotic = onOpenAntibiotic
+        )
         AppSection.ONCO_389 -> Onco389Screen(
             searchQuery = searchOncoQuery,
-            onSearchQueryChange = onSearchOncoQueryChange
+            onSearchQueryChange = onSearchOncoQueryChange,
+            onOpenCalculator = onOpenCalculatorById
         )
         AppSection.ANTIBIOTICS -> {
+            if (showAbxBuilder) {
+                AntibioticBuilderScreen(
+                    doseCalcState = doseCalcState,
+                    cardScale = cardScale,
+                    onClose = { onShowAbxBuilderChange(false) },
+                    onOpenDoseCalc = onOpenDoseCalc
+                )
+            } else {
             val activeMode = if (abxSubMode == AbxSubMode.DOSES) AbxSubMode.NOSOLOGIES else abxSubMode
             val abxModes = listOf(AbxSubMode.NOSOLOGIES, AbxSubMode.PAP, AbxSubMode.RULES)
+            val abxPagerState = rememberPagerState(
+                initialPage = abxModes.indexOf(activeMode).coerceAtLeast(0),
+                pageCount = { abxModes.size }
+            )
+            val abxScope = rememberCoroutineScope()
+            LaunchedEffect(abxPagerState.currentPage) {
+                val target = abxModes[abxPagerState.currentPage]
+                if (activeMode != target) onAbxSubModeChange(target)
+            }
+            LaunchedEffect(activeMode) {
+                val idx = abxModes.indexOf(activeMode).coerceAtLeast(0)
+                if (abxPagerState.currentPage != idx) {
+                    if (AppSettings.animationMode == AnimationMode.OFF) abxPagerState.scrollToPage(idx)
+                    else abxPagerState.animateScrollToPage(idx)
+                }
+            }
             Column(modifier = Modifier.fillMaxSize()) {
                 ClinicalSegmentedTrack(
                     options = listOf("Нозологии", "Профилактика", "Справка"),
-                    selectedIndex = abxModes.indexOf(activeMode).coerceAtLeast(0),
-                    onSelect = { onAbxSubModeChange(abxModes[it]) },
+                    selectedIndex = abxPagerState.currentPage,
+                    pagerPosition = abxPagerState.currentPage + abxPagerState.currentPageOffsetFraction,
+                    onSelect = { idx ->
+                        abxScope.launch {
+                            if (AppSettings.animationMode == AnimationMode.OFF) abxPagerState.scrollToPage(idx)
+                            else abxPagerState.animateScrollToPage(idx)
+                        }
+                    },
                     cardScale = cardScale,
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp)
                 )
-                AntibioticsTab(
-                    searchQuery = searchAbxQuery,
-                    onSearchQueryChange = onSearchAbxQueryChange,
-                    subMode = activeMode,
-                    onOpenRulesWithQuery = onOpenRulesWithQuery,
-                    doseCalcState = doseCalcState
-                )
+                HorizontalPager(
+                    state = abxPagerState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalAlignment = Alignment.Top
+                ) { page ->
+                    AntibioticsTab(
+                        searchQuery = searchAbxQuery,
+                        onSearchQueryChange = onSearchAbxQueryChange,
+                        subMode = abxModes[page],
+                        onOpenRulesWithQuery = onOpenRulesWithQuery,
+                        onOpenClinicalProtocols = onOpenClinicalProtocols,
+                        doseCalcState = doseCalcState
+                    )
+                }
+            }
             }
         }
         AppSection.DOSE_CALC -> AntibioticsTab(
@@ -1883,28 +2612,96 @@ private fun SectionContent(
         AppSection.VTE_SCALES -> MedicalCalculatorsHubScreen(
             state = medCalcState,
             vteState = vteUiState,
-            doseCalcState = doseCalcState
+            doseCalcState = doseCalcState,
+            sharedState = sharedIndicatorsState,
+            onReturnToFavorites = onReturnToFavorites
         )
         AppSection.VTE_ANTICOAG -> {
-            val activeMode = if (vteAnticoagMode == VteSubMode.SCALES) VteSubMode.DOSES else vteAnticoagMode
-            val vteModes = listOf(VteSubMode.DOSES, VteSubMode.PERIOP)
+            val vteModes = listOf(VteSubMode.DOSES, VteSubMode.PERIOP, VteSubMode.SCALES)
+            val vtePagerState = rememberPagerState(
+                initialPage = vteModes.indexOf(vteAnticoagMode).coerceAtLeast(0),
+                pageCount = { vteModes.size }
+            )
+            val vteScope = rememberCoroutineScope()
+            LaunchedEffect(vtePagerState.currentPage) {
+                val target = vteModes[vtePagerState.currentPage]
+                if (vteAnticoagMode != target) onVteAnticoagModeChange(target)
+            }
+            LaunchedEffect(vteAnticoagMode) {
+                val idx = vteModes.indexOf(vteAnticoagMode).coerceAtLeast(0)
+                if (vtePagerState.currentPage != idx) {
+                    if (AppSettings.animationMode == AnimationMode.OFF) vtePagerState.scrollToPage(idx)
+                    else vtePagerState.animateScrollToPage(idx)
+                }
+            }
             Column(modifier = Modifier.fillMaxSize()) {
                 ClinicalSegmentedTrack(
-                    options = listOf("Дозы НМГ / ПОАК", "Отмена и мост"),
-                    selectedIndex = vteModes.indexOf(activeMode).coerceAtLeast(0),
-                    onSelect = { onVteAnticoagModeChange(vteModes[it]) },
+                    options = listOf("Дозы НМГ / ПОАК", "Отмена и мост", "Калькуляторы"),
+                    selectedIndex = vtePagerState.currentPage,
+                    pagerPosition = vtePagerState.currentPage + vtePagerState.currentPageOffsetFraction,
+                    onSelect = { idx ->
+                        vteScope.launch {
+                            if (AppSettings.animationMode == AnimationMode.OFF) vtePagerState.scrollToPage(idx)
+                            else vtePagerState.animateScrollToPage(idx)
+                        }
+                    },
                     cardScale = cardScale,
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp)
                 )
-                VteAnticoagulantsTab(
-                    subMode = activeMode,
-                    vteState = vteUiState,
-                    doseCalcState = doseCalcState,
-                    onOpenHasBled = onOpenHasBled
-                )
+                HorizontalPager(
+                    state = vtePagerState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalAlignment = Alignment.Top
+                ) { page ->
+                    val mode = vteModes[page]
+                    if (mode == VteSubMode.SCALES) {
+                        ProfileCalculatorsGrid(
+                            calculatorIds = listOf(
+                                "wells_dvt",
+                                "caprini_vte_score",
+                                "padua_vte_score",
+                                "improve_bleeding_score",
+                                "has_bled_score",
+                                "cha2ds2_vasc",
+                                "ufh_dosing_and_titration",
+                                "anticoagulant_reversal_antidotes",
+                                "four_ts_hit",
+                                "revised_geneva_pe",
+                                "pesi_spesi_pe"
+                            ),
+                            onOpenCalculator = onOpenCalculatorById,
+                            cardScale = cardScale
+                        )
+                    } else {
+                        VteAnticoagulantsTab(
+                            subMode = mode,
+                            vteState = vteUiState,
+                            doseCalcState = doseCalcState,
+                            onOpenHasBled = onOpenHasBled
+                        )
+                    }
+                }
             }
         }
-        AppSection.CLINICAL_PROTOCOLS -> ClinicalProtocolsScreen(state = clinicalProtocolsState)
+        AppSection.CLINICAL_PROTOCOLS -> ClinicalProtocolsScreen(
+            state = clinicalProtocolsState,
+            onReturnToFavorites = onReturnToFavorites
+        )
+        AppSection.ANESTHESIOLOGY -> AnesthesiologyScreen(
+            resetToken = airResetToken,
+            cardScale = cardScale,
+            sharedState = sharedIndicatorsState,
+            onOpenCalculator = onOpenCalculatorById,
+            onOpenProtocolById = onOpenProtocolById
+        )
+        AppSection.ICU_RESUSCITATION -> IcuResuscitationScreen(
+            resetToken = airResetToken,
+            cardScale = cardScale,
+            sharedState = sharedIndicatorsState,
+            icuQuickState = icuQuickState,
+            onOpenCalculator = onOpenCalculatorById,
+            onOpenProtocolById = onOpenProtocolById
+        )
     }
 }
 

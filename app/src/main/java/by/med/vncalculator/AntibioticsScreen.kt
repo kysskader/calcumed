@@ -171,6 +171,7 @@ fun AntibioticsTab(
     onSearchQueryChange: (String) -> Unit,
     subMode: AbxSubMode,
     onOpenRulesWithQuery: (String) -> Unit = {},
+    onOpenClinicalProtocols: (String) -> Unit = {},
     doseCalcState: DoseCalculatorUiState = remember { DoseCalculatorUiState(VnCalculatorEngine.antibioticsDb?.drugs?.firstOrNull()) }
 ) {
     val context = LocalContext.current
@@ -250,7 +251,8 @@ fun AntibioticsTab(
                     cardScale = cardScale,
                     animMode = animMode,
                     titleStyle = titleStyle,
-                    bodyStyle = bodyStyle
+                    bodyStyle = bodyStyle,
+                    onOpenClinicalProtocols = onOpenClinicalProtocols
                 )
             }
 
@@ -843,7 +845,7 @@ fun AntibioticsTab(
                                     style = rulesBodyStyle
                                 )
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("Категории альбуминурии (А1–А3, Пост. № 93 и № 85)", style = rulesSubheadingStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
+                                Text("Категории альбуминурии (А1–А3)", style = rulesSubheadingStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
                                 Text(
                                     "• Категория А1 (нормальная / незначительно повышенная): ОАК/СКр < 30 мг/г (< 3 мг/ммоль); суточная экскреция альбумина < 30 мг/сут.\n" +
                                             "• Категория А2 (умеренно повышенная / микроальбуминурия): ОАК/СКр 30–300 мг/г (3–30 мг/ммоль); суточная экскреция альбумина 30–300 мг/сут.\n" +
@@ -934,7 +936,7 @@ fun AntibioticsTab(
                                     }
                                 }
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("EUCAST (Приложение 5 к Приказу МЗ РБ № 522)", style = rulesSubheadingStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                                Text("Критерии EUCAST", style = rulesSubheadingStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                                 Text(
                                     buildAnnotatedString {
                                         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("• S: ") }
@@ -1102,13 +1104,13 @@ fun AntibioticsTab(
                                     style = rulesBodyStyle
                                 )
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("Антибиотики резерва (Приложение 4)", style = rulesSubheadingStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                                Text("Антибиотики резерва", style = rulesSubheadingStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                                 Text(
                                     text = reserveDrugsList.joinToString("\n") { "• $it" },
                                     style = rulesBodyStyle
                                 )
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Text("Организационные правила (Приказ № 522, № 1453)", style = rulesSubheadingStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
+                                Text("Организационные правила", style = rulesSubheadingStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
                                 Text(
                                     text = orgRulesList.joinToString("\n") { "• $it" },
                                     style = rulesBodyStyle

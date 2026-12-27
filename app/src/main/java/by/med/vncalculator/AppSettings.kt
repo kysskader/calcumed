@@ -38,6 +38,11 @@ enum class DrugListSortMode(val title: String) {
     BY_GROUP("По группам")
 }
 
+enum class CalcViewMode(val title: String) {
+    LIST("Список"),
+    CARDS("Карточки")
+}
+
 enum class AccentColor(
     val title: String,
     val lightPrimary: Color,
@@ -281,10 +286,10 @@ enum class AppSection(
         legalBasis = "Постановление МЗ РБ № 104 от 24.12.2014; Постановление МЗ и Минтруда № 1/1 от 04.01.2018; Приказ МЗ РБ № 1657."
     ),
     ORDER_1657(
-        title = "Сроки ВН (№ 1657)",
+        title = "Сроки ВН",
         shortLabel = "Сроки ВН",
         subtitle = "Ориентировочные сроки по МКБ-10",
-        badge = "№ 1657",
+        badge = "",
         overview = "Справочник ориентировочных сроков временной нетрудоспособности по кодам МКБ-10 и диагнозам.",
         features = listOf(
             "Мгновенный поиск по коду МКБ-10 и названию заболевания.",
@@ -297,7 +302,7 @@ enum class AppSection(
         title = "Памятка по ВН и ВКК",
         shortLabel = "Памятка ВН",
         subtitle = "Оформление ЛН, сроки ВКК и МРЭК",
-        badge = "№ 1/1",
+        badge = "",
         overview = "Подробная и структурированная памятка для врача по правилам оформления листков нетрудоспособности, справок и работе с ВКК/МРЭК.",
         features = listOf(
             "Сроки единоличного продления, подпись заведующего отделением, пороги ВКК и МРЭК (включая туберкулёз и работающих инвалидов).",
@@ -308,10 +313,10 @@ enum class AppSection(
         legalBasis = "Постановление МЗ РБ и Минтруда от 04.01.2018 № 1/1; Постановление МЗ РБ от 24.12.2014 № 104."
     ),
     ORDER_1201(
-        title = "Наблюдение (№ 1201)",
+        title = "Наблюдение",
         shortLabel = "Наблюдение",
         subtitle = "Динамическое наблюдение по МКБ-10",
-        badge = "№ 1201",
+        badge = "",
         overview = "Справочник динамического медицинского наблюдения взрослого и детского населения по кодам МКБ-10.",
         features = listOf(
             "Поиск по МКБ-10 и диагнозу с разделением на взрослых и детей.",
@@ -320,11 +325,24 @@ enum class AppSection(
         ),
         legalBasis = "Приказ МЗ РБ от 12.09.2022 № 1201 (Приложения 1 и 2) и профильные клинические протоколы."
     ),
+    FAVORITES(
+        title = "Избранное",
+        shortLabel = "Избранное",
+        subtitle = "Сохранённые записи со всех разделов",
+        badge = "★",
+        overview = "Единый раздел со всеми избранными клиническими протоколами, калькуляторами, сроками ВН, схемами наблюдения и антибиотикотерапии.",
+        features = listOf(
+            "Группировка сохранённых записей по разделам приложения.",
+            "Быстрый поиск по всем избранным позициям.",
+            "Прямой переход к записи и снятие отметки избранного в один тап."
+        ),
+        legalBasis = "Локальное хранилище устройства (данные не покидают телефон)."
+    ),
     ONCO_389(
         title = "Онкология",
         shortLabel = "Онкология",
         subtitle = "Скрининг и диагностический минимум",
-        badge = "№ 389",
+        badge = "",
         overview = "Справочник онкологического скрининга и диагностического минимума по 26 органам/локализациям при подозрении на ЗНО.",
         features = listOf(
             "Скрининг: диспансеризация (№ 173), 4 программы ранней диагностики (МЖ/BI-RADS, ПЖ/ПСА, ШМ/ПАП-ВПЧ, голова и шея/№ 572) и 9 «красных флагов» Формы 1-А.",
@@ -336,7 +354,7 @@ enum class AppSection(
         title = "Антибиотики",
         shortLabel = "Антибиотики",
         subtitle = "Нозологии, профилактика и правила",
-        badge = "№ 522",
+        badge = "",
         overview = "Офлайн-справочник рациональной антимикробной терапии, периоперационной профилактики и правил назначения антибиотиков.",
         features = listOf(
             "Схемы эмпирической терапии по нозологиям (препараты выбора, альтернативы, дозы и длительность).",
@@ -375,7 +393,7 @@ enum class AppSection(
         title = "Антикоагулянты и мост",
         shortLabel = "Антикоагул.",
         subtitle = "Дозы НМГ/ПОАК и отмена перед операцией",
-        badge = "№ 17",
+        badge = "",
         overview = "Подбор профилактических и лечебных доз антикоагулянтов с учётом веса и СКФ, а также правила периоперационной отмены.",
         features = listOf(
             "Расчёт доз НМГ, фондапаринукса, НФГ и ПОАК с синхронизацией параметров пациента и рСКФ из «Калькулятора СКФ».",
@@ -396,6 +414,32 @@ enum class AppSection(
             "Полные дословные тексты с интерактивным содержанием, быстрыми переходами к главам и поиском внутри открытого протокола."
         ),
         legalBasis = "Официальный реестр клинических протоколов Министерства здравоохранения Республики Беларусь (minzdrav.gov.by)."
+    ),
+    ANESTHESIOLOGY(
+        title = "Анестезиология",
+        shortLabel = "Анестезия",
+        subtitle = "Предоперационный осмотр и чек-листы",
+        badge = "",
+        overview = "Профильный экран анестезиолога-реаниматолога: предоперационные шкалы, дозы индукции / RSI, трудные ДП и экстренные чек-листы по Пост. № 57.",
+        features = listOf(
+            "12 профильных калькуляторов (ASA, МНОАР, RCRI, STOP-BANG, Москва-TD + EGRI, размеры ЭТТ, ОЦК/ABL, дозы индукции/RSI, Apfel, Альдретт).",
+            "6 пошаговых чек-листов: RSI, трудная интубация/CICO, LAST, злокачественная гипертермия, ПОТР и предоперационное голодание.",
+            "Прямой переход к тексту Постановления МЗ РБ № 57."
+        ),
+        legalBasis = "Постановление МЗ РБ № 57 от 19.04.2023 («Анестезиологическое обеспечение хирургических вмешательств»)."
+    ),
+    ICU_RESUSCITATION(
+        title = "Реанимация (ОРИТ)",
+        shortLabel = "ОРИТ",
+        subtitle = "Интенсивная терапия и экстренные алгоритмы",
+        badge = "",
+        overview = "Профильный экран отделения реанимации и интенсивной терапии: инфузия, КЩС, ИВЛ, шкалы тяжести и ургентные алгоритмы по Пост. № 99 и № 100.",
+        features = listOf(
+            "22 профильных калькулятора (инфузомат, КЩС, баланс жидкости со степенями гипогидратации, электролиты, стартовые параметры ИВЛ, SOFA, APACHE II, SAPS II, ШКГ, FOUR, RASS, CAM-ICU, ДВС).",
+            "8 пошаговых экстренных алгоритмов: СЛР/ACLS и ROSC, шок, анафилаксия, гиперкалиемия, гипонатриемия/ацидоз, эпистатус, массивная кровопотеря, ОПечН.",
+            "Быстрый переход к текстам Постановлений МЗ РБ № 99 и № 100."
+        ),
+        legalBasis = "Постановление МЗ РБ № 99 от 23.08.2021; Постановление МЗ РБ № 100 от 13.06.2023."
     )
 }
 
@@ -420,6 +464,7 @@ object AppSettings {
     private const val KEY_DEFAULT_VN_SUBMODE = "default_vn_submode"
     private const val KEY_PC_BRIDGE_CODE = "pc_bridge_code"
     private const val KEY_PC_BRIDGE_AUTO_COPY = "pc_bridge_auto_copy"
+    private const val KEY_SHOW_OCR_FAB = "show_ocr_scanner_fab"
     private const val KEY_DEFAULT_OBS_SUBMODE = "default_obs_submode"
     private const val KEY_DEFAULT_ABX_SUBMODE = "default_abx_submode"
     private const val KEY_DEFAULT_VTE_SUBMODE = "default_vte_submode"
@@ -427,6 +472,12 @@ object AppSettings {
     private const val KEY_PINNED_SECTIONS = "pinned_sections_v18"
     private const val KEY_START_SECTION = "start_section_v18"
     private const val KEY_HAS_CHOSEN_WORK_PROFILE = "has_chosen_work_profile_v18"
+    private const val KEY_CALC_VIEW_MODE = "calc_view_mode_v22"
+    private const val KEY_SECTION_ORDER = "section_order_v22"
+    private const val KEY_DISABLED_SECTIONS = "disabled_sections_v22"
+    private const val KEY_HAS_ACCEPTED_LEGAL = "has_accepted_legal_v22"
+    private const val KEY_LAST_SEEN_WHATS_NEW = "last_seen_whats_new_version"
+    private const val KEY_AIR_SCREENS_MIGRATED = "air_screens_migrated_v22"
 
     var themeMode by mutableStateOf(ThemeMode.SYSTEM)
         private set
@@ -488,8 +539,8 @@ object AppSettings {
     val polyclinicPreset = listOf(
         AppSection.VN_CALC,
         AppSection.ORDER_1657,
-        AppSection.VN_MEMO,
-        AppSection.ORDER_1201
+        AppSection.ORDER_1201,
+        AppSection.ONCO_389
     )
 
     val hospitalPreset = listOf(
@@ -504,9 +555,21 @@ object AppSettings {
     val pinnedSections = mutableStateListOf(
         AppSection.VN_CALC,
         AppSection.ORDER_1657,
-        AppSection.VN_MEMO,
-        AppSection.ORDER_1201
+        AppSection.ORDER_1201,
+        AppSection.ONCO_389
     )
+
+    val sectionOrder = mutableStateListOf<AppSection>().apply { addAll(AppSection.entries) }
+    val disabledSections = mutableStateListOf<AppSection>()
+
+    var calcViewMode by mutableStateOf(CalcViewMode.LIST)
+        private set
+
+    var hasAcceptedLegalDisclaimer by mutableStateOf(false)
+        private set
+
+    var lastSeenWhatsNewVersion by mutableStateOf("")
+        private set
 
     var startSection by mutableStateOf(AppSection.VN_CALC)
         private set
@@ -518,6 +581,9 @@ object AppSettings {
         private set
 
     var pcBridgeAutoCopy by mutableStateOf(false)
+        private set
+
+    var showOcrScannerFab by mutableStateOf(true)
         private set
 
     fun init(context: Context) {
@@ -618,8 +684,48 @@ object AppSettings {
         startSection = runCatching { AppSection.valueOf(savedStartSec ?: "") }.getOrDefault(AppSection.VN_CALC)
 
         hasChosenWorkProfile = prefs.getBoolean(KEY_HAS_CHOSEN_WORK_PROFILE, false)
+        hasAcceptedLegalDisclaimer = prefs.getBoolean(KEY_HAS_ACCEPTED_LEGAL, false)
+        lastSeenWhatsNewVersion = prefs.getString(KEY_LAST_SEEN_WHATS_NEW, "") ?: ""
+        val savedCalcMode = prefs.getString(KEY_CALC_VIEW_MODE, CalcViewMode.LIST.name)
+        calcViewMode = runCatching { CalcViewMode.valueOf(savedCalcMode ?: "") }.getOrDefault(CalcViewMode.LIST)
+
+        val savedOrderRaw = prefs.getString(KEY_SECTION_ORDER, null)
+        val parsedOrder = savedOrderRaw
+            ?.split(',')
+            ?.mapNotNull { name -> runCatching { AppSection.valueOf(name.trim()) }.getOrNull() }
+            ?.distinct()
+            .orEmpty()
+        sectionOrder.clear()
+        sectionOrder.addAll(parsedOrder)
+        AppSection.entries.forEach { if (it !in sectionOrder) sectionOrder.add(it) }
+
+        val savedDisabledRaw = prefs.getString(KEY_DISABLED_SECTIONS, null)
+        disabledSections.clear()
+        savedDisabledRaw
+            ?.split(',')
+            ?.mapNotNull { name -> runCatching { AppSection.valueOf(name.trim()) }.getOrNull() }
+            ?.distinct()
+            ?.forEach { disabledSections.add(it) }
+
+        if (!prefs.getBoolean(KEY_AIR_SCREENS_MIGRATED, false)) {
+            val isHospitalProfile = pinnedSections.any { it == AppSection.ANTIBIOTICS || it == AppSection.DOSE_CALC || it == AppSection.VTE_ANTICOAG }
+            if (!isHospitalProfile) {
+                listOf(AppSection.ANESTHESIOLOGY, AppSection.ICU_RESUSCITATION).forEach {
+                    if (it !in disabledSections) disabledSections.add(it)
+                }
+            } else {
+                disabledSections.remove(AppSection.ANESTHESIOLOGY)
+                disabledSections.remove(AppSection.ICU_RESUSCITATION)
+            }
+            prefs.edit()
+                .putString(KEY_DISABLED_SECTIONS, disabledSections.joinToString(",") { it.name })
+                .putBoolean(KEY_AIR_SCREENS_MIGRATED, true)
+                .apply()
+        }
+
         pcBridgeCode = prefs.getString(KEY_PC_BRIDGE_CODE, "") ?: ""
         pcBridgeAutoCopy = prefs.getBoolean(KEY_PC_BRIDGE_AUTO_COPY, false)
+        showOcrScannerFab = prefs.getBoolean(KEY_SHOW_OCR_FAB, true)
     }
 
     fun updateInterfaceFontSize(context: Context, preset: FontSizePreset) {
@@ -711,6 +817,14 @@ object AppSettings {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_PC_BRIDGE_AUTO_COPY, enabled)
+            .apply()
+    }
+
+    fun updateShowOcrScannerFab(context: Context, enabled: Boolean) {
+        showOcrScannerFab = enabled
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SHOW_OCR_FAB, enabled)
             .apply()
     }
 
@@ -848,11 +962,80 @@ object AppSettings {
     fun selectWorkProfile(context: Context, isHospital: Boolean) {
         val preset = if (isHospital) hospitalPreset else polyclinicPreset
         applyPinnedSections(context, preset)
+        val airScreens = listOf(AppSection.ANESTHESIOLOGY, AppSection.ICU_RESUSCITATION)
+        if (isHospital) {
+            disabledSections.removeAll(airScreens)
+        } else {
+            airScreens.forEach { if (it !in disabledSections) disabledSections.add(it) }
+        }
         hasChosenWorkProfile = true
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_HAS_CHOSEN_WORK_PROFILE, true)
+            .putString(KEY_DISABLED_SECTIONS, disabledSections.joinToString(",") { it.name })
+            .putBoolean(KEY_AIR_SCREENS_MIGRATED, true)
             .apply()
+    }
+
+    fun acceptLegalDisclaimer(context: Context) {
+        hasAcceptedLegalDisclaimer = true
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_HAS_ACCEPTED_LEGAL, true)
+            .apply()
+    }
+
+    fun markWhatsNewSeen(context: Context, version: String) {
+        lastSeenWhatsNewVersion = version
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAST_SEEN_WHATS_NEW, version)
+            .apply()
+    }
+
+    fun updateCalcViewMode(context: Context, mode: CalcViewMode) {
+        calcViewMode = mode
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_CALC_VIEW_MODE, mode.name)
+            .apply()
+    }
+
+    fun updateSectionOrder(context: Context, order: List<AppSection>) {
+        val clean = (order + AppSection.entries).distinct()
+        sectionOrder.clear()
+        sectionOrder.addAll(clean)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_SECTION_ORDER, clean.joinToString(",") { it.name })
+            .apply()
+    }
+
+    fun isSectionEnabled(section: AppSection): Boolean = section !in disabledSections
+
+    fun setSectionEnabled(context: Context, section: AppSection, enabled: Boolean): Boolean {
+        if (!enabled) {
+            val enabledCount = AppSection.entries.count { it !in disabledSections }
+            if (enabledCount <= 1) return false
+            if (section !in disabledSections) disabledSections.add(section)
+            if (section in pinnedSections && pinnedSections.size > 1) {
+                pinnedSections.remove(section)
+                applyPinnedSections(context, pinnedSections.toList())
+            }
+            if (startSection == section) {
+                val fallback = pinnedSections.firstOrNull { it != section }
+                    ?: AppSection.entries.firstOrNull { it !in disabledSections }
+                    ?: AppSection.VN_CALC
+                updateStartSection(context, fallback)
+            }
+        } else {
+            disabledSections.remove(section)
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DISABLED_SECTIONS, disabledSections.joinToString(",") { it.name })
+            .apply()
+        return true
     }
 
     fun updateStartSection(context: Context, section: AppSection) {

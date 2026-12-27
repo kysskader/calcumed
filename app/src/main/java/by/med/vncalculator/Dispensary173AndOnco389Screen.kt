@@ -18,7 +18,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -106,7 +109,7 @@ fun Dispensary173Screen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Параметры пациента (Пост. МЗ РБ № 173)",
+                        text = "Параметры пациента",
                         style = titleStyle,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -334,8 +337,9 @@ fun Dispensary173Screen(
 }
 
 enum class OncoSubMode(val title: String) {
+    DIAGNOSTIC_MIN("Диаг. минимум"),
     SCREENING("Скрининг"),
-    DIAGNOSTIC_MIN("Диаг. минимум")
+    CALCULATORS("Калькуляторы")
 }
 
 @Composable
@@ -369,7 +373,8 @@ private fun OncoCleanAccordionCard(
 @Composable
 fun Onco389Screen(
     searchQuery: String,
-    onSearchQueryChange: (String) -> Unit
+    onSearchQueryChange: (String) -> Unit,
+    onOpenCalculator: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val db = VnCalculatorEngine.dispensary173OncoDb?.onco389
@@ -384,8 +389,8 @@ fun Onco389Screen(
         return
     }
 
-    var subModeName by rememberSaveable { mutableStateOf(OncoSubMode.SCREENING.name) }
-    val subMode = OncoSubMode.entries.firstOrNull { it.name == subModeName } ?: OncoSubMode.SCREENING
+    var subModeName by rememberSaveable { mutableStateOf(OncoSubMode.DIAGNOSTIC_MIN.name) }
+    val subMode = OncoSubMode.entries.firstOrNull { it.name == subModeName } ?: OncoSubMode.DIAGNOSTIC_MIN
     var selectedDmCategory by rememberSaveable { mutableStateOf("Все") }
 
     val q = searchQuery.trim().lowercase()
@@ -407,12 +412,34 @@ fun Onco389Screen(
         modifier = Modifier.fillMaxSize().padding(vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 2 вкладки: Скрининг | Диаг. минимум
-        val oncoModes = listOf(OncoSubMode.SCREENING, OncoSubMode.DIAGNOSTIC_MIN)
+        // 3 вкладки со свайпом: Диаг. минимум | Скрининг | Калькуляторы
+        val oncoModes = listOf(OncoSubMode.DIAGNOSTIC_MIN, OncoSubMode.SCREENING, OncoSubMode.CALCULATORS)
+        val oncoPagerState = rememberPagerState(
+            initialPage = oncoModes.indexOf(subMode).coerceAtLeast(0),
+            pageCount = { oncoModes.size }
+        )
+        val oncoScope = rememberCoroutineScope()
+        LaunchedEffect(oncoPagerState.currentPage) {
+            val targetMode = oncoModes[oncoPagerState.currentPage]
+            if (subMode != targetMode) subModeName = targetMode.name
+        }
+        LaunchedEffect(subModeName) {
+            val idx = oncoModes.indexOf(subMode).coerceAtLeast(0)
+            if (oncoPagerState.currentPage != idx) {
+                if (AppSettings.animationMode == AnimationMode.OFF) oncoPagerState.scrollToPage(idx)
+                else oncoPagerState.animateScrollToPage(idx)
+            }
+        }
         ClinicalSegmentedTrack(
             options = oncoModes.map { it.title },
-            selectedIndex = oncoModes.indexOf(subMode).coerceAtLeast(0),
-            onSelect = { subModeName = oncoModes[it].name },
+            selectedIndex = oncoPagerState.currentPage,
+            pagerPosition = oncoPagerState.currentPage + oncoPagerState.currentPageOffsetFraction,
+            onSelect = { idx ->
+                oncoScope.launch {
+                    if (AppSettings.animationMode == AnimationMode.OFF) oncoPagerState.scrollToPage(idx)
+                    else oncoPagerState.animateScrollToPage(idx)
+                }
+            },
             cardScale = cardScale,
             modifier = Modifier.padding(horizontal = 12.dp)
         )
@@ -421,14 +448,20 @@ fun Onco389Screen(
             ModuleSearchBar(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
-                placeholder = when (subMode) {
+                placeholder = when (oncoModes[oncoPagerState.currentPage]) {
                     OncoSubMode.SCREENING -> "Поиск: BI-RADS, ПСА, ВПЧ, 572, Форма 1-А..."
                     OncoSubMode.DIAGNOSTIC_MIN -> "Код МКБ-10 (C50, С34), орган, анализ..."
+                    OncoSubMode.CALCULATORS -> "Поиск: АЧН, Карновский, ECOG, MASCC, ППТ..."
                 }
             )
         }
 
-        when (subMode) {
+        HorizontalPager(
+            state = oncoPagerState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalAlignment = Alignment.Top
+        ) { page ->
+            when (oncoModes[page]) {
             OncoSubMode.SCREENING -> {
                 val filteredDispPoints = remember(db.dispensaryScreeningPoints, q) {
                     if (q.isBlank()) db.dispensaryScreeningPoints else db.dispensaryScreeningPoints.filter { it.lowercase().contains(q) }
@@ -620,38 +653,42 @@ fun Onco389Screen(
                     }
                 }
 
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp)
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(dmCategories) { cat ->
-                        val isSelected = !hasSearch && selectedDmCategory == cat
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                            border = if (isSelected) null else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.noRippleClickable {
-                                selectedDmCategory = cat
-                                if (hasSearch) onSearchQueryChange("")
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
+                    ) {
+                        items(dmCategories) { cat ->
+                            val isSelected = !hasSearch && selectedDmCategory == cat
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                border = if (isSelected) null else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.noRippleClickable {
+                                    selectedDmCategory = cat
+                                    if (hasSearch) onSearchQueryChange("")
+                                }
+                            ) {
+                                Text(
+                                    text = cat,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp * cardScale),
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                )
                             }
-                        ) {
-                            Text(
-                                text = cat,
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp * cardScale),
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                            )
                         }
                     }
-                }
 
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(0.dp),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
-                ) {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 16.dp)
+                    ) {
                     itemsIndexed(filteredDm, key = { _, it -> "dm_${it.id}" }) { index, dm ->
                         var expanded by remember(dm.id, hasSearch) { mutableStateOf(hasSearch) }
                         OncoCleanAccordionCard(
@@ -779,7 +816,25 @@ fun Onco389Screen(
                             )
                         }
                     }
+                    }
                 }
+            }
+            OncoSubMode.CALCULATORS -> {
+                ProfileCalculatorsGrid(
+                    calculatorIds = listOf(
+                        "anc_absolute_neutrophils",
+                        "ecog_karnofsky_status",
+                        "mascc_febrile_neutropenia",
+                        "bsa_mosteller_and_dubois",
+                        "khorana_vte_score",
+                        "albi_score_hcc",
+                        "cama_sarcopenia_arm"
+                    ),
+                    onOpenCalculator = onOpenCalculator,
+                    cardScale = cardScale,
+                    searchQuery = searchQuery
+                )
+            }
             }
         }
     }

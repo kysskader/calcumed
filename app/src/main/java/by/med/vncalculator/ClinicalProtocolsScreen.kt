@@ -13,6 +13,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -511,7 +516,10 @@ private sealed class ReaderRowItem(val key: String, val ownerSectionId: Long) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ClinicalProtocolsScreen(state: ClinicalProtocolsUiState) {
+fun ClinicalProtocolsScreen(
+    state: ClinicalProtocolsUiState,
+    onReturnToFavorites: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val repository = remember(context.applicationContext) {
         ClinicalProtocolsRepository(context.applicationContext)
@@ -586,7 +594,10 @@ fun ClinicalProtocolsScreen(state: ClinicalProtocolsUiState) {
             protocol = opened,
             repository = repository,
             state = state,
-            onBack = { state.openedProtocol = null }
+            onBack = {
+                state.openedProtocol = null
+                onReturnToFavorites?.invoke()
+            }
         )
     } else {
         ClinicalProtocolsCatalogView(
@@ -1439,11 +1450,36 @@ private fun ClinicalProtocolReaderView(
                     CircularProgressIndicator()
                 }
             } else {
+                var containerHeightPx by remember { mutableIntStateOf(1) }
+                var isDraggingThumb by remember { mutableStateOf(false) }
+                var dragFraction by remember { mutableFloatStateOf(0f) }
+                val totalItemsCount by remember {
+                    derivedStateOf { listState.layoutInfo.totalItemsCount.coerceAtLeast(1) }
+                }
+                val scrollFraction by remember {
+                    derivedStateOf {
+                        val info = listState.layoutInfo
+                        val total = info.totalItemsCount
+                        if (total <= 1) 0f
+                        else {
+                            val vis = info.visibleItemsInfo.size.coerceAtLeast(1)
+                            val maxIdx = (total - vis).coerceAtLeast(1)
+                            (listState.firstVisibleItemIndex.toFloat() / maxIdx.toFloat()).coerceIn(0f, 1f)
+                        }
+                    }
+                }
+                val displayedFraction = if (isDraggingThumb) dragFraction else scrollFraction
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onSizeChanged { containerHeightPx = it.height.coerceAtLeast(1) }
+                ) {
                 SelectionContainer {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 84.dp),
+                        contentPadding = PaddingValues(start = 12.dp, end = 22.dp, top = 10.dp, bottom = 84.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         // Item 0: Паспорт протокола + поиск внутри документа
@@ -1940,6 +1976,80 @@ private fun ClinicalProtocolReaderView(
                             }
                         }
                     }
+                }
+
+                if (totalItemsCount > 4) {
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val thumbHeightPx = with(density) { 46.dp.toPx() }
+                    val trackPaddingPx = with(density) { 10.dp.toPx() }
+                    val usableHeightPx = (containerHeightPx - thumbHeightPx - trackPaddingPx * 2f).coerceAtLeast(1f)
+                    val thumbOffsetY = (trackPaddingPx + displayedFraction * usableHeightPx).roundToInt()
+
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .width(28.dp)
+                            .pointerInput(totalItemsCount, containerHeightPx) {
+                                detectTapGestures { offset ->
+                                    val f = ((offset.y - trackPaddingPx - thumbHeightPx / 2f) / usableHeightPx).coerceIn(0f, 1f)
+                                    val target = (f * (totalItemsCount - 1)).roundToInt().coerceIn(0, totalItemsCount - 1)
+                                    scope.launch { listState.scrollToItem(target) }
+                                }
+                            }
+                            .pointerInput(totalItemsCount, containerHeightPx) {
+                                detectVerticalDragGestures(
+                                    onDragStart = { offset ->
+                                        isDraggingThumb = true
+                                        dragFraction = ((offset.y - trackPaddingPx - thumbHeightPx / 2f) / usableHeightPx).coerceIn(0f, 1f)
+                                        val target = (dragFraction * (totalItemsCount - 1)).roundToInt().coerceIn(0, totalItemsCount - 1)
+                                        scope.launch { listState.scrollToItem(target) }
+                                    },
+                                    onVerticalDrag = { change, _ ->
+                                        change.consume()
+                                        dragFraction = ((change.position.y - trackPaddingPx - thumbHeightPx / 2f) / usableHeightPx).coerceIn(0f, 1f)
+                                        val target = (dragFraction * (totalItemsCount - 1)).roundToInt().coerceIn(0, totalItemsCount - 1)
+                                        scope.launch { listState.scrollToItem(target) }
+                                    },
+                                    onDragEnd = { isDraggingThumb = false },
+                                    onDragCancel = { isDraggingThumb = false }
+                                )
+                            }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(end = 5.dp)
+                                .offset { IntOffset(0, thumbOffsetY) }
+                                .width(if (isDraggingThumb) 8.dp else 5.dp)
+                                .height(46.dp)
+                                .background(
+                                    color = if (isDraggingThumb) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                                    shape = RoundedCornerShape(4.dp)
+                                )
+                        )
+                    }
+
+                    if (isDraggingThumb) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(end = 34.dp)
+                                .offset { IntOffset(0, (thumbOffsetY + thumbHeightPx / 4f).roundToInt()) }
+                        ) {
+                            Text(
+                                text = "${(displayedFraction * 100f).roundToInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
                 }
             }
         }

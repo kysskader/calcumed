@@ -46,6 +46,49 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 
+internal const val DOSE_DOCTOR_DISCLAIMER = "Окончательное решение в выборе препарата и дозы принимает лечащий врач."
+
+private var cachedDrugInstructions: Map<String, String>? = null
+
+private fun normalizeInnKey(drugName: String): String =
+    drugName
+        .substringBefore('(')
+        .substringBefore('/')
+        .replace(Regex("""\b\d+(?:[.,]\d+)?\s*(?:мг|г|мкг|мл|ед|%)\b""", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("""\s+"""), " ")
+        .trim()
+        .lowercase(Locale.ROOT)
+
+internal fun getDrugInstructionUrl(context: android.content.Context, drugId: String, drugName: String): String? {
+    val map = cachedDrugInstructions ?: runCatching {
+        val raw = context.assets.open("drug_instructions.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val obj = org.json.JSONObject(raw)
+        val out = mutableMapOf<String, String>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next().trim().lowercase(Locale.ROOT)
+            val v = obj.optString(k).trim()
+            if (v.isNotBlank()) out[k] = v
+        }
+        out
+    }.getOrDefault(emptyMap()).also { cachedDrugInstructions = it }
+    return map[drugId.trim().lowercase(Locale.ROOT)]?.takeIf { it.isNotBlank() }
+        ?: map[normalizeInnKey(drugName)]?.takeIf { it.isNotBlank() }
+}
+
+internal fun openDrugInstructionUrl(context: android.content.Context, url: String) {
+    runCatching {
+        context.startActivity(
+            android.content.Intent(
+                android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse(url)
+            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.onFailure {
+        android.widget.Toast.makeText(context, "Не удалось открыть инструкцию", android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
 @Stable
 class DoseCalculatorUiState(initialDrug: DrugCalculatorEntry? = null) {
     var renalCalcMode by mutableStateOf(RenalCalcMode.CKD)
@@ -936,6 +979,47 @@ fun AntibioticsDoseCalculatorSection(
                             Spacer(Modifier.width(6.dp))
                             Text("Скопировать назначение")
                         }
+                        val abxInstrUrl = remember(selectedDrug.id, selectedDrug.name) {
+                            getDrugInstructionUrl(context, selectedDrug.id, selectedDrug.name)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = DOSE_DOCTOR_DISCLAIMER,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp * cardScale),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f).padding(end = 6.dp)
+                            )
+                            if (abxInstrUrl != null) {
+                                TextButton(
+                                    onClick = { openDrugInstructionUrl(context, abxInstrUrl) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Инструкция ↗", fontSize = 11.5.sp * cardScale)
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                        Text(
+                            text = buildString {
+                                append("Источник: Приказ МЗ РБ № 522, Постановление МЗ РБ № 93 (ХБП/ОПП), инструкция по мед. применению")
+                                if (selectedDrug.atcCode.isNotBlank()) append(" • ATC: ${selectedDrug.atcCode}")
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.5.sp * cardScale,
+                                lineHeight = 14.sp * cardScale,
+                                fontStyle = FontStyle.Italic
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

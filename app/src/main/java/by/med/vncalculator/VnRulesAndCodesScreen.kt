@@ -226,7 +226,7 @@ fun VnCentralCodesScreen(
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Text(
-                                text = "Коды графы «Заключение о трудоспособности» (Пост. № 1/1)",
+                                text = "Коды графы «Заключение о трудоспособности»",
                                 style = titleStyle,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary

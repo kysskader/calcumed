@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 private data class AppChangelogEntry(
@@ -47,7 +48,8 @@ fun AboutAndAuthorPage(
     channelUrl: String,
     count1657: Int,
     count1201: Int,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenWhatsNew: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -78,12 +80,14 @@ fun AboutAndAuthorPage(
 
     val appFeatures = remember {
         listOf(
-            "Калькулятор ВН и ВКК: расчёт по двум датам и «+ дни», режим нескольких периодов с подсчётом непрерывного и суммарного стажа за 12 месяцев, отметки стыков и остаток дней до контрольных рубежей ВКК (10, 30, 60, 90, 120 дней).",
-            "Справочник сроков ВН (Приказ № 1657): поиск по МКБ-10, диагнозу и операциям, избранное и быстрая сверка ориентировочных сроков прямо в калькуляторе.",
-            "Динамическое наблюдение (Приказ № 1201 + клинические протоколы): кратность осмотров и обследований для взрослых и детей, номер приказа и пункт прямо на карточке, копирование карточки и переход к срокам ВН.",
-            "Антибиотики и СКФ (Приказ № 522, Постановление № 93): подбор эмпирической и противогрибковой терапии, периоперационная профилактика (включая детский калькулятор ПАП), детерминанты резистентности, копирование назначения в один тап.",
-            "Калькулятор СКФ и доз: расчёт дозировок для взрослых и детей, переключатель ХБП (CKD-EPI 2021 + рКК) / ОПП (формула Джеллиффа) с выводом стадий ХБП и ОПП.",
-            "Гибкая настройка: выбор стартового экрана, отключение ненужных вкладок, сортировка списка препаратов (по алфавиту или по группам), светлая/тёмная тема, Material You и 9 цветовых акцентов, размеры шрифта интерфейса и карточек, компактный режим и кнопка «Поделиться». Полностью работает офлайн."
+            "Офлайн OCR-сканер (PaddleOCR v5): распознавание бланков КЩС, ОАК, биохимии и выписок на русском и английском 100% офлайн, многостраничная очередь («+ Стр.» из камеры или галереи), авто-поворот 90°/180°/270°, авто-обезличивание ПДн (ФИО, ДР, телефоны, адреса, № карты), вкладка «Выжимка» без анализов и отправка выделенного фрагмента на ПК.",
+            "110 медицинских калькуляторов и шкал: режимы «Список» и «Карточки», новый «Инфузомат» (поиск A–Z, концентрации в %, автоподстановка доз), баланс жидкости с диурезом, 39-факторный Caprini, полный SAPS II, APACHE II, SOFA, объединённый Карновский/ECOG и общая оперативная память показателей (без сохранения на диск).",
+            "Анестезиология и ОРИТ (Реанимация): «Единый предоперационный осмотр» (взрослые, дети, ожирение), «Быстрый ввод параметров» в ОРИТ, копирование всей сводки в 1 тап, ургентные алгоритмы и расчёты местных анестетиков.",
+            "Антибиотики и СКФ: упрощённый подбор схемы АБТ (11 клинических областей, учёт веса и детских доз, 6 факторов риска, учёт посевов/ПЦР, 1-я линия + альтернативы, тумблер резервных схем, встроенный расчёт СКФ), периоперационная профилактика и калькулятор СКФ/ОПП.",
+            "Онкология, Антикоагулянты и мост, Избранное: «Диагностический минимум» на первой вкладке Онкологии и 7 профильных шкал; 11 шкал ВТЭО/кровотечений и расчёт доз НМГ/ПОАК в Антикоагулянтах; единый раздел «Избранное» со всех экранов.",
+            "Калькулятор ВН/ВКК, Сроки ВН, Памятка ВН и Наблюдение: несколько периодов ВН, контроль рубежей ВКК/МРЭК, сверка ориентировочных сроков и динамическое наблюдение взрослых и детей.",
+            "Клинические протоколы МЗ РБ и «Мост на ПК»: полные тексты протоколов с быстрой прокруткой, схемами приложений и умным поиском; передача текста на компьютер через «Мост на ПК».",
+            "Гибкая настройка: drag-and-drop порядок экранов, отключение ненужных разделов, профили «Поликлиника» и «Стационар», свайп-вкладки, темы, акценты и шрифты. Полностью работает офлайн."
         )
     }
 
@@ -91,10 +95,18 @@ fun AboutAndAuthorPage(
         listOf(
             FaqItem(
                 question = "Как устроена навигация по разделам, профили работы и перетаскивание?",
-                answer = "В приложении собраны модули: «Калькулятор ВН», «Сроки ВН (№ 1657)», «Памятка по ВН и ВКК», «Наблюдение (№ 1201)», «Онкология», «Антибиотики», «Калькулятор СКФ и доз АБ», «Калькуляторы и шкалы», «Антикоагулянты и мост» и «Клинические протоколы».\n\n" +
-                        "• В нижней панели закреплены до 4 главных разделов. Потяните нижнюю панель вверх (или нажмите на полоску-ручку) — вслед за ней плавно откроется сетка всех 10 разделов.\n" +
+                answer = "В приложении собраны 13 модулей: «Калькулятор ВН», «Сроки ВН», «Памятка по ВН и ВКК», «Наблюдение», «Избранное», «Онкология», «Антибиотики», «Калькулятор СКФ и доз», «Калькуляторы и шкалы», «Антикоагулянты и мост», «Клинические протоколы», «Анестезиология» и «Реанимация (ОРИТ)».\n\n" +
+                        "• В нижней панели закреплены до 4 главных разделов. Потяните нижнюю панель вверх (или нажмите на полоску-ручку) — вслед за ней плавно откроется сетка всех разделов.\n" +
                         "• В раскрытой панели короткое нажатие открывает раздел, удержание и перетаскивание переносит раздел в любой из 4 слотов нижней панели (или меняет их порядок), а кнопка «i» на карточке показывает подробную справку и нормативную базу раздела.\n" +
-                        "• В настройках доступны два готовых профиля («Поликлиника» и «Стационар»), ручной выбор закреплённых разделов, стартовый экран и умная кнопка «Назад»."
+                        "• Панель настроек открывается только по кнопке (случайный свайп от края отключён). В настройках доступны два готовых профиля («Поликлиника» и «Стационар»), drag-and-drop порядок, отключение экранов и умная кнопка «Назад»."
+            ),
+            FaqItem(
+                question = "Как работает офлайн OCR-сканер и «Мост на ПК»?",
+                answer = "Сканер работает на 100% офлайн (PaddleOCR v5) и доступен через плавающую кнопку камеры на клинических экранах и кнопку камеры в шапке настроек.\n\n" +
+                        "• Многостраничный скан: кнопка «+ Стр.» (выбор «Камера» или «Галерея») собирает очередь страниц, после чего все они распознаются за раз с индикацией прогресса.\n" +
+                        "• Авто-поворот и обработка: EXIF-ориентация для фото из галереи и автоматическая правка поворота 90°/180°/270° по уверенности модели.\n" +
+                        "• Безопасность и выжимка: тумблер «Авто-обезличивание» (вкл. по умолчанию) маскирует ФИО, инициалы, ДР, телефоны, адреса и номера карт; вкладка «Выжимка» выделяет сроки госпитализации, диагноз, вмешательства и терапию без анализов.\n" +
+                        "• Выделение без клавиатуры: во вкладках «Выжимка» и «Текст» по умолчанию включён режим выделения пальцем (правка — кнопкой «Править»). Кнопки «Копировать» и «На ПК» отправляют выделенный фрагмент или весь текст. Снимки и показатели не сохраняются на диск."
             ),
             FaqItem(
                 question = "Как работает «Калькулятор ВН», несколько периодов, перехлёсты и контроль ВКК/МРЭК?",
@@ -119,7 +131,7 @@ fun AboutAndAuthorPage(
             ),
             FaqItem(
                 question = "Как устроен раздел «Онкология»?",
-                answer = "Онкология (Приказ № 389, Постановления 2026 г. № 32, № 33, № 35, № 36, № 39, № 60, Приказы № 572 и № 1018): 2 вкладки — «Скрининг» (диспансеризация, 4 программы: МЖ/BI-RADS, ПЖ/ПСА, ШМ/ПАП-ВПЧ, голова и шея, 9 «красных флагов» Формы 1-А) и «Диаг. минимум» (26 отдельных органов и локализаций с фильтром, поиском по МКБ-10 и копированием)."
+                answer = "Онкология (Приказ № 389, Постановления 2026 г. № 32, № 33, № 35, № 36, № 39, № 60, Приказы № 572 и № 1018): 3 вкладки — «Диагностический минимум» (26 отдельных органов и локализаций с фильтром, поиском по МКБ-10 и копированием), «Скрининг» (диспансеризация, 4 программы: МЖ/BI-RADS, ПЖ/ПСА, ШМ/ПАП-ВПЧ, голова и шея, 9 «красных флагов» Формы 1-А) и «Калькуляторы» (7 профильных шкал, включая АЧН с допуском к ХМТ и объединённую шкалу Карновского/ECOG)."
             ),
             FaqItem(
                 question = "Какие подразделы есть в «Антибиотиках (№ 522)» и как работает «Калькулятор СКФ и доз»?",
@@ -145,8 +157,19 @@ fun AboutAndAuthorPage(
     val changelogEntries = remember(abxVersionLabel, dbVersionLabel) {
         listOf(
             AppChangelogEntry(
+                version = "2.2",
+                subtitle = "Текущая версия • Офлайн OCR-сканер, 110 калькуляторов, Анестезиология и ОРИТ",
+                changes = listOf(
+                    "Офлайн OCR-сканер (PaddleOCR v5): распознавание бланков КЩС, ОАК, биохимии и выписок (русский + английский), многостраничная очередь («+ Стр.» из камеры/галереи), авто-поворот 90°/180°/270°, авто-обезличивание ПДн, вкладка «Выжимка» без анализов и отправка выделенного фрагмента на ПК.",
+                    "110 калькуляторов и шкал: режимы «Список/Карточки», новый «Инфузомат» (поиск A–Z, концентрации в %, автоподстановка доз), баланс жидкости с диурезом, 39-факторный Caprini, полный SAPS II, APACHE II, SOFA, объединённый Карновский/ECOG и общая оперативная память показателей.",
+                    "Новые разделы «Анестезиология» («Единый предоперационный осмотр») и «Реанимация (ОРИТ)» («Быстрый ввод параметров») с копированием всей сводки в 1 тап, ургентными алгоритмами и расчётами местных анестетиков.",
+                    "Упрощённый подбор антибиотиков (Приказ № 522): 11 клинических областей, учёт веса и детских доз, 6 факторов риска, учёт посевов/ПЦР, всегда 2 блока (1-я линия и альтернативы), тумблер резерва и встроенный расчёт СКФ. Из справки убрана лишняя панель IVOS.",
+                    "Новое «Избранное», профильные вкладки калькуляторов в Онкологии и Антикоагулянтах, быстрая прокрутка протоколов, 5 восстановленных схем приложений, drag-and-drop порядок экранов, свайп-вкладки, экран «Что нового в v2.2» и чистые заголовки без номеров приказов."
+                )
+            ),
+            AppChangelogEntry(
                 version = "2.1",
-                subtitle = "Текущая версия • Клинические протоколы МЗ РБ, 64 калькулятора и новый дизайн",
+                subtitle = "Клинические протоколы МЗ РБ, 64 калькулятора и новый дизайн",
                 changes = listOf(
                     "Раздел «Клинические протоколы МЗ РБ»: 411 протоколов офлайн с таблицами, схемами, закладками, оглавлением, поиском слов в одном абзаце и выбором шрифта чтения (по умолчанию Times New Roman).",
                     "Раздел «Калькуляторы и шкалы»: 64 клинических калькулятора по 10 специальностям + 4 шкалы ВТЭО и рисков кровотечений в одном экране.",
@@ -469,7 +492,7 @@ fun AboutAndAuthorPage(
                             )
                         }
                     Text(
-                        "Офлайн-инструмент для расчёта листков нетрудоспособности (ВН), контрольных дат ВКК, динамического наблюдения и антибактериальной терапии / ПАП по нормативной базе Республики Беларусь.",
+                        "Офлайн-инструмент для врача: расчёт ВН и ВКК, 110 калькуляторов (включая Инфузомат), Анестезиология и ОРИТ, подбор антибиотиков, Онкология, Антикоагулянты, клинические протоколы МЗ РБ и офлайн OCR-сканер бланков.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -479,7 +502,7 @@ fun AboutAndAuthorPage(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            "Версия приложения: $appVersionName\nСправочник № 1657: $count1657 записей\nДинамическое наблюдение № 1201 + протоколы: $count1201 записей ($dbVersionLabel)\nАнтибиотики и ПАП (№ 522): $abxVersionLabel\nИзбранных записей: ${AppSettings.favoriteKeys.size}",
+                            "Версия приложения: $appVersionName\nРазделов: ${AppSection.entries.size} • Калькуляторов и шкал: ${VnCalculatorEngine.medicalCalculatorsDb?.formulas?.size ?: 89}\nКлинические протоколы МЗ РБ: 409\nСправочник № 1657: $count1657 записей\nДинамическое наблюдение № 1201 + протоколы: $count1201 записей ($dbVersionLabel)\nАнтибиотики и ПАП (№ 522): $abxVersionLabel\nИзбранных записей: ${AppSettings.favoriteKeys.size}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(12.dp)
@@ -603,6 +626,166 @@ fun AboutAndAuthorPage(
                 }
             }
 
+            var showLegalCard by remember { mutableStateOf(false) }
+            var showFullLegalDialog by remember { mutableStateOf(false) }
+            var showPrivacyDialog by remember { mutableStateOf(false) }
+            var showRegulationsCard by remember { mutableStateOf(false) }
+            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+
+            if (showFullLegalDialog) {
+                LegalTextDialog("Правовая информация и дисклеймер", LegalTexts.FULL_LEGAL_DISCLAIMER) { showFullLegalDialog = false }
+            }
+            if (showPrivacyDialog) {
+                LegalTextDialog("Политика конфиденциальности", LegalTexts.PRIVACY_POLICY) { showPrivacyDialog = false }
+            }
+
+            // Правовая информация и дисклеймер (#7)
+            val legalBorder = rememberIosCardBorderColor(showLegalCard, MaterialTheme.colorScheme.primary, animMode)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = rememberClinicalRowContainerColor(showLegalCard, MaterialTheme.colorScheme.primary, animMode),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = BorderStroke(1.dp, legalBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showLegalCard = !showLegalCard }
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Правовая информация и дисклеймер",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        Icon(
+                            imageVector = if (showLegalCard) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (showLegalCard) "Свернуть" else "Развернуть",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    ExpandableSettingsBlock(visible = showLegalCard, animMode = animMode) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(LegalTexts.SHORT_LEGAL_SUMMARY, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { showFullLegalDialog = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Полный текст", fontSize = 12.sp, maxLines = 1) }
+                                OutlinedButton(
+                                    onClick = { showPrivacyDialog = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Политика", fontSize = 12.sp, maxLines = 1) }
+                            }
+                            TextButton(
+                                onClick = { runCatching { uriHandler.openUri(LegalTexts.PRIVACY_POLICY_URL) } },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "Политика конфиденциальности на сайте (calcumed.xyz/privacy.html) ↗",
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Нормативная база и ссылки (#12)
+            val regBorder = rememberIosCardBorderColor(showRegulationsCard, MaterialTheme.colorScheme.primary, animMode)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = rememberClinicalRowContainerColor(showRegulationsCard, MaterialTheme.colorScheme.primary, animMode),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = BorderStroke(1.dp, regBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showRegulationsCard = !showRegulationsCard }
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Нормативная база и ссылки",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        Icon(
+                            imageVector = if (showRegulationsCard) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (showRegulationsCard) "Свернуть" else "Развернуть",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    ExpandableSettingsBlock(visible = showRegulationsCard, animMode = animMode) {
+                        val links = listOf(
+                            "Пост. МЗ и Минтруда № 1/1 (оформление ЛН и справок)" to "https://minzdrav.gov.by/upload/lcfiles/%D0%BF%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5_%D0%9C%D0%97_%D0%9C%D0%A2%D0%A1_2018_1-1.pdf",
+                            "Пост. МЗ РБ № 104 (экспертиза ВН)" to "https://minzdrav.gov.by/upload/lcfiles/%D0%BF%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5_%D0%9C%D0%97_2014_104.pdf",
+                            "Приказ МЗ РБ № 1657 (ориентировочные сроки ВН)" to "https://bymed.top/docs/by-regulatory/%D0%BE%D1%80%D0%B8%D0%B5%D0%BD%D1%82%D0%B8%D1%80%D0%BE%D0%B2%D0%BE%D1%87%D0%BD%D1%8B%D0%B5-%D1%81%D1%80%D0%BE%D0%BA%D0%B8-%D0%B2%D0%BD-2536",
+                            "Приказ МЗ РБ № 1201 (динамическое наблюдение)" to "https://minzdrav.gov.by/upload/lcfiles/%D0%BF%D1%80%D0%B8%D0%BA%D0%B0%D0%B7_%D0%9C%D0%97_2022_1201.pdf",
+                            "Пост. МЗ РБ № 173 (диспансеризация населения)" to "https://minzdrav.gov.by/upload/lcfiles/%D0%BF%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5_%D0%9C%D0%97_2024_173.pdf",
+                            "Приказ МЗ РБ № 389 (раннее выявление ЗНО)" to "https://bymed.top/docs/by-regulatory/protocols/%D0%B4%D0%B8%D0%B0%D0%B3%D0%BD%D0%BE%D1%81%D1%82%D0%B8%D0%BA%D0%B0-%D0%BE%D0%BD%D0%BA%D0%BE%D0%BB%D0%BE%D0%B3%D0%B8%D1%8F-2579",
+                            "Пост. МЗ РБ № 60 (онконастороженность / колопроктология)" to "https://minzdrav.gov.by/upload/lcfiles/%D0%BF%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5_%D0%9C%D0%97_2018_60.pdf",
+                            "Приказ МЗ РБ № 522 (антибактериальная терапия и ПАП)" to "https://www.grsmu.by/files/file/university/cafedry/anesteziologii-reanimatologii/files/metod-anestez-antibakt-therapy-2026.pdf",
+                            "Пост. МЗ РБ № 93 (ХБП и ОПП)" to "https://minzdrav.gov.by/upload/dadvfiles/CProtokol/%D0%9A%D0%9F%20%D0%94%D0%B8%D0%B0%D0%B3%D0%BD%D0%BE%D1%81%D1%82%D0%B8%D0%BA%D0%B0%20%D0%B8%20%D0%BB%D0%B5%D1%87%D0%B5%D0%BD%D0%B8%D0%B5%20%D0%BF%D0%B0%D1%86%D0%B8%D0%B5%D0%BD%D1%82%D0%BE%D0%B2%20%D1%81%20%D0%BE%D1%81%D1%82%D1%80%D1%8B%D0%BC%20%D0%BF%D0%BE%D1%87%D0%B5%D1%87%D0%BD%D1%8B%D0%BC%20%D0%BF%D0%BE%D0%B2%D1%80%D0%B5%D0%B6%D0%B4%D0%B5%D0%BD%D0%B8%D0%B5%D0%BC%C2%BB_02.08.2021_%E2%84%96%2093.pdf",
+                            "Пост. МЗ РБ № 17 (антикоагулянты и ВТЭО)" to "https://minzdrav.gov.by/upload/lcfiles/%D0%BF%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5_%D0%9C%D0%97_2022_17.pdf",
+                            "Пост. МЗ РБ № 55 и № 57 (периоперационная тактика и анестезия)" to "https://minzdrav.gov.by/upload/lcfiles/%D0%BF%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5_%D0%9C%D0%97_2023_57.pdf"
+                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Ссылки на официальные источники (кроме клинических протоколов — ссылки на них указаны в карточках каждого протокола):",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            links.forEachIndexed { idx, (label, url) ->
+                                if (idx > 0) HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { runCatching { uriHandler.openUri(url) } }
+                                        .padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    Text("↗", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -638,6 +821,18 @@ fun AboutAndAuthorPage(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenWhatsNew,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Что нового в v$WHATS_NEW_VERSION (слайды)",
+                            fontWeight = FontWeight.Medium
+                        )
                     }
 
                     Button(

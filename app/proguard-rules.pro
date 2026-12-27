@@ -7,3 +7,5 @@
 }
 -keep class io.appmetrica.analytics.** { *; }
 -dontwarn io.appmetrica.analytics.**
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**
