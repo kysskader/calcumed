@@ -462,7 +462,7 @@ internal object MedicalCalculatorsV29Handlers {
                         if (pao2 != null && fio2 > 0) {
                             val pf = pao2 / fio2
                             val ards = when { pf < 100 -> "тяжёлая гипоксемия / ОРДС"; pf < 200 -> "умеренная"; pf < 300 -> "лёгкая"; else -> "норма" }
-                            lines.add("4. Оксигенация PaO₂/FiO₂: ${fmtInt(pf)} мм рт. ст. ($ards)")
+                            lines.add("4. Респираторный индекс PaO₂/FiO₂: ${fmtInt(pf)} мм рт. ст. ($ards)")
                         }
                         val lac = d("lactate")
                         if (lac != null) {

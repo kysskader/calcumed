@@ -1476,11 +1476,16 @@ private fun MedicalCalculatorDetailScreen(
                                                                 fontWeight = FontWeight.SemiBold,
                                                                 color = primaryColor
                                                             )
-                                                            TextButton(
-                                                                onClick = { openDrugInstructionRceth(context, activePreset.name) },
-                                                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                                                            ) {
-                                                                Text("Инструкция (rceth.by) ↗", fontSize = 11.2.sp * cardScale)
+                                                            val infInstrUrl = remember(activePreset.id, activePreset.name) {
+                                                                getDrugInstructionUrl(context, activePreset.id, activePreset.name)
+                                                            }
+                                                            if (infInstrUrl != null) {
+                                                                TextButton(
+                                                                    onClick = { openDrugInstructionUrl(context, infInstrUrl) },
+                                                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                                                                ) {
+                                                                    Text("Инструкция ↗", fontSize = 11.2.sp * cardScale)
+                                                                }
                                                             }
                                                             IosInlineDropdownSelector(
                                                                 items = activePreset.quickDilutions,

@@ -692,6 +692,28 @@ internal fun PreopUnifiedAssessmentTab(
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp * cardScale),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                AirSummaryAccordion(
+                    title = "Справка: поля ввода и формулы",
+                    subtitle = "Расшифровка сокращений и методика расчётов",
+                    expanded = expandedBlock == "help",
+                    onToggle = { expandedBlock = if (expandedBlock == "help") null else "help" },
+                    cardScale = cardScale
+                ) {
+                    FormattedClinicalLines(
+                        "Поля ввода:\n" +
+                            "• Возраст, пол, вес (кг), рост (см) — базовые антропометрические данные (синхронизируются с общей памятью расчётов).\n" +
+                            "• ASA I–V / МНОАР — классы физического статуса и операционно-анестезиологического риска.\n" +
+                            "• Mallampati, трудные ДП — оценка риска трудной интубации/вентиляции.\n" +
+                            "• Тромбоциты и антикоагулянты — оценка возможности нейроаксиальной блокады.\n\n" +
+                            "Формулы:\n" +
+                            "• ИМТ = вес (кг) / рост (м)².\n" +
+                            "• ОЦК: ~70 мл/кг (мужчины), ~65 мл/кг (женщины), 75–80 мл/кг (дети).\n" +
+                            "• Допустимая кровопотеря (ABL) = ОЦК × (Hct_исх − Hct_доп) / Hct_исх.\n" +
+                            "• Голодание: 6 ч твёрдая пища, 4 ч грудное молоко, 2 ч прозрачные жидкости.",
+                        cardScale,
+                        primary
+                    )
+                }
             }
         }
     }
@@ -721,6 +743,10 @@ class IcuQuickInputUiState {
     var lacText by mutableStateOf("")
     var phText by mutableStateOf("")
     var hco3Text by mutableStateOf("")
+    var showAbgCalc by mutableStateOf(false)
+    var paco2Text by mutableStateOf("")
+    var beText by mutableStateOf("")
+    var clText by mutableStateOf("")
     var expandedBlock by mutableStateOf<String?>("ivl")
 
     fun syncInitialFromShared(sharedState: SharedIndicatorsState) {
@@ -769,6 +795,10 @@ internal fun IcuQuickInputTab(
     var lacText by state::lacText
     var phText by state::phText
     var hco3Text by state::hco3Text
+    var showAbgCalc by state::showAbgCalc
+    var paco2Text by state::paco2Text
+    var beText by state::beText
+    var clText by state::clText
     var expandedBlock by state::expandedBlock
 
     val age = ageText.replace(',', '.').toDoubleOrNull()
@@ -794,6 +824,9 @@ internal fun IcuQuickInputTab(
     val lac = lacText.replace(',', '.').toDoubleOrNull()
     val ph = phText.replace(',', '.').toDoubleOrNull()
     val hco3 = hco3Text.replace(',', '.').toDoubleOrNull()
+    val paco2 = paco2Text.replace(',', '.').toDoubleOrNull()
+    val be = beText.replace(',', '.').toDoubleOrNull()
+    val cl = clText.replace(',', '.').toDoubleOrNull()
 
     val map = if (sbp != null && dbp != null) (sbp + 2.0 * dbp) / 3.0 else null
     val shockIdx = if (hr != null && sbp != null && sbp > 0) hr / sbp else null
@@ -889,6 +922,46 @@ internal fun IcuQuickInputTab(
         "Пропофол: ${fmtAir(w * 0.5, 1)}–${fmtAir(w * 3.0, 1)} мг/ч • Дексмедетомидин: ${fmtAir(w * 0.2, 0)}–${fmtAir(w * 0.7, 0)} мкг/ч\n" +
         "Делирий: скрининг CAM-ICU 2 раза в смену (при RASS ≥ −3); избегать бензодиазепинов."
 
+    val abgSummaryText = if (!showAbgCalc) "" else if (ph != null && paco2 != null && hco3 != null && paco2 > 0 && hco3 > 0) {
+        buildString {
+            val phCalc = 6.10 + kotlin.math.log10(hco3 / (0.03 * paco2))
+            if (kotlin.math.abs(ph - phCalc) > 0.05) {
+                append("⚠ Расхождение бланка КЩС: pH расч. = ${fmtAir(phCalc, 2)} (|Δ| > 0,05) — проверьте ввод.\n")
+            }
+            val primaryDisorder = when {
+                ph < 7.35 && hco3 < 22 -> "Метаболический ацидоз"
+                ph < 7.35 && paco2 > 45 -> "Респираторный ацидоз"
+                ph > 7.45 && hco3 > 26 -> "Метаболический алкалоз"
+                ph > 7.45 && paco2 < 35 -> "Респираторный алкалоз"
+                else -> "pH в норме / компенсированное нарушение"
+            }
+            append("Первичное нарушение: $primaryDisorder (pH расч. ${fmtAir(phCalc, 2)}).\n")
+            if (ph < 7.35 && hco3 < 22) {
+                val exp = 1.5 * hco3 + 8.0
+                append("Формула Винтера (ожид. PaCO₂): ${fmtAir(exp - 2, 0)}–${fmtAir(exp + 2, 0)} мм рт. ст.\n")
+            }
+            if (na != null && cl != null) {
+                val ag = na - (cl + hco3)
+                append("Анионная разница (АП): ${fmtAir(ag, 1)} ммоль/л (${if (ag > 12) "повышенная" else "нормальная"}).\n")
+            }
+            pf?.let {
+                val ards = when { it < 100 -> "тяжёлая гипоксемия / ОРДС"; it < 200 -> "умеренный ОРДС"; it < 300 -> "лёгкая гипоксемия"; else -> "норма" }
+                append("Респираторный индекс PaO₂/FiO₂: ${fmtAir(it, 0)} мм рт. ст. ($ards).\n")
+            }
+            if (pao2 != null) {
+                val pAlv = (fio2Pct / 100.0) * 713.0 - (paco2 / 0.8)
+                val aa = pAlv - pao2
+                append("A–a градиент: ${fmtAir(aa, 0)} мм рт. ст.\n")
+            }
+            if (ph < 7.15 && hco3 < 22 && be != null && be < -5) {
+                val mmol = 0.3 * w * kotlin.math.abs(be)
+                append("NaHCO₃ (при pH < 7,15): ${fmtAir(mmol, 0)} ммоль (8,4%: ${fmtAir(mmol, 0)} мл; 4%: ${fmtAir(mmol * 2.1, 0)} мл) — ½ дозы в/в медленно под контролем КЩС и K⁺.")
+            }
+        }.trim()
+    } else {
+        "Введите pH, PaCO₂ и HCO₃⁻ для интерпретации КЩС и расчёта респираторного индекса."
+    }
+
     val fullSummary = buildString {
         append("Быстрая оценка ОРИТ (Пост. МЗ РБ № 99, № 100)\n")
         append("Пол: ${if (isFemale) "Женский" else "Мужской"}")
@@ -900,6 +973,7 @@ internal fun IcuQuickInputTab(
             alerts.forEach { append("• $it\n") }
         }
         append("\nИВЛ и оксигенация:\n$ivlSummaryText\n")
+        if (showAbgCalc && abgSummaryText.isNotBlank()) append("\nКЩС и газы крови:\n$abgSummaryText\n")
         append("\nГемодинамика и шок:\n$hemoSummaryText\n")
         append("\nИнфузия, электролиты и почки:\n$renalSummaryText\n")
         append("\nСедация и неврология:\n$sedationSummaryText")
@@ -998,6 +1072,26 @@ internal fun IcuQuickInputTab(
                         AirCompactNumField("pH", phText, { phText = it }, Modifier.weight(1f))
                         AirCompactNumField("HCO₃⁻", hco3Text, { hco3Text = it }, Modifier.weight(1f))
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            "Расчёт КЩС и газов крови (опционально)",
+                            fontSize = 12.6.sp * cardScale,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(checked = showAbgCalc, onCheckedChange = { showAbgCalc = it })
+                    }
+                    if (showAbgCalc) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AirCompactNumField("PaCO₂", paco2Text, { paco2Text = it }, Modifier.weight(1f))
+                            AirCompactNumField("BE", beText, { beText = it }, Modifier.weight(1f))
+                            AirCompactNumField("Cl⁻", clText, { clText = it }, Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }
@@ -1051,6 +1145,24 @@ internal fun IcuQuickInputTab(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AssistChip(onClick = { onOpenCalculator("ivl_pbw_vt_peep") }, label = { Text("Параметры ИВЛ", fontSize = 11.5.sp * cardScale) })
                     AssistChip(onClick = { onOpenCalculator("oxygenation_indices_icu") }, label = { Text("Оксигенация", fontSize = 11.5.sp * cardScale) })
+                }
+            }
+        }
+
+        if (showAbgCalc) {
+            item {
+                AirSummaryAccordion(
+                    title = "КЩС и газы крови",
+                    subtitle = pf?.let { "Респ. индекс P/F ${fmtAir(it, 0)}" } ?: "Интерпретация КЩС, АП и A–a градиент",
+                    expanded = expandedBlock == "abg",
+                    onToggle = { expandedBlock = if (expandedBlock == "abg") null else "abg" },
+                    cardScale = cardScale
+                ) {
+                    FormattedClinicalLines(abgSummaryText, cardScale, primary)
+                    AssistChip(
+                        onClick = { onOpenCalculator("abg_interpret") },
+                        label = { Text("Открыть полный КЩС", fontSize = 11.5.sp * cardScale) }
+                    )
                 }
             }
         }
@@ -1122,6 +1234,30 @@ internal fun IcuQuickInputTab(
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp * cardScale),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                AirSummaryAccordion(
+                    title = "Справка: поля ввода и формулы",
+                    subtitle = "Расшифровка сокращений и методика расчётов",
+                    expanded = expandedBlock == "help",
+                    onToggle = { expandedBlock = if (expandedBlock == "help") null else "help" },
+                    cardScale = cardScale
+                ) {
+                    FormattedClinicalLines(
+                        "Поля ввода:\n" +
+                            "• САД/ДАД — систолическое и диастолическое АД (мм рт. ст.); ЧСС — частота пульса (/мин); ЧД — частота дыхания (/мин).\n" +
+                            "• SpO₂ — сатурация (%), PaO₂ — парциальное напряжение O₂ (мм рт. ст.), FiO₂ — доля O₂ (%).\n" +
+                            "• ШКГ (GCS 3–15), RASS (−5..+4), диурез (мл/сут), Cr (мкмоль/л), Hb (г/л), Na⁺/K⁺/Cl⁻/HCO₃⁻/лактат (ммоль/л), pH, PaCO₂ (мм рт. ст.), BE.\n\n" +
+                            "Формулы:\n" +
+                            "• САД средн. = (САД + 2×ДАД) / 3; Шок-индекс = ЧСС / САД.\n" +
+                            "• Респираторный индекс = PaO₂ / FiO₂; S/F = SpO₂ / FiO₂.\n" +
+                            "• PBW (Devine) у взрослых: 50 + 0,91×(рост−152,4) [муж] / 45,5 + 0,91×(рост−152,4) [жен]; у детей/росте < 152 см используется факт. масса тела.\n" +
+                            "• Диурез = (мл/сут) / 24 / вес (мл/кг/ч); норма ≥ 0,5 мл/кг/ч.\n" +
+                            "• CrCl (Кокрофт–Голт, взрослые) и рСКФ (Schwartz = 36,5×рост/Cr, дети).\n" +
+                            "• Базовая потребность: 25 мл/кг/сут (взрослые) или правило 4–2–1 (дети).\n" +
+                            "• КЩС: pH расч. = 6,10 + lg(HCO₃⁻ / (0,03×PaCO₂)); Винтер = 1,5×HCO₃⁻ + 8 ± 2; АП = Na⁺ − (Cl⁻ + HCO₃⁻); A–a = (FiO₂×713 − PaCO₂/0,8) − PaO₂.",
+                        cardScale,
+                        primary
+                    )
+                }
             }
         }
     }

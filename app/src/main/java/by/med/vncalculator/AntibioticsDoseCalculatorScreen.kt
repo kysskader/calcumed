@@ -48,27 +48,44 @@ import java.util.Locale
 
 internal const val DOSE_DOCTOR_DISCLAIMER = "Окончательное решение в выборе препарата и дозы принимает лечащий врач."
 
-internal fun openDrugInstructionRceth(context: android.content.Context, drugName: String) {
-    val cleanInn = drugName
+private var cachedDrugInstructions: Map<String, String>? = null
+
+private fun normalizeInnKey(drugName: String): String =
+    drugName
         .substringBefore('(')
         .substringBefore('/')
         .replace(Regex("""\b\d+(?:[.,]\d+)?\s*(?:мг|г|мкг|мл|ед|%)\b""", RegexOption.IGNORE_CASE), "")
         .replace(Regex("""\s+"""), " ")
         .trim()
-    if (cleanInn.isNotBlank()) {
-        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("МНН", cleanInn))
-        android.widget.Toast.makeText(context, "МНН «$cleanInn» скопировано — вставьте в поиск rceth.by", android.widget.Toast.LENGTH_SHORT).show()
-    }
+        .lowercase(Locale.ROOT)
+
+internal fun getDrugInstructionUrl(context: android.content.Context, drugId: String, drugName: String): String? {
+    val map = cachedDrugInstructions ?: runCatching {
+        val raw = context.assets.open("drug_instructions.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val obj = org.json.JSONObject(raw)
+        val out = mutableMapOf<String, String>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next().trim().lowercase(Locale.ROOT)
+            val v = obj.optString(k).trim()
+            if (v.isNotBlank()) out[k] = v
+        }
+        out
+    }.getOrDefault(emptyMap()).also { cachedDrugInstructions = it }
+    return map[drugId.trim().lowercase(Locale.ROOT)]?.takeIf { it.isNotBlank() }
+        ?: map[normalizeInnKey(drugName)]?.takeIf { it.isNotBlank() }
+}
+
+internal fun openDrugInstructionUrl(context: android.content.Context, url: String) {
     runCatching {
         context.startActivity(
             android.content.Intent(
                 android.content.Intent.ACTION_VIEW,
-                android.net.Uri.parse("https://www.rceth.by/Refbank/reestr_lekarstvennih_sredstv")
+                android.net.Uri.parse(url)
             ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     }.onFailure {
-        android.widget.Toast.makeText(context, "Не удалось открыть браузер", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(context, "Не удалось открыть инструкцию", android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -962,6 +979,9 @@ fun AntibioticsDoseCalculatorSection(
                             Spacer(Modifier.width(6.dp))
                             Text("Скопировать назначение")
                         }
+                        val abxInstrUrl = remember(selectedDrug.id, selectedDrug.name) {
+                            getDrugInstructionUrl(context, selectedDrug.id, selectedDrug.name)
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -973,11 +993,13 @@ fun AntibioticsDoseCalculatorSection(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f).padding(end = 6.dp)
                             )
-                            TextButton(
-                                onClick = { openDrugInstructionRceth(context, selectedDrug.name) },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text("Инструкция ↗", fontSize = 11.5.sp * cardScale)
+                            if (abxInstrUrl != null) {
+                                TextButton(
+                                    onClick = { openDrugInstructionUrl(context, abxInstrUrl) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Инструкция ↗", fontSize = 11.5.sp * cardScale)
+                                }
                             }
                         }
 

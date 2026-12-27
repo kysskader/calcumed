@@ -899,6 +899,9 @@ private fun VteDosesSection(
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         Text(selectedDrug.name, style = titleStyle, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
+                        val vteInstrUrl = remember(selectedDrug.id, selectedDrug.name) {
+                            getDrugInstructionUrl(context, selectedDrug.id, selectedDrug.name)
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -910,11 +913,13 @@ private fun VteDosesSection(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f).padding(end = 6.dp)
                             )
-                            TextButton(
-                                onClick = { openDrugInstructionRceth(context, selectedDrug.name) },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text("Инструкция ↗", fontSize = 11.5.sp * cardScale)
+                            if (vteInstrUrl != null) {
+                                TextButton(
+                                    onClick = { openDrugInstructionUrl(context, vteInstrUrl) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Инструкция ↗", fontSize = 11.5.sp * cardScale)
+                                }
                             }
                         }
                         Text(
