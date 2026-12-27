@@ -1,93 +1,93 @@
-﻿Раздел;ID;Препарат;МНН;Ссылка_PDF_инструкции
-Антибиотики;amoxicillin;Амоксициллин;Амоксициллин;
-Антибиотики;amoxicillin_clavulanate;Амоксициллин/Клавулановая кислота;Амоксициллин;
-Антибиотики;ampicillin;Ампициллин;Ампициллин;
-Антибиотики;ampicillin_sulbactam;Ампициллин/Сульбактам;Ампициллин;
-Антибиотики;piperacillin_tazobactam;Пиперациллин/Тазобактам;Пиперациллин;
-Антибиотики;oxacillin;Оксациллин;Оксациллин;
-Антибиотики;benzylpenicillin;Бензилпенициллин (натриевая / новокаиновая соль / бензатин);Бензилпенициллин;
-Антибиотики;cefazolin;Цефазолин;Цефазолин;
-Антибиотики;cefuroxime;Цефуроксим / Цефуроксим аксетил;Цефуроксим;
-Антибиотики;cefotaxime;Цефотаксим;Цефотаксим;
-Антибиотики;ceftriaxone;Цефтриаксон;Цефтриаксон;
-Антибиотики;cefpodoxime_cefdinir;Цефподоксим / Цефдинир (пероральные ЦФ III);Цефподоксим;
-Антибиотики;ceftazidime;Цефтазидим;Цефтазидим;
-Антибиотики;cefoperazone_sulbactam;Цефоперазон/Сульбактам;Цефоперазон;
-Антибиотики;cefepime;Цефепим;Цефепим;
-Антибиотики;ceftaroline;Цефтаролина фосамил;Цефтаролина фосамил;
-Антибиотики;ceftazidime_avibactam;Цефтазидим/Авибактам;Цефтазидим;
-Антибиотики;aztreonam;Азтреонам (± Авибактам);Азтреонам;
-Антибиотики;meropenem;Меропенем;Меропенем;
-Антибиотики;imipenem_cilastatin;Имипенем/Циластатин;Имипенем;
-Антибиотики;doripenem;Дорипенем;Дорипенем;
-Антибиотики;ertapenem;Эртапенем;Эртапенем;
-Антибиотики;ciprofloxacin;Ципрофлоксацин;Ципрофлоксацин;
-Антибиотики;levofloxacin;Левофлоксацин;Левофлоксацин;
-Антибиотики;moxifloxacin;Моксифлоксацин;Моксифлоксацин;
-Антибиотики;azithromycin;Азитромицин;Азитромицин;
-Антибиотики;clarithromycin;Кларитромицин;Кларитромицин;
-Антибиотики;clindamycin;Клиндамицин;Клиндамицин;
-Антибиотики;vancomycin;Ванкомицин;Ванкомицин;
-Антибиотики;teicoplanin;Тейкопланин;Тейкопланин;
-Антибиотики;linezolid;Линезолид;Линезолид;
-Антибиотики;daptomycin;Даптомицин;Даптомицин;
-Антибиотики;tigecycline;Тигециклин;Тигециклин;
-Антибиотики;colistin;Колистиметат натрия (Колистин);Колистиметат натрия;
-Антибиотики;amikacin;Амикацин;Амикацин;
-Антибиотики;gentamicin;Гентамицин;Гентамицин;
-Антибиотики;metronidazole;Метронидазол;Метронидазол;
-Антибиотики;fosfomycin;Фосфомицина трометамол / Фосфомицин натрия;Фосфомицина трометамол;
-Антибиотики;nitrofurantoin_furazidin;Нитрофурантоин / Фуразидин;Нитрофурантоин;
-Антибиотики;cotrimoxazole;Ко-тримоксазол (Сульфаметоксазол/Триметоприм);Ко-тримоксазол;
-Антибиотики;doxycycline;Доксициклин;Доксициклин;
-Антибиотики;rifampicin;Рифампицин;Рифампицин;
-Антибиотики;fluconazole;Флуконазол;Флуконазол;
-Антибиотики;voriconazole;Вориконазол;Вориконазол;
-Антибиотики;itraconazole;Итраконазол;Итраконазол;
-Антибиотики;posaconazole;Позаконазол;Позаконазол;
-Антибиотики;isavuconazole;Изавуконазол*;Изавуконазол*;
-Антибиотики;caspofungin;Каспофунгин;Каспофунгин;
-Антибиотики;micafungin;Микафунгин;Микафунгин;
-Антибиотики;anidulafungin;Анидулафунгин;Анидулафунгин;
-Антибиотики;amphotericin_b;Амфотерицин В (дезоксихолат / липидный и липосомальный комплекс);Амфотерицин В;
+Раздел;ID;Препарат;МНН;Ссылка_PDF_инструкции
+Антибиотики;amoxicillin;Амоксициллин;Амоксициллин;https://rceth.by/NDfiles/instr/16_10_247_s.pdf
+Антибиотики;amoxicillin_clavulanate;Амоксициллин/Клавулановая кислота;Амоксициллин;https://rceth.by/NDfiles/pdfeaec/012054/OHLP.pdf
+Антибиотики;ampicillin;Ампициллин;Ампициллин;https://rceth.by/NDfiles/instr/19_03_52_s.pdf
+Антибиотики;ampicillin_sulbactam;Ампициллин/Сульбактам;Ампициллин;https://rceth.by/NDfiles/pdfeaec/002180/OHLP.pdf
+Антибиотики;piperacillin_tazobactam;Пиперациллин/Тазобактам;Пиперациллин;https://rceth.by/NDfiles/pdfeaec/013953/OHLP.pdf
+Антибиотики;oxacillin;Оксациллин;Оксациллин;https://tabletka.by/medicines/oksacillin-poroshok-500mg-10-farm-centr-sintez/instruction/rceth/
+Антибиотики;benzylpenicillin;Бензилпенициллин (натриевая / новокаиновая соль / бензатин);Бензилпенициллин;https://rceth.by/NDfiles/pdfeaec/001657/OHLP.pdf
+Антибиотики;cefazolin;Цефазолин;Цефазолин;https://rceth.by/NDfiles/pdfeaec/014186/OHLP.pdf
+Антибиотики;cefuroxime;Цефуроксим / Цефуроксим аксетил;Цефуроксим;https://rceth.by/NDfiles/pdfeaec/004027/OHLP.pdf
+Антибиотики;cefotaxime;Цефотаксим;Цефотаксим;https://rceth.by/NDfiles/pdfeaec/010923/OHLP.pdf
+Антибиотики;ceftriaxone;Цефтриаксон;Цефтриаксон;https://rceth.by/NDfiles/pdfeaec/001043/OHLP.pdf
+Антибиотики;cefpodoxime_cefdinir;Цефподоксим / Цефдинир (пероральные ЦФ III);Цефподоксим;https://rceth.by/NDfiles/pdfeaec/013117/OHLP.pdf
+Антибиотики;ceftazidime;Цефтазидим;Цефтазидим;https://rceth.by/NDfiles/pdfeaec/009930/OHLP.pdf
+Антибиотики;cefoperazone_sulbactam;Цефоперазон/Сульбактам;Цефоперазон;https://rceth.by/NDfiles/pdfeaec/009000/OHLP.pdf
+Антибиотики;cefepime;Цефепим;Цефепим;https://rceth.by/NDfiles/pdfeaec/007435/OHLP.pdf
+Антибиотики;ceftaroline;Цефтаролина фосамил;Цефтаролина фосамил;https://rceth.by/NDfiles/pdfeaec/009444/OHLP.pdf
+Антибиотики;ceftazidime_avibactam;Цефтазидим/Авибактам;Цефтазидим;https://rceth.by/NDfiles/pdfeaec/009930/OHLP.pdf
+Антибиотики;aztreonam;Азтреонам (± Авибактам);Азтреонам;https://rceth.by/NDfiles/pdfeaec/011299/OHLP.pdf
+Антибиотики;meropenem;Меропенем;Меропенем;https://rceth.by/NDfiles/pdfeaec/015785/OHLP.pdf
+Антибиотики;imipenem_cilastatin;Имипенем/Циластатин;Имипенем;https://rceth.by/NDfiles/pdfeaec/016448/OHLP.pdf
+Антибиотики;doripenem;Дорипенем;Дорипенем;https://rceth.by/NDfiles/pdfeaec/011248/OHLP.pdf
+Антибиотики;ertapenem;Эртапенем;Эртапенем;https://rceth.by/NDfiles/pdfeaec/013682/OHLP.pdf
+Антибиотики;ciprofloxacin;Ципрофлоксацин;Ципрофлоксацин;https://rceth.by/NDfiles/pdfeaec/003005/OHLP.pdf
+Антибиотики;levofloxacin;Левофлоксацин;Левофлоксацин;https://rceth.by/NDfiles/pdfeaec/011701/OHLP.pdf
+Антибиотики;moxifloxacin;Моксифлоксацин;Моксифлоксацин;https://rceth.by/NDfiles/pdfeaec/010218/OHLP.pdf
+Антибиотики;azithromycin;Азитромицин;Азитромицин;https://rceth.by/NDfiles/pdfeaec/013103/OHLP.pdf
+Антибиотики;clarithromycin;Кларитромицин;Кларитромицин;https://rceth.by/NDfiles/pdfeaec/013186/OHLP.pdf
+Антибиотики;clindamycin;Клиндамицин;Клиндамицин;https://rceth.by/NDfiles/pdfeaec/003028/OHLP.pdf
+Антибиотики;vancomycin;Ванкомицин;Ванкомицин;https://rceth.by/NDfiles/pdfeaec/014212/OHLP.pdf
+Антибиотики;teicoplanin;Тейкопланин;Тейкопланин;https://rceth.by/NDfiles/pdfeaec/015995/OHLP.pdf
+Антибиотики;linezolid;Линезолид;Линезолид;https://rceth.by/NDfiles/pdfeaec/012590/OHLP.pdf
+Антибиотики;daptomycin;Даптомицин;Даптомицин;https://rceth.by/NDfiles/pdfeaec/017209/OHLP.pdf
+Антибиотики;tigecycline;Тигециклин;Тигециклин;https://rceth.by/NDfiles/pdfeaec/006286/OHLP.pdf
+Антибиотики;colistin;Колистиметат натрия (Колистин);Колистиметат натрия;https://rceth.by/NDfiles/pdfeaec/007888/OHLP.pdf
+Антибиотики;amikacin;Амикацин;Амикацин;https://rceth.by/NDfiles/pdfeaec/010484/OHLP.pdf
+Антибиотики;gentamicin;Гентамицин;Гентамицин;https://rceth.by/NDfiles/pdfeaec/013517/OHLP.pdf
+Антибиотики;metronidazole;Метронидазол;Метронидазол;https://rceth.by/NDfiles/pdfeaec/013855/OHLP.pdf
+Антибиотики;fosfomycin;Фосфомицина трометамол / Фосфомицин натрия;Фосфомицина трометамол;https://rceth.by/NDfiles/pdfeaec/013398/OHLP.pdf
+Антибиотики;nitrofurantoin_furazidin;Нитрофурантоин / Фуразидин;Нитрофурантоин;https://rceth.by/NDfiles/pdfeaec/010616/OHLP.pdf
+Антибиотики;cotrimoxazole;Ко-тримоксазол (Сульфаметоксазол/Триметоприм);Ко-тримоксазол;https://rceth.by/NDfiles/instr/23_01_1020_s.pdf
+Антибиотики;doxycycline;Доксициклин;Доксициклин;https://rceth.by/NDfiles/instr/20_10_122_s.pdf
+Антибиотики;rifampicin;Рифампицин;Рифампицин;https://rceth.by/NDfiles/instr/26_08_63_s.pdf
+Антибиотики;fluconazole;Флуконазол;Флуконазол;https://rceth.by/NDfiles/pdfeaec/015305/OHLP.pdf
+Антибиотики;voriconazole;Вориконазол;Вориконазол;https://rceth.by/NDfiles/pdfeaec/013058/OHLP.pdf
+Антибиотики;itraconazole;Итраконазол;Итраконазол;https://rceth.by/NDfiles/instr/18_01_1506_p.pdf
+Антибиотики;posaconazole;Позаконазол;Позаконазол;https://rceth.by/NDfiles/instr/11484_26_s.pdf
+Антибиотики;isavuconazole;Изавуконазол*;Изавуконазол*;https://rceth.by/NDfiles/pdfeaec/004039/OHLP.pdf
+Антибиотики;caspofungin;Каспофунгин;Каспофунгин;https://rceth.by/NDfiles/pdfeaec/014633/OHLP.pdf
+Антибиотики;micafungin;Микафунгин;Микафунгин;https://rceth.by/NDfiles/pdfeaec/016679/OHLP.pdf
+Антибиотики;anidulafungin;Анидулафунгин;Анидулафунгин;https://rceth.by/NDfiles/pdfeaec/002002/OHLP.pdf
+Антибиотики;amphotericin_b;Амфотерицин В (дезоксихолат / липидный и липосомальный комплекс);Амфотерицин В;https://tabletka.by/medicines/amfolip-koncentrat-5mg-1ml-10ml-bharat-serums/instruction/rceth/
 Антибиотики;ceftobiprole;Цефтобипрол;Цефтобипрол;
 Антибиотики;cefiderocol;Цефидерокол;Цефидерокол;
-Антибиотики;tobramycin;Тобрамицин;Тобрамицин;
-Антибиотики;cefixime;Цефиксим;Цефиксим;
-Антибиотики;ofloxacin_norfloxacin;Офлоксацин / Норфлоксацин;Офлоксацин;
-Антибиотики;chloramphenicol;Хлорамфеникол;Хлорамфеникол;
-Антибиотики;rifaximin;Рифаксимин;Рифаксимин;
-Антикоагулянты;enoxaparin;Эноксапарин натрия (НМГ);Эноксапарин натрия;
-Антикоагулянты;nadroparin;Надропарин кальция (НМГ);Надропарин кальция;
-Антикоагулянты;dalteparin;Дальтепарин натрия (НМГ);Дальтепарин натрия;
-Антикоагулянты;fondaparinux;Фондапаринукс натрия;Фондапаринукс натрия;
-Антикоагулянты;ufh;Нефракционированный гепарин (НФГ);Нефракционированный гепарин;
-Антикоагулянты;rivaroxaban;Ривароксабан (ПОАК);Ривароксабан;
-Антикоагулянты;apixaban;Апиксабан (ПОАК);Апиксабан;
-Антикоагулянты;dabigatran;Дабигатрана этексилат (ПОАК);Дабигатрана этексилат;
-Антикоагулянты;warfarin;Варфарин (АВК);Варфарин;
-Инфузомат;norepinephrine;Норэпинефрин (норадреналин);Норэпинефрин;
-Инфузомат;epinephrine;Эпинефрин (адреналин);Эпинефрин;
-Инфузомат;dopamine;Допамин;Допамин;
-Инфузомат;dobutamine;Добутамин;Добутамин;
-Инфузомат;phenylephrine;Фенилэфрин (мезатон);Фенилэфрин;
-Инфузомат;levosimendan;Левосимендан;Левосимендан;
+Антибиотики;tobramycin;Тобрамицин;Тобрамицин;https://rceth.by/NDfiles/pdfeaec/007477/OHLP.pdf
+Антибиотики;cefixime;Цефиксим;Цефиксим;https://www.vidal.ru/drugs/molecule/192
+Антибиотики;ofloxacin_norfloxacin;Офлоксацин / Норфлоксацин;Офлоксацин;https://rceth.by/NDfiles/pdfeaec/007413/OHLP.pdf
+Антибиотики;chloramphenicol;Хлорамфеникол;Хлорамфеникол;https://rceth.by/NDfiles/pdfeaec/010925/OHLP.pdf
+Антибиотики;rifaximin;Рифаксимин;Рифаксимин;https://www.rceth.by/NDfiles/instr/26_03_3379_p.pdf
+Антикоагулянты;enoxaparin;Эноксапарин натрия (НМГ);Эноксапарин натрия;https://rceth.by/NDfiles/pdfeaec/003137/OHLP.pdf
+Антикоагулянты;nadroparin;Надропарин кальция (НМГ);Надропарин кальция;https://rceth.by/NDfiles/pdfeaec/000337/OHLP.pdf
+Антикоагулянты;dalteparin;Дальтепарин натрия (НМГ);Дальтепарин натрия;https://www.rceth.by/NDfiles/instr/3311_98_03_08_13_16_18_s.pdf
+Антикоагулянты;fondaparinux;Фондапаринукс натрия;Фондапаринукс натрия;https://rceth.by/NDfiles/pdfeaec/002172/OHLP.pdf
+Антикоагулянты;ufh;Нефракционированный гепарин (НФГ);Нефракционированный гепарин;https://rceth.by/NDfiles/pdfeaec/016997/OHLP.pdf
+Антикоагулянты;rivaroxaban;Ривароксабан (ПОАК);Ривароксабан;https://rceth.by/NDfiles/pdfeaec/003802/OHLP.pdf
+Антикоагулянты;apixaban;Апиксабан (ПОАК);Апиксабан;https://rceth.by/NDfiles/pdfeaec/013185/OHLP.pdf
+Антикоагулянты;dabigatran;Дабигатрана этексилат (ПОАК);Дабигатрана этексилат;https://rceth.by/NDfiles/pdfeaec/001907/OHLP.pdf
+Антикоагулянты;warfarin;Варфарин (АВК);Варфарин;https://rceth.by/NDfiles/pdfeaec/005887/OHLP.pdf
+Инфузомат;norepinephrine;Норэпинефрин (норадреналин);Норэпинефрин;https://rceth.by/NDfiles/pdfeaec/010167/OHLP.pdf
+Инфузомат;epinephrine;Эпинефрин (адреналин);Эпинефрин;https://rceth.by/NDfiles/pdfeaec/011587/OHLP.pdf
+Инфузомат;dopamine;Допамин;Допамин;https://rceth.by/NDfiles/pdfeaec/012630/OHLP.pdf
+Инфузомат;dobutamine;Добутамин;Добутамин;https://www.rceth.by/NDfiles/instr/11226_23_s.pdf
+Инфузомат;phenylephrine;Фенилэфрин (мезатон);Фенилэфрин;https://rceth.by/NDfiles/pdfeaec/017069/OHLP.pdf
+Инфузомат;levosimendan;Левосимендан;Левосимендан;https://rceth.by/NDfiles/pdfeaec/001518/OHLP.pdf
 Инфузомат;vasopressin;Вазопрессин;Вазопрессин;
-Инфузомат;propofol;Пропофол;Пропофол;
-Инфузомат;midazolam;Мидазолам;Мидазолам;
-Инфузомат;diazepam;Диазепам;Диазепам;
-Инфузомат;fentanyl;Фентанил;Фентанил;
-Инфузомат;morphine;Морфин;Морфин;
-Инфузомат;dexmedetomidine;Дексмедетомидин;Дексмедетомидин;
-Инфузомат;clonidine;Клонидин (off-label консилиум);Клонидин;
-Инфузомат;thiopental;Тиопентал натрия;Тиопентал натрия;
-Инфузомат;ketamine;Кетамин;Кетамин;
-Инфузомат;haloperidol;Галоперидол;Галоперидол;
-Инфузомат;heparin_ufh;Гепарин (НФГ);Гепарин;
-Инфузомат;insulin_regular;Инсулин короткого действия (в/в);Инсулин короткого действия;
-Инфузомат;furosemide;Фуросемид;Фуросемид;
-Инфузомат;amiodarone;Амиодарон;Амиодарон;
-Инфузомат;lidocaine;Лидокаин (антиаритмическое титрование);Лидокаин;
-Инфузомат;urapidil;Урапидил;Урапидил;
-Инфузомат;nitroprusside;Нитропруссид натрия;Нитропруссид натрия;
-Инфузомат;eptifibatide;Эптифибатид;Эптифибатид;
+Инфузомат;propofol;Пропофол;Пропофол;https://rceth.by/NDfiles/instr/9992_12_17_22_s.pdf
+Инфузомат;midazolam;Мидазолам;Мидазолам;https://rceth.by/NDfiles/instr/11105_22_s.pdf
+Инфузомат;diazepam;Диазепам;Диазепам;https://rceth.by/NDfiles/pdfeaec/011525/OHLP.pdf
+Инфузомат;fentanyl;Фентанил;Фентанил;https://rceth.by/NDfiles/pdfeaec/011103/OHLP.pdf
+Инфузомат;morphine;Морфин;Морфин;https://rceth.by/NDfiles/pdfeaec/015280/OHLP.pdf
+Инфузомат;dexmedetomidine;Дексмедетомидин;Дексмедетомидин;https://rceth.by/NDfiles/instr/10842_20_20_25_25_p.pdf
+Инфузомат;clonidine;Клонидин (off-label консилиум);Клонидин;https://rceth.by/NDfiles/pdfeaec/010694/OHLP.pdf
+Инфузомат;thiopental;Тиопентал натрия;Тиопентал натрия;https://www.rceth.by/NDfiles/instr/7308_05_08_10_15_21_s.pdf
+Инфузомат;ketamine;Кетамин;Кетамин;https://rceth.by/NDfiles/pdfeaec/010939/OHLP.pdf
+Инфузомат;haloperidol;Галоперидол;Галоперидол;https://rceth.by/NDfiles/pdfeaec/011588/OHLP.pdf
+Инфузомат;heparin_ufh;Гепарин (НФГ);Гепарин;https://rceth.by/NDfiles/pdfeaec/016997/OHLP.pdf
+Инфузомат;insulin_regular;Инсулин короткого действия (в/в);Инсулин короткого действия;https://rceth.by/NDfiles/pdfeaec/011064/OHLP.pdf
+Инфузомат;furosemide;Фуросемид;Фуросемид;https://rceth.by/NDfiles/pdfeaec/001416/OHLP.pdf
+Инфузомат;amiodarone;Амиодарон;Амиодарон;https://rceth.by/NDfiles/pdfeaec/009593/OHLP.pdf
+Инфузомат;lidocaine;Лидокаин (антиаритмическое титрование);Лидокаин;https://rceth.by/NDfiles/pdfeaec/001639/OHLP.pdf
+Инфузомат;urapidil;Урапидил;Урапидил;https://rceth.by/NDfiles/instr/11497_25_s.pdf
+Инфузомат;nitroprusside;Нитропруссид натрия;Нитропруссид натрия;https://tabletka.by/medicines/naniprus-poroshok-30mg-sofarma/instruction/rceth-spec/
+Инфузомат;eptifibatide;Эптифибатид;Эптифибатид;https://www.mskcc.org/ru/pdf/cancer-care/patient-education/medications/adult/eptifibatide
