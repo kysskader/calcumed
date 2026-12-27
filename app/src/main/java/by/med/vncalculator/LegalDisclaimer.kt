@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object LegalTexts {
+    const val PRIVACY_POLICY_URL = "https://calcumed.xyz/privacy.html"
     const val WELCOME_TITLE = "Добро пожаловать в КалькуМед"
     const val WELCOME_BODY =
         "«КалькуМед» — медицинский справочник и вспомогательный калькулятор на основе нормативных правовых актов и клинических протоколов Республики Беларусь.\n\n" +
@@ -60,7 +61,8 @@ object LegalTexts {
             "Разработчик: Юрий Давыдов (физическое лицо, Республика Беларусь)\n" +
             "Контактный e-mail: Dr.juriy@gmail.com\n" +
             "Репозиторий и обновления: https://github.com/kysskader/calcumed\n" +
-            "Веб-версия: https://calcumed.xyz\n\n" +
+            "Веб-версия: https://calcumed.xyz\n" +
+            "Онлайн-версия: https://calcumed.xyz/privacy.html\n\n" +
             "1. Общие положения\n" +
             "Настоящий документ описывает порядок обработки технических данных и правовые условия использования мобильного и веб-приложения «КалькуМед» в соответствии с законодательством Республики Беларусь (включая Закон «О защите персональных данных» № 99-З и Закон «О здравоохранении») и требованиями магазинов приложений, включая Google Play.\n\n" +
             "2. Назначение приложения и медицинский дисклеймер\n" +
@@ -191,6 +193,16 @@ fun LegalWelcomeGate(onAccept: () -> Unit) {
                     ) {
                         Text("Правовая информация", fontSize = 11.5.sp, maxLines = 1)
                     }
+                }
+                val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                TextButton(
+                    onClick = { runCatching { uriHandler.openUri(LegalTexts.PRIVACY_POLICY_URL) } },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "Политика конфиденциальности на сайте (calcumed.xyz) ↗",
+                        fontSize = 12.sp
+                    )
                 }
             }
         }

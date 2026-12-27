@@ -691,6 +691,15 @@ fun AboutAndAuthorPage(
                                     modifier = Modifier.weight(1f)
                                 ) { Text("Политика", fontSize = 12.sp, maxLines = 1) }
                             }
+                            TextButton(
+                                onClick = { runCatching { uriHandler.openUri(LegalTexts.PRIVACY_POLICY_URL) } },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "Политика конфиденциальности на сайте (calcumed.xyz/privacy.html) ↗",
+                                    fontSize = 11.5.sp
+                                )
+                            }
                         }
                     }
                 }
